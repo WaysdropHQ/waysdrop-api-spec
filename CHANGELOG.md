@@ -41,6 +41,8 @@
      3. Map the event names (`p2p.delivery.created`/`errand.delivery.created` → `delivery.created`, `delivery.request.accepted` → `delivery.assigned`, `delivery.in.transit` → `delivery.in_transit`, `order.confirmed` → `order.accepted`, `payment.received` → `payment.succeeded`, `refund.processed` → `payment.refunded`).
      4. Until you switch, your existing URL keeps receiving the legacy `{event, data}` format and `x-waysdrop-signature`.
 2. **Multi-store checkout** (`COMMERCE_V2`): `/v2/checkout-sessions` (create, list, get, update, payment preview, confirm) and `POST /v2/orders/{orderId}/cancel`, for the account that owns the API key. A wallet confirm debits the account's wallet.
+   - The welcome gift is gone before cutover: `useWelcomeGift`, `X-Device-Id` and `WELCOME_GIFT_INELIGIBLE` are removed. A `useWelcomeGift` still sent is ignored. `welcomeGift` stays in the response for now, always not eligible, and is deprecated.
+   - `promotions[].name` is the name to show the buyer, or null.
 3. **New legacy webhook `checkout.paid`** `{checkoutSessionId, orderIds, amount, reference}`. `order.created` and `order.cancelled` may carry `checkoutSessionId`. `refund.processed` is now in the `WebhookEventName` enum (it was already sent).
 4. **Error model.**
    - `/v2` errors are RFC 9457-style `Problem` bodies: switch on `code`.

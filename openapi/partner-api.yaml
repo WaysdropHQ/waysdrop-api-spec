@@ -1370,7 +1370,6 @@ paths:
                   `INTERNAL_ERROR` 500.
             parameters:
                 - $ref: "#/components/parameters/IdempotencyKey"
-                - $ref: "#/components/parameters/CheckoutDeviceIdHeader"
             requestBody:
                 required: true
                 content:
@@ -1504,7 +1503,6 @@ paths:
                   `RATE_LIMITED` 429, `INTERNAL_ERROR` 500.
             parameters:
                 - $ref: "#/components/parameters/DisplayCurrencyQuery"
-                - $ref: "#/components/parameters/CheckoutDeviceIdHeader"
             responses:
                 "200":
                     description: The session.
@@ -1534,9 +1532,9 @@ paths:
                     $ref: "#/components/responses/Problem"
         patch:
             operationId: updateCheckoutSession
-            x-error-codes: [ADDRESS_NOT_FOUND, BAD_REQUEST, CHECKOUT_SESSION_EXPIRED, CHECKOUT_SESSION_NOT_FOUND, CHECKOUT_SESSION_STATE, FLEET_TYPE_NOT_FOUND, INVALID_DELIVERY_SLOT, NO_STORE_INCLUDED, PROMO_CONFLICT, PROMO_INVALID, PROMO_RATE_LIMITED, RATE_LIMITED, VALIDATION_FAILED, WELCOME_GIFT_INELIGIBLE]
+            x-error-codes: [ADDRESS_NOT_FOUND, BAD_REQUEST, CHECKOUT_SESSION_EXPIRED, CHECKOUT_SESSION_NOT_FOUND, CHECKOUT_SESSION_STATE, FLEET_TYPE_NOT_FOUND, INVALID_DELIVERY_SLOT, NO_STORE_INCLUDED, PROMO_CONFLICT, PROMO_INVALID, PROMO_RATE_LIMITED, RATE_LIMITED, VALIDATION_FAILED]
             tags: [Commerce (V2)]
-            summary: Change the address, per-store delivery, promo codes or the welcome gift
+            summary: Change the address, per-store delivery or promo codes
             x-feature-flag: COMMERCE_V2
             security:
                 - ApiKeyAuth: []
@@ -1559,8 +1557,6 @@ paths:
                   session count towards the limit of 10 new codes per 10 minutes per account. A code that was
                   already on the session and is now invalid does not fail the PATCH; it is reported in
                   `invalidCodes`. A newly added code that is invalid fails the PATCH.
-                - `useWelcomeGift: true` fails with `WELCOME_GIFT_INELIGIBLE` when the account is not eligible.
-                  `X-Device-Id` feeds the one-gift-per-device rule.
                 - Unknown fields are silently stripped, not rejected.
 
                 Errors (`code`, status, `details` keys):
@@ -1578,13 +1574,10 @@ paths:
                 - `PROMO_INVALID` 400 `{ promoCode, reason }`. A newly added code is not valid.
                 - `PROMO_CONFLICT` 409 `{ promoCode, reason }`. A second platform code, or a second store code on
                   one store.
-                - `WELCOME_GIFT_INELIGIBLE` 422 `{ reason }` (a `CheckoutWelcomeGiftIneligibleReason`).
                 - `BAD_REQUEST` 400 (no domain code). Delivery pricing could not route the address.
                 - `RATE_LIMITED` 429. Over 60 requests per minute.
                 - Common: `UNAUTHENTICATED` 401, `HTTP_402` 402, `FORBIDDEN` 403, `FEATURE_DISABLED` 404,
                   `INTERNAL_ERROR` 500.
-            parameters:
-                - $ref: "#/components/parameters/CheckoutDeviceIdHeader"
             requestBody:
                 required: true
                 content:
@@ -1669,7 +1662,6 @@ paths:
                       type: string
                       format: uuid
                 - $ref: "#/components/parameters/DisplayCurrencyQuery"
-                - $ref: "#/components/parameters/CheckoutDeviceIdHeader"
             responses:
                 "200":
                     description: The wallet picker preview.
@@ -1708,7 +1700,7 @@ paths:
             - $ref: "#/components/parameters/CheckoutSessionIdPath"
         post:
             operationId: confirmCheckoutSession
-            x-error-codes: [ADDRESS_REQUIRED, BAD_REQUEST, CHECKOUT_SESSION_EXPIRED, CHECKOUT_SESSION_NOT_FOUND, CHECKOUT_SESSION_STATE, CONCURRENT_REQUEST, DELIVERY_UNAVAILABLE, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_BALANCE, INSUFFICIENT_STOCK, NO_STORE_INCLUDED, PAYMENT_START_FAILED, PRODUCT_UNAVAILABLE, PROMO_INVALID, RATE_LIMITED, SETUP_REQUIRED, TOTAL_CHANGED, VALIDATION_FAILED, WALLET_NOT_ALLOWED, WALLET_PICKER_DISABLED, WELCOME_GIFT_INELIGIBLE]
+            x-error-codes: [ADDRESS_REQUIRED, BAD_REQUEST, CHECKOUT_SESSION_EXPIRED, CHECKOUT_SESSION_NOT_FOUND, CHECKOUT_SESSION_STATE, CONCURRENT_REQUEST, DELIVERY_UNAVAILABLE, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_BALANCE, INSUFFICIENT_STOCK, NO_STORE_INCLUDED, PAYMENT_START_FAILED, PRODUCT_UNAVAILABLE, PROMO_INVALID, RATE_LIMITED, SETUP_REQUIRED, TOTAL_CHANGED, VALIDATION_FAILED, WALLET_NOT_ALLOWED, WALLET_PICKER_DISABLED]
             tags: [Commerce (V2)]
             summary: Place the orders and pay
             x-feature-flag: COMMERCE_V2
@@ -1718,7 +1710,7 @@ paths:
             description: |
                 Re-prices everything from the database, checks the setup gate, the total the buyer saw, stock,
                 availability, delivery and codes, then in one transaction moves the session out of DRAFT, reserves
-                stock, redeems promotions, claims the welcome gift, creates one order (with its delivery) per
+                stock, redeems promotions, creates one order (with its delivery) per
                 included store, and takes the payment. Returns 200 (not 201). Rate limit: 20 requests per minute
                 (per user for JWT callers, per client IP for API-key callers).
 
@@ -1766,8 +1758,6 @@ paths:
                   origin.
                 - `PROMO_INVALID` 409 `{ promoCode, reason }`. A code on the session is no longer valid, or ran
                   out while placing.
-                - `WELCOME_GIFT_INELIGIBLE` 422 `{ reason }`. `reason` is a
-                  `CheckoutWelcomeGiftIneligibleReason`; `ALREADY_CLAIMED` when the claim lost a race.
                 - `TOTAL_CHANGED` 409 `{ total: MoneyWire }` when `expectedTotalMinor` differs from the server
                   total, or `{ nativeCharge: MoneyWire }` when `expectedNativeMinor` differs from the picked
                   wallet's native total.
@@ -1782,7 +1772,6 @@ paths:
                   `INTERNAL_ERROR` 500.
             parameters:
                 - $ref: "#/components/parameters/IdempotencyKey"
-                - $ref: "#/components/parameters/CheckoutDeviceIdHeader"
             requestBody:
                 required: true
                 content:
@@ -1847,8 +1836,7 @@ paths:
                 `PENDING_PAYMENT`). Runs the existing cancel rail for that order: compare-and-set, failure of
                 any pending payment rows, refund of that order's own successful payments (to the wallet, or to the
                 card for a Stripe charge), store earning reversal and stock release. The other children are not
-                touched. When every child is cancelled or declined, promo redemptions and the welcome gift are
-                given back. No request body. Returns 200. Rate limit: 20 requests per minute (per user for JWT
+                touched. When every child is cancelled or declined, promo redemptions are given back. No request body. Returns 200. Rate limit: 20 requests per minute (per user for JWT
                 callers, per client IP for API-key callers).
 
                 Not idempotent: repeating a successful cancel returns `409 ORDER_NOT_CANCELLABLE`. There is no
@@ -2843,16 +2831,6 @@ components:
             description: Only sessions in this status. Omitted, DRAFT and EXPIRED are excluded.
             schema:
                 $ref: "#/components/schemas/CheckoutSessionStatus"
-        CheckoutDeviceIdHeader:
-            name: X-Device-Id
-            in: header
-            required: false
-            description: |
-                A stable device id, used only as a keyed hash for the one-welcome-gift-per-device rule. A value
-                that does not match the pattern is ignored (treated as absent), never rejected.
-            schema:
-                type: string
-                pattern: "^[A-Za-z0-9._:-]{8,128}$"
     headers:
         IdempotentReplayed:
             description: "`true` when this response is a stored replay of an earlier request with the same `Idempotency-Key`."
@@ -5354,8 +5332,7 @@ components:
             type: string
             enum: [OFFER, STORE_CODE, PLATFORM_CODE, FREE_DELIVERY]
             description: |
-                The welcome gift is never listed in `promotions`; it is reported in `welcomeGift`. FREE_DELIVERY
-                rows are server-side roll-ups of free-delivery thresholds, one per funder, with `promotionId: null`.
+                FREE_DELIVERY rows are server-side roll-ups of free-delivery thresholds, one per funder, with `promotionId: null`.
         CheckoutPromotionTarget:
             type: string
             enum: [ITEM_SUBTOTAL, DELIVERY_FEE, SERVICE_FEE, RETIRED]
@@ -5366,9 +5343,6 @@ components:
         CheckoutPromotionNotAppliedReason:
             type: string
             enum: [BELOW_MINIMUM, ABOVE_MAXIMUM, NOT_ELIGIBLE_STORE, NOT_ELIGIBLE_PRODUCT, TARGET_RETIRED, SUPERSEDED, NOTHING_TO_DISCOUNT]
-        CheckoutWelcomeGiftIneligibleReason:
-            type: string
-            enum: [DISABLED, PHONE_UNVERIFIED, NO_ADDRESS, WALLET_NOT_FUNDED, HAS_ORDERS, ALREADY_CLAIMED]
         CheckoutSetupRequirement:
             type: string
             enum: [PHONE_VERIFIED, ADDRESS]
@@ -5470,8 +5444,6 @@ components:
                     items:
                         type: string
                         maxLength: 64
-                useWelcomeGift:
-                    type: boolean
         CheckoutStorePatch:
             type: object
             required: [storeId]
@@ -5733,7 +5705,7 @@ components:
                     description: Human text; branch on `code`.
         CheckoutAppliedPromotion:
             type: object
-            required: [promotionId, code, kind, target, funder, applied, amount, storeIds]
+            required: [promotionId, code, name, kind, target, funder, applied, amount, storeIds]
             description: |
                 Codes and offers considered, with the result. Offers that did not apply are omitted. `amount` is
                 the sum of this promotion's allocations (what its funder pays).
@@ -5743,6 +5715,10 @@ components:
                     description: Null for FREE_DELIVERY roll-ups.
                 code:
                     type: [string, "null"]
+                name:
+                    type: [string, "null"]
+                    maxLength: 100
+                    description: A name to show the buyer, such as a store's name for its own offer. Null when there is none to show.
                 kind:
                     $ref: "#/components/schemas/CheckoutPromotionKind"
                 target:
@@ -5773,20 +5749,20 @@ components:
                     description: Human reason from the server (free text).
         CheckoutWelcomeGift:
             type: object
+            deprecated: true
             required: [eligible, applied, amount]
+            description: |
+                Retired. Always `{ eligible: false, applied: false, amount: null }`; it will be removed. Stop
+                reading it. Discounts are in `promotions`.
             properties:
                 eligible:
                     type: boolean
-                    description: false also when `useWelcomeGift` is off (the gift is then not evaluated and `reason` is absent).
+                    const: false
                 applied:
                     type: boolean
+                    const: false
                 amount:
-                    oneOf:
-                        - $ref: "#/components/schemas/CommerceMoney"
-                        - type: "null"
-                reason:
-                    $ref: "#/components/schemas/CheckoutWelcomeGiftIneligibleReason"
-                    description: Present only when the gift was evaluated and is not eligible.
+                    type: "null"
         CheckoutTotals:
             type: object
             required: [itemsSubtotal, discount, delivery, serviceFee, total]
@@ -6621,7 +6597,6 @@ components:
                 - WEBHOOK_PING_RATE_LIMITED
                 - WEBHOOK_REPLAY_RANGE_INVALID
                 - WEBHOOK_URL_INVALID
-                - WELCOME_GIFT_INELIGIBLE
             x-generic:
                 - BAD_GATEWAY
                 - BAD_REQUEST
@@ -6706,4 +6681,3 @@ components:
                 WEBHOOK_PING_RATE_LIMITED: "429: 5 pings to this endpoint in the last 60 s (counted from stored ping deliveries)."
                 WEBHOOK_REPLAY_RANGE_INVALID: "422: from is not before to (also when a lenient ISO 8601 form does not parse as a date), the range exceeds 7 days, or from is older than 30 days."
                 WEBHOOK_URL_INVALID: "422: the URL breaks the SSRF rules."
-                WELCOME_GIFT_INELIGIBLE: "422: { reason } (a CheckoutWelcomeGiftIneligibleReason)."
