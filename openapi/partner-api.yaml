@@ -1325,12 +1325,16 @@ paths:
                 `PartnerAddress`. `courier` is present only once a courier is assigned. Proof `code`s are
                 `null` until scanned, and always `null` for a courier pickup (the courier shows that code).
 
+                **Store orders** (`type` `ORDER`): `courier.currentLocation` and `courier.eta` are `null` unless
+                the courier has collected the order and is on the way to the buyer with no other open job. The
+                position is then rounded to 4 decimals (about 11 m). Both keys are always sent with `courier`.
+                `P2P` and `ERRAND` deliveries are not affected.
+
                 **Billing:** billable (each 2xx is metered). Secret key only.
 
                 **Errors:**
                 - 400 `Validation failed (uuid is expected)` · `currency must be a 3-letter ISO 4217 code`.
                 - 404 `Delivery not found`.
-                - 500 when a courier with fleets is assigned but the delivery has no fleet type (known issue; fix pending).
                 - Auth: as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
@@ -4813,12 +4817,14 @@ components:
             required: [currentLocation, eta, name, phone, profilePhoto]
             properties:
                 currentLocation:
-                    description: Reverse-geocoded live position, or null when unknown.
+                    description: |
+                        Reverse-geocoded live position, or null when unknown. For a store order (`type` `ORDER`)
+                        also null unless the courier is on the way to the buyer (see `getDelivery`).
                     oneOf:
                         - type: "null"
                         - $ref: "#/components/schemas/PartnerAddress"
                 eta:
-                    description: Null when the courier's live position is unknown.
+                    description: Null whenever `currentLocation` is hidden or the courier's live position is unknown.
                     oneOf:
                         - type: "null"
                         - type: object
