@@ -47,6 +47,8 @@
      3. Map the event names (`p2p.delivery.created`/`errand.delivery.created` → `delivery.created`, `delivery.request.accepted` → `delivery.assigned`, `delivery.in.transit` → `delivery.in_transit`, `order.confirmed` → `order.accepted`, `payment.received` → `payment.succeeded`, `refund.processed` → `payment.refunded`).
      4. Until you switch, your existing URL keeps receiving the legacy `{event, data}` format and `x-waysdrop-signature`.
 2. **Multi-store checkout** (`COMMERCE_V2`): `/v2/checkout-sessions` (create, list, get, update, payment preview, confirm) and `POST /v2/orders/{orderId}/cancel`, for the account that owns the API key. A wallet confirm debits the account's wallet.
+   - The welcome gift is gone before cutover: `useWelcomeGift`, `X-Device-Id` and `WELCOME_GIFT_INELIGIBLE` are removed. A `useWelcomeGift` still sent is ignored. `welcomeGift` stays in the response for now, always not eligible, and is deprecated.
+   - `promotions[].name` is the name to show the buyer, or null.
 3. **New legacy webhook `checkout.paid`** `{checkoutSessionId, orderIds, amount, reference}`. `order.created` and `order.cancelled` may carry `checkoutSessionId`. `refund.processed` is now in the `WebhookEventName` enum (it was already sent).
 4. **Error model.**
    - `/v2` errors are RFC 9457-style `Problem` bodies: switch on `code`.
@@ -64,6 +66,7 @@
 8. Every `/api/*` operation now has typed request and response schemas (see below).
 9. **`POST /api/deliveries/{deliveryId}/collection-link`** (`resendCollectionLink`): sends the pickup contact a new link. No body; 1 a minute and 5 a day per pickup. 200 `{ sentTo, expiresAt }`; 404 `DELIVERY_NOT_FOUND`, 409 `COLLECTION_NOT_READY` or `COLLECTION_LINK_NOT_NEEDED`, 429 `COLLECTION_LINK_LIMIT` (`details.retryAfterSec`). New `ErrorCode`s: those three plus `DELIVERY_NOT_FOUND`.
 10. **New field `collectionConfirmation`** on the legacy webhook `delivery.awaiting.collection`: `COURIER_SHOWS_CODE`, `COURIER_ENTERS_CODE` (Fulfilled by Waysdrop only), `BUYER_SHOWS_CODE` or `NONE`. Treat an unknown value as nothing to do.
+11. **Package `value` is optional** on `POST /api/package`: absent on create = 0 (no declared value); on edit, absent = unchanged and 0 clears it. `description: null` clears the note on edit. The delivery price does not depend on `value`.
 
 ### Not exposed to partners in V2 (verified on the server)
 - **Multi-stop deliveries** (N pickups → N drop-offs, `/v2/deliveries`) are first-party only at launch. `/api/request` stays one pickup → one drop-off, with no `stops[]`.
