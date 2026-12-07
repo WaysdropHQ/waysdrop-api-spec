@@ -651,14 +651,15 @@ paths:
             x-billable: true
             summary: Create or edit a package
             description: |
-                Without `packageId`: creates a package (`name`, `quantity`, `value`, `size` required).
+                Without `packageId`: creates a package (`name`, `quantity`, `size` required).
                 With `packageId`: edits your unassigned package; every other field is optional and only the
                 fields sent change.
 
                 `value` is the unit's declared value in `inputCurrency`; when `inputCurrency` is omitted it
                 is read in your account's display currency (not USD). It is stored as USD (`value`) with the
-                typed amount kept in `inputAmount`/`inputCurrencyCode`. On create it must be greater than 0;
-                on edit a `value` of 0 is ignored.
+                typed amount kept in `inputAmount`/`inputCurrencyCode`. It is
+                optional: absent on create = 0 (no declared value); on edit, absent = unchanged and 0
+                clears it. It does not change the delivery price.
 
                 `weight` cannot be set: it is derived from `size` (SMALL 2 kg, MEDIUM 7 kg, LARGE 15 kg) on
                 create and is not changed by an edit.
@@ -667,7 +668,7 @@ paths:
 
                 **Errors:**
                 - 400 validation; `currency must be a 3-letter ISO 4217 code` (query `currency` or body
-                  `inputCurrency`); `Package value must be greater than zero` (create);
+                  `inputCurrency`);
                   `Quantity must be a whole number from 1 to 999`; `Package is already in a request` (edit).
                 - 404 `Package not found` (edit: not yours, not a package item, or unknown id).
                 - 500 when `inputCurrency` is a well-formed but unknown code (no exchange rate).
@@ -3498,7 +3499,7 @@ components:
             # conditional requirements (src/p2p-delivery/p2p-delivery.dto.ts:52-102, src/api/api.dto.ts:503-508).
             type: object
             description: |
-                Create (no `packageId`): `name`, `quantity`, `value` and `size` are required.
+                Create (no `packageId`): `name`, `quantity` and `size` are required.
                 Edit (`packageId`): every other field optional.
             properties:
                 packageId:
@@ -3512,8 +3513,9 @@ components:
                     minLength: 1
                     description: "**Required on create.**"
                 description:
-                    type: string
+                    type: [string, "null"]
                     maxLength: 128
+                    description: A note. On edit, `null` clears it; absent or empty leaves it unchanged.
                 quantity:
                     type: integer
                     minimum: 1
@@ -3523,8 +3525,8 @@ components:
                     type: number
                     minimum: 0
                     description: |
-                        **Required on create** (and must be greater than 0 there). Unit value in `inputCurrency`,
-                        else in the account's display currency.
+                        Optional declared value of one unit, in `inputCurrency`, else in the account's display
+                        currency. Absent on create = 0; on edit, absent = unchanged and 0 clears it.
                 size:
                     $ref: "#/components/schemas/DeliveryPackageSize"
                 inputCurrency:

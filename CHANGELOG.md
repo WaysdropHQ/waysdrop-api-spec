@@ -58,6 +58,7 @@
    - **Request bodies:** unknown body fields are stripped.
    - **Test vs live:** staging keys work only on staging, live keys only on live; there is no test mode on live.
 8. Every `/api/*` operation now has typed request and response schemas (see below).
+9. **Package `value` is optional** on `POST /api/package`: absent on create = 0 (no declared value); on edit, absent = unchanged and 0 clears it. `description: null` clears the note on edit. The delivery price does not depend on `value`.
 
 ### Not exposed to partners in V2 (verified on the server)
 - **Multi-stop deliveries** (N pickups → N drop-offs, `/v2/deliveries`) are first-party only at launch. `/api/request` stays one pickup → one drop-off, with no `stops[]`.
