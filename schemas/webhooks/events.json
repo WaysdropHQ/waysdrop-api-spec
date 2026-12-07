@@ -171,7 +171,15 @@
                         {
                             "properties": {
                                 "status": { "const": "AWAITING_COLLECTION" },
-                                "proofCode": { "type": "string" },
+                                "proofCode": {
+                                    "type": ["string", "null"],
+                                    "description": "Null for a courier pickup: the courier shows the code and the person handing over the package enters it, so there is nothing for you to give. A string only when the buyer collects (collectionConfirmation BUYER_SHOWS_CODE): the code the buyer shows the store."
+                                },
+                                "collectionConfirmation": {
+                                    "type": "string",
+                                    "description": "Who gives whom a code at pickup. COURIER_SHOWS_CODE: the courier shows it and the contact confirms it (the usual case; they get a link). COURIER_ENTERS_CODE: the courier types a warehouse code (Fulfilled by Waysdrop only). BUYER_SHOWS_CODE: the buyer shows a pickup pass and the store confirms. NONE: no code needed. Treat an unknown value as nothing to do. Sent on every delivery.awaiting.collection.",
+                                    "examples": ["COURIER_SHOWS_CODE", "COURIER_ENTERS_CODE", "BUYER_SHOWS_CODE", "NONE"]
+                                },
                                 "updatedAt": {
                                     "type": "string",
                                     "format": "date-time"

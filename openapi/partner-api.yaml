@@ -644,6 +644,66 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+    /api/deliveries/{deliveryId}/collection-link:
+        post:
+            tags: [API]
+            operationId: resendCollectionLink
+            x-billable: true
+            x-error-codes: [COLLECTION_LINK_LIMIT, COLLECTION_LINK_NOT_NEEDED, COLLECTION_NOT_READY, DELIVERY_NOT_FOUND]
+            summary: Send the pickup contact a new link to confirm the courier's code
+            description: |
+                Sends the pickup contact a new link (SMS, WhatsApp or email, whichever they have) to confirm
+                the courier's code with no app. The previous link stops working. Use it when the contact says
+                they did not get the link, or lost it. No body.
+
+                Your own deliveries only (any of your API keys, or created in the app). Limits: 1 a minute
+                and 5 a day per pickup, plus 10 requests a minute per account.
+
+                **Billing:** billable (each 2xx is metered). Secret key only.
+
+                **Errors** (`details.code`):
+                - 404 `DELIVERY_NOT_FOUND`: not one of your deliveries.
+                - 409 `COLLECTION_NOT_READY`: no courier has taken the delivery yet. The link is sent
+                  automatically once one does.
+                - 409 `COLLECTION_LINK_NOT_NEEDED`: nothing to send. `details.reason`: `FINISHED` (the pickup is
+                  already done or closed), `NO_LINK_USED` (the pickup needs no code, or the person at the pickup
+                  confirms it themselves in the app), or `NO_CONTACT` (the pickup has no phone number or email).
+                - 429 `COLLECTION_LINK_LIMIT`: `details.retryAfterSec` says how long to wait.
+                - Auth: as `createOrUpdatePackage`.
+            security:
+                - ApiKeyAuth: []
+            parameters:
+                - name: deliveryId
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+                      format: uuid
+            responses:
+                "200":
+                    description: The link was sent.
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/ApiSuccessResponse"
+                                    - type: object
+                                      required: [data]
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/ApiCollectionLinkSent"
+                "400":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "401":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "403":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "404":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "409":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "429":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/package:
         post:
             tags: [API]
@@ -1263,7 +1323,7 @@ paths:
 
                 Every address object (`origin`, `destination`, `courier.currentLocation`) is a
                 `PartnerAddress`. `courier` is present only once a courier is assigned. Proof `code`s are
-                `null` until scanned.
+                `null` until scanned, and always `null` for a courier pickup (the courier shows that code).
 
                 **Billing:** billable (each 2xx is metered). Secret key only.
 
@@ -3455,10 +3515,25 @@ components:
                       requireCollectionProofCode:
                           type: boolean
                           default: true
+                          description: |
+                              Whether the pickup is confirmed with a code before the courier leaves with the package.
+                              `true` (the default) or not sent: the courier shows a 4-digit code and a QR, and the
+                              person handing over the package (the pickup contact) types or scans it. We send the
+                              pickup contact a link that does this with no app. If the pickup has no usable phone or
+                              email we use your account's own phone and email; if those are missing too, no link is sent
+                              and the courier confirms with a photo instead (our team checks it). The delivery is never
+                              stuck. You do not give the courier a code any more: the webhook's `proofCode` is `null`
+                              for a courier pickup (see `collectionConfirmation`), and a courier pickup's `proofs[].code`
+                              is `null`. A pickup the buyer makes themselves ("pickup myself") is unchanged.
+                              `false`: no code, no link and no message; the courier completes the pickup as before.
+                              Independent of `requireDeliveryProofCode`.
                       requireDeliveryProofCode:
                           type: boolean
                           default: true
-                          description: Ignored when `payOnDelivery` is true.
+                          description: |
+                              Whether the drop-off is confirmed with a code the recipient gives the courier. Unchanged:
+                              the recipient reads the code to the courier at the door. Ignored when `payOnDelivery` is true.
+                              Independent of `requireCollectionProofCode`.
                       deliveryFeePayer:
                           $ref: "#/components/schemas/DeliveryFeePayer"
                       payPackageValue:
@@ -4649,6 +4724,20 @@ components:
                         $ref: "#/components/schemas/ApiDeliveryListItem"
                 meta:
                     $ref: "#/components/schemas/ApiPaginationMeta"
+        ApiCollectionLinkSent:
+            type: object
+            required: [sentTo, expiresAt]
+            properties:
+                sentTo:
+                    type: array
+                    description: "Where the new link went. An unknown value can appear: ignore it."
+                    items:
+                        type: string
+                        enum: [SMS, WHATSAPP, EMAIL]
+                expiresAt:
+                    type: string
+                    format: date-time
+                    description: When the new link stops working.
         ApiDeliveryProof:
             type: object
             required: [id, type, code, image, ipAddress, isActive, scannedAt, location, deletedAt, createdAt, updatedAt, deliveryId, profileId, stopId]
@@ -4660,7 +4749,10 @@ components:
                     $ref: "#/components/schemas/ApiProofType"
                 code:
                     type: [string, "null"]
-                    description: Null until the proof is scanned.
+                    description: |
+                        Null until the proof is scanned. Always null for a courier's pickup (`type` `COLLECTION`):
+                        the courier shows that code, and the person handing over the package enters it, so there
+                        is no code for you to give.
                 image:
                     type: [string, "null"]
                 ipAddress:
@@ -4922,8 +5014,10 @@ components:
                     format: date-time
                 requireCollectionProofCode:
                     type: boolean
+                    description: Whether this pickup is confirmed with a courier's code (see the request field of the same name).
                 requireDeliveryProofCode:
                     type: boolean
+                    description: Whether the drop-off is confirmed with the recipient's code.
                 link3rdPartyByContactInfo:
                     type: boolean
                 deletedAt:
@@ -6545,9 +6639,13 @@ components:
                 - CHECKOUT_SESSION_NOT_FOUND
                 - CHECKOUT_SESSION_STATE
                 - CHECKOUT_STORE_LIMIT
+                - COLLECTION_LINK_LIMIT
+                - COLLECTION_LINK_NOT_NEEDED
+                - COLLECTION_NOT_READY
                 - CONCURRENT_REQUEST
                 - CONFLICT
                 - CSRF_REJECTED
+                - DELIVERY_NOT_FOUND
                 - DELIVERY_PRICING_BLOCKED
                 - DELIVERY_UNAVAILABLE
                 - FEATURE_DISABLED
@@ -6629,9 +6727,13 @@ components:
                 CHECKOUT_SESSION_NOT_FOUND: "404: Unknown session, or a stores[].storeId that is not in this"
                 CHECKOUT_SESSION_STATE: "409: Not a DRAFT (already placed), or placed concurrently."
                 CHECKOUT_STORE_LIMIT: "422: More than 10 distinct stores."
+                COLLECTION_LINK_LIMIT: "429: A pickup link was sent less than a minute ago, or 5 times today (details.retryAfterSec)."
+                COLLECTION_LINK_NOT_NEEDED: "409: No link to send (details.reason: FINISHED, NO_LINK_USED or NO_CONTACT)."
+                COLLECTION_NOT_READY: "409: No courier has this pickup yet; the link goes out when one does."
                 CONCURRENT_REQUEST: "429: Another confirm of this session holds the 60 s lock."
                 CONFLICT: "409: Generic conflict."
                 CSRF_REJECTED: "403: web session cookie callers only (api-dashboard), when the CSRF/origin check fails."
+                DELIVERY_NOT_FOUND: "404: Not one of the caller's deliveries (collection-link)."
                 DELIVERY_PRICING_BLOCKED: "400: Delivery cannot be priced for this fleet type or route (details.fleetTypeId, details.reason)."
                 DELIVERY_UNAVAILABLE: "422: { storeIds: string[] }. A store leg has no priced delivery or no"
                 FEATURE_DISABLED: "404: COMMERCE_V2 or WALLET_PICKER_V2 is off for the account."

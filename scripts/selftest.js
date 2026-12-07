@@ -37,7 +37,7 @@ const Y = [
     ["s:\n    -   $ref: a\n        x: 1\n    -   b\n", { s: [{ $ref: "a", x: 1 }, "b"] }],
 ];
 Y.forEach(([src, want], i) => ok(`yaml case ${i}`, () => assert.deepStrictEqual(JSON.parse(JSON.stringify(yaml.parse(src))), want)));
-for (const bad of ["a: &x 1\n", "a: *x\n", "a: 1\na: 2\n", "a: !!str 1\n", "a:\n\t- 1\n"]) {
+for (const bad of ["a: &x 1\n", "a: *x\n", "a: 1\na: 2\n", "a: !!str 1\n", "a:\n\t- 1\n", "a: an: b\n"]) {
     ok(`yaml rejects ${JSON.stringify(bad)}`, () => assert.throws(() => yaml.parse(bad)));
 }
 let jsYaml = null;

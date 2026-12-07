@@ -25,6 +25,12 @@
    - *Migrate:* use `correlationId`, `statusCode`, `message` and `details.code`.
 7. **429 quota errors: the quota object is `details.quota`, not a top-level `quota`.** The server has always sent it this way; the old spec and `fixtures/error-quota.json` were wrong.
    - *Migrate:* read `details.quota` (`QuotaExceededDetails`: `limit`, `remaining`, `resetAt`, `resetIn`).
+8. **Pickup confirmation: the courier holds the code, not your pickup staff.** `requireCollectionProofCode` and `requireDeliveryProofCode` keep their names, defaults (`true`) and independence. What `requireCollectionProofCode` does changed:
+   - `true` or not sent: the courier shows a 4-digit code and a QR; the pickup contact types or scans it before handing the package over. The contact gets a link by SMS and email (no app or login). With no usable phone or email on the pickup we use your account's; if those are missing too, no link goes out and the courier confirms with a photo that our team checks. The delivery is never stuck.
+   - `false`: no code, no link, no message. The courier completes the pickup as before.
+   - **Legacy webhook `delivery.awaiting.collection`: `proofCode` is `null` for a courier pickup** (a string only when the buyer collects, `collectionConfirmation` `BUYER_SHOWS_CODE`). `GET /api/deliveries/{deliveryId}` `proofs[].code` is `null` for a courier pickup too. Proof of delivery is unchanged.
+   - Deliveries in progress when this ships use the new rule; a code we sent before stops working. No extra webhook is sent for them, so `proofCode` in an earlier `delivery.awaiting.collection` is void.
+   - *Migrate:* stop showing or forwarding `proofCode`; send a working phone or email for the pickup contact; accept `null` for `proofCode`.
 
 ### Additive
 
@@ -58,7 +64,9 @@
    - **Request bodies:** unknown body fields are stripped.
    - **Test vs live:** staging keys work only on staging, live keys only on live; there is no test mode on live.
 8. Every `/api/*` operation now has typed request and response schemas (see below).
-9. **Package `value` is optional** on `POST /api/package`: absent on create = 0 (no declared value); on edit, absent = unchanged and 0 clears it. `description: null` clears the note on edit. The delivery price does not depend on `value`.
+9. **`POST /api/deliveries/{deliveryId}/collection-link`** (`resendCollectionLink`): sends the pickup contact a new link. No body; 1 a minute and 5 a day per pickup. 200 `{ sentTo, expiresAt }`; 404 `DELIVERY_NOT_FOUND`, 409 `COLLECTION_NOT_READY` or `COLLECTION_LINK_NOT_NEEDED`, 429 `COLLECTION_LINK_LIMIT` (`details.retryAfterSec`). New `ErrorCode`s: those three plus `DELIVERY_NOT_FOUND`.
+10. **New field `collectionConfirmation`** on the legacy webhook `delivery.awaiting.collection`: `COURIER_SHOWS_CODE`, `COURIER_ENTERS_CODE` (Fulfilled by Waysdrop only), `BUYER_SHOWS_CODE` or `NONE`. Treat an unknown value as nothing to do.
+11. **Package `value` is optional** on `POST /api/package`: absent on create = 0 (no declared value); on edit, absent = unchanged and 0 clears it. `description: null` clears the note on edit. The delivery price does not depend on `value`.
 
 ### Not exposed to partners in V2 (verified on the server)
 - **Multi-stop deliveries** (N pickups → N drop-offs, `/v2/deliveries`) are first-party only at launch. `/api/request` stays one pickup → one drop-off, with no `stops[]`.
