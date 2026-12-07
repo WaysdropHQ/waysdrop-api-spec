@@ -4750,7 +4750,7 @@ components:
             properties:
                 sentTo:
                     type: array
-                    description: Where the new link went. An unknown value can appear: ignore it.
+                    description: "Where the new link went. An unknown value can appear: ignore it."
                     items:
                         type: string
                         enum: [SMS, WHATSAPP, EMAIL]

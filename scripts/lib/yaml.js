@@ -68,6 +68,8 @@ function plainScalar(raw, line) {
     if (s === "-.inf") return -Infinity;
     if (s === ".nan") return NaN;
     if (/^[&*!%@`|>]/.test(s)) throw new YamlError(`unsupported YAML construct: ${s.slice(0, 20)}`, line);
+    // Every real YAML parser rejects this; quote the value.
+    if (/:(\s|$)/.test(s)) throw new YamlError(`unquoted ": " in ${s.slice(0, 40)}`, line);
     return s;
 }
 
