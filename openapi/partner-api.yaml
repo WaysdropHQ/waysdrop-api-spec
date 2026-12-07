@@ -1325,10 +1325,15 @@ paths:
                 `PartnerAddress`. `courier` is present only once a courier is assigned. Proof `code`s are
                 `null` until scanned, and always `null` for a courier pickup (the courier shows that code).
 
-                **Store orders** (`type` `ORDER`): `courier.currentLocation` and `courier.eta` are `null` unless
-                the courier has collected the order and is on the way to the buyer with no other open job. The
-                position is then rounded to 4 decimals (about 11 m). Both keys are always sent with `courier`.
-                `P2P` and `ERRAND` deliveries are not affected.
+                **Courier position:** `courier.currentLocation` and `courier.eta` are always sent with `courier`,
+                and are `null` together when the position is hidden or unknown:
+                - Store orders (`type` `ORDER`): hidden unless the courier has collected the order and is on the
+                  way to the buyer with no other open job.
+                - `P2P` deliveries booked in the V2 app: hidden once delivered or cancelled, and while the last
+                  report is from before the courier had this delivery.
+                - For both, the position is rounded to 4 decimals (about 11 m).
+                - Deliveries created with `POST /api/request`, errands and `P2P` deliveries booked before V2: the
+                  last reported position, as before.
 
                 **Billing:** billable (each 2xx is metered). Secret key only.
 
@@ -4818,8 +4823,8 @@ components:
             properties:
                 currentLocation:
                     description: |
-                        Reverse-geocoded live position, or null when unknown. For a store order (`type` `ORDER`)
-                        also null unless the courier is on the way to the buyer (see `getDelivery`).
+                        Reverse-geocoded live position, or null when unknown or hidden. `getDelivery` says when
+                        it is hidden.
                     oneOf:
                         - type: "null"
                         - $ref: "#/components/schemas/PartnerAddress"

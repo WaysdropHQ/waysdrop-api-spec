@@ -31,9 +31,12 @@
    - **Legacy webhook `delivery.awaiting.collection`: `proofCode` is `null` for a courier pickup** (a string only when the buyer collects, `collectionConfirmation` `BUYER_SHOWS_CODE`). `GET /api/deliveries/{deliveryId}` `proofs[].code` is `null` for a courier pickup too. Proof of delivery is unchanged.
    - Deliveries in progress when this ships use the new rule; a code we sent before stops working. No extra webhook is sent for them, so `proofCode` in an earlier `delivery.awaiting.collection` is void.
    - *Migrate:* stop showing or forwarding `proofCode`; send a working phone or email for the pickup contact; accept `null` for `proofCode`.
-9. **`GET /api/deliveries/{deliveryId}`: a store order's courier position is hidden until the courier is on the way to the buyer.** For `type` `ORDER`, `courier.currentLocation` and `courier.eta` are `null` before the order is collected, while the courier has another open job, during a handover to another courier, and once the order is delivered or cancelled. When shown, the position is rounded to 4 decimals (about 11 m). The keys and their shape are unchanged; `P2P` and `ERRAND` deliveries are not affected.
+9. **`GET /api/deliveries/{deliveryId}`: a store order's courier position is hidden until the courier is on the way to the buyer.** For `type` `ORDER`, `courier.currentLocation` and `courier.eta` are `null` before the order is collected, while the courier has another open job, during a handover to another courier, and once the order is delivered or cancelled. When shown, the position is rounded to 4 decimals (about 11 m). The keys and their shape are unchanged.
    - *Why:* the position also showed the courier at other customers' addresses. Buyers in the app already follow this rule.
    - *Migrate:* accept `null` for both fields at any time, and use `status` to show progress.
+10. **`GET /api/deliveries/{deliveryId}`: `P2P` deliveries booked in the V2 app show the courier as the app shows the sender.** `courier.currentLocation` and `courier.eta` are `null` once the delivery is delivered or cancelled, and while the courier's last report is from before they had this delivery. When shown, the position is rounded to 4 decimals. Deliveries created with `POST /api/request`, errands and `P2P` deliveries booked before V2 are not affected.
+   - *Why:* the last position could be from the courier's own time or another customer's job.
+   - *Migrate:* as item 9.
 
 ### Additive
 
