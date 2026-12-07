@@ -1329,11 +1329,11 @@ paths:
                 and are `null` together when the position is hidden or unknown:
                 - Store orders (`type` `ORDER`): hidden unless the courier has collected the order and is on the
                   way to the buyer with no other open job.
-                - `P2P` deliveries booked in the V2 app: hidden once delivered or cancelled, and while the last
-                  report is from before the courier had this delivery.
-                - For both, the position is rounded to 4 decimals (about 11 m).
-                - Deliveries created with `POST /api/request`, errands and `P2P` deliveries booked before V2: the
-                  last reported position, as before.
+                - Errands (`type` `ERRAND`), and `P2P` deliveries booked in the V2 app: hidden once delivered or
+                  cancelled, and while the last report is from before the courier had this delivery.
+                - For all of these, the position is rounded to 4 decimals (about 11 m).
+                - Deliveries created with `POST /api/request` and `P2P` deliveries booked before V2: the last
+                  reported position, as before.
 
                 **Billing:** billable (each 2xx is metered). Secret key only.
 
