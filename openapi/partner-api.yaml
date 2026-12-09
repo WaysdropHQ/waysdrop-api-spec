@@ -5693,6 +5693,9 @@ components:
             properties:
                 store:
                     $ref: "#/components/schemas/CheckoutStoreSummary"
+                opening:
+                    $ref: "#/components/schemas/StoreOpening"
+                    description: The store's hours now. A closed store still takes the order; it is held and goes to the store when it opens (see `orders[].waitingForStore`). A store that is switched off, or does not open in the next 7 days, makes confirm answer 409 `STORE_UNAVAILABLE`.
                 included:
                     type: boolean
                     description: false when the buyer dropped this store with PATCH.
@@ -5914,6 +5917,36 @@ components:
                     type: [string, "null"]
                 total:
                     $ref: "#/components/schemas/CommerceMoney"
+                waitingForStore:
+                    description: Set while the order was placed when its store was closed and has not reached the store yet (status `PENDING`); null otherwise. The store gets the order at `opensAt` and then has its usual time to answer.
+                    oneOf:
+                        - $ref: "#/components/schemas/StoreWait"
+                        - type: "null"
+        StoreOpening:
+            type: object
+            required: [isOpenNow, opensAt, opensLabel]
+            properties:
+                isOpenNow:
+                    type: [boolean, "null"]
+                    description: null when the store set no hours; it is then treated as open.
+                opensAt:
+                    type: [string, "null"]
+                    format: date-time
+                    description: UTC. When a closed store opens next; null while open, or when no opening is known in the next 7 days.
+                opensLabel:
+                    type: [string, "null"]
+                    description: "`opensAt` in the store's own time zone, ready to show: `8:00 AM` (today), `Mon 8:00 AM`, or `next Mon 8:00 AM` (a week from today). Null with `opensAt`."
+        StoreWait:
+            type: object
+            required: [opensAt, opensLabel]
+            properties:
+                opensAt:
+                    type: [string, "null"]
+                    format: date-time
+                    description: UTC. When the store opens and gets the order; null once that time has passed and the order is on its way to the store.
+                opensLabel:
+                    type: [string, "null"]
+                    description: "`opensAt` in the store's own time zone, as in `StoreOpening.opensLabel`."
         CheckoutPaymentSummary:
             type: object
             required: [method, status, reference, amount, nativeCharge, walletId]
