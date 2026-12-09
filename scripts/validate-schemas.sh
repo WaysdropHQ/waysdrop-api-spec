@@ -26,13 +26,17 @@ required_partner_paths=(
   "/api/request/{deliveryId}/cancel"
   "/api/package/{packageId}"
   "/api/payments/by-external-reference/{externalReference}"
-  "/v2/checkout-sessions"
-  "/v2/checkout-sessions/{id}"
-  "/v2/checkout-sessions/{id}/confirm"
-  "/v2/orders/{orderId}/cancel"
   "/v2/webhooks/endpoints"
   "/v2/webhooks/endpoints/{id}"
   "/v2/webhooks/deliveries/{id}/resend"
+)
+
+# M7 (2026-12-09): partner API keys never shop. These answer 403
+# API_KEY_ROUTE_NOT_ALLOWED to a key and must not be documented here.
+forbidden_partner_path_prefixes=(
+  "/v2/checkout-sessions"
+  "/v2/orders"
+  "/v2/cart"
 )
 
 required_oauth_paths=(
@@ -63,6 +67,14 @@ echo "Validating partner-api.yaml paths..."
 for path in "${required_partner_paths[@]}"; do
   if ! grep -qF "    $path:" "$PARTNER_SPEC"; then
     echo "MISSING path: $path"
+    exit 1
+  fi
+done
+
+echo "Checking no commerce route is documented for partners..."
+for prefix in "${forbidden_partner_path_prefixes[@]}"; do
+  if grep -qF "    $prefix" "$PARTNER_SPEC"; then
+    echo "FORBIDDEN path documented: $prefix"
     exit 1
   fi
 done
