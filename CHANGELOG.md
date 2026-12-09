@@ -73,6 +73,7 @@
 9. **`POST /api/deliveries/{deliveryId}/collection-link`** (`resendCollectionLink`): sends the pickup contact a new link. No body; 1 a minute and 5 a day per pickup. 200 `{ sentTo, expiresAt }`; 404 `DELIVERY_NOT_FOUND`, 409 `COLLECTION_NOT_READY` or `COLLECTION_LINK_NOT_NEEDED`, 429 `COLLECTION_LINK_LIMIT` (`details.retryAfterSec`). New `ErrorCode`s: those three plus `DELIVERY_NOT_FOUND`.
 10. **New field `collectionConfirmation`** on the legacy webhook `delivery.awaiting.collection`: `COURIER_SHOWS_CODE`, `COURIER_ENTERS_CODE` (Fulfilled by Waysdrop only), `BUYER_SHOWS_CODE` or `NONE`. Treat an unknown value as nothing to do.
 11. **Package `value` is optional** on `POST /api/package`: absent on create = 0 (no declared value); on edit, absent = unchanged and 0 clears it. `description: null` clears the note on edit. The delivery price does not depend on `value`.
+12. **Closed stores in checkout sessions** (`COMMERCE_V2`, already served, now documented). Each `stores[]` leg has `opening` (`StoreOpening`: `isOpenNow`, `opensAt`, `opensLabel`); each `orders[]` entry has `waitingForStore` (`StoreWait`, or null). A closed store still takes the order: it is held and goes to the store when it opens. A store with no hours set counts as open (`isOpenNow` null). Both fields are optional to read.
 
 ### Not exposed to partners in V2 (verified on the server)
 - **Multi-stop deliveries** (N pickups → N drop-offs, `/v2/deliveries`) are first-party only at launch. `/api/request` stays one pickup → one drop-off, with no `stops[]`.
