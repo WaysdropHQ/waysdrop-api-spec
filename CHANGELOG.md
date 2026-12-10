@@ -61,9 +61,9 @@
    - *Why:* a weight the sender chose prices the delivery; the three size buckets were a guess.
    - *Migrate:* send `weight` instead of `size` on create (and drop `size` from edits); stop reading `size`; read `weight` or `weightDetail`. Removing `size` early is safe: a null or absent `size` is accepted.
 
-12. **`GET /api/deliveries/{deliveryId}` reads only deliveries created with the calling API key** (release 26). It used to return any delivery of the account, including the account's app bookings (with the courier's phone and position) and other keys' deliveries; those are now 404 `Delivery not found`, the same answer as an unknown id. `GET /api/deliveries` was already per key, so a key now reads exactly what it lists.
-   - *Why:* least privilege: a key handed to one integration should not read the account's personal app bookings.
-   - *Migrate:* read a delivery with the key that created it. To see app bookings, use the app. A repeated `externalReference` on create still answers with the account's delivery whichever key made it.
+12. **Partner delivery reads cover the deliveries your account created through the Partner API, with any of its keys, and never app bookings** (release 26; CTO 2026-12-11). `GET /api/deliveries/{deliveryId}` used to return any delivery of the account, including the account's app bookings (with the courier's phone and position); an app booking is now 404 `Delivery not found`, the same answer as an unknown id. `GET /api/deliveries` used to list only the calling key's deliveries; it now lists every key's. The create response follows the same rule.
+   - *Why:* least privilege for the account's personal app bookings, while one account's keys see one set of API deliveries. A lost key is revoked, not fenced.
+   - *Migrate:* to read an app booking, use the app. If you run several integrations on one account and filter by key, filter the list on your own `externalReference`. Idempotency is unchanged: `Idempotency-Key` stays scoped to the key that sent it.
 
 ### Additive
 

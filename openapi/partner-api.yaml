@@ -1249,10 +1249,10 @@ paths:
             tags: [API]
             operationId: listDeliveries
             x-billable: true
-            summary: List deliveries for the current API key
+            summary: List your account's Partner API deliveries
             description: |
-                Deliveries created with **this** API key (`apiKeyId`) on your account, not soft-deleted,
-                newest first. `search` matches `trackingId` (case-insensitive substring).
+                Deliveries your account created through the Partner API, with any of its API keys (`apiKeyId` set),
+                not soft-deleted, newest first. Deliveries booked in the app are never listed. `search` matches `trackingId` (case-insensitive substring).
 
                 Note the double nesting: the page is at `data.data`, the counts at `data.meta`.
 
@@ -1591,9 +1591,9 @@ paths:
             x-billable: true
             summary: Get a delivery by ID
             description: |
-                One delivery **created with this API key** (`POST /api/request` or `POST /api/deliveries`), the same
-                deliveries `listDeliveries` returns. A delivery of another key of your account, or one booked in the app,
-                is 404 `Delivery not found`, as an unknown id. Soft-deleted deliveries are still returned.
+                One delivery your account created through the Partner API (`POST /api/request` or `POST /api/deliveries`),
+                with any of its API keys: the same deliveries `listDeliveries` returns. One booked in the app, or another
+                account's, is 404 `Delivery not found`, as an unknown id. Soft-deleted deliveries are still returned.
 
                 Every address object (`origin`, `destination`, `courier.currentLocation`, `stops[].address`) is a
                 `PartnerAddress`. `courier` is present only once a courier is assigned.
