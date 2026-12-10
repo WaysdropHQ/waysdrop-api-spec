@@ -42,6 +42,10 @@
    - *Why:* a weight the sender chose prices the delivery; the three size buckets were a guess.
    - *Migrate:* send `weight` instead of `size` on create (and drop `size` from edits); stop reading `size`; read `weight` or `weightDetail`. Removing `size` early is safe: a null or absent `size` is accepted.
 
+12. **`GET /api/deliveries/{deliveryId}` reads only deliveries created with the calling API key** (release 26). It used to return any delivery of the account, including the account's app bookings (with the courier's phone and position) and other keys' deliveries; those are now 404 `Delivery not found`, the same answer as an unknown id. `GET /api/deliveries` was already per key, so a key now reads exactly what it lists.
+   - *Why:* least privilege: a key handed to one integration should not read the account's personal app bookings.
+   - *Migrate:* read a delivery with the key that created it. To see app bookings, use the app. A repeated `externalReference` on create still answers with the account's delivery whichever key made it.
+
 ### Additive
 
 1. **Webhooks v2** (`PARTNER_WEBHOOKS_V2`).
@@ -85,6 +89,8 @@
    - **Notes:** the quote answer has no offer range (`bounds`, `negotiation`) and no fleet options: partner deliveries run at the quoted price. `includeOnTheWay` is refused (400 `STOPS_INVALID_INPUT`, `details.field` `includeOnTheWay`). Webhooks work as for other deliveries, with `delivery.stop.arrived|completed|failed` per stop and `delivery.delivered`, `delivery.partially_delivered` or `delivery.failed` at the end.
    - **Reads:** `GET /api/deliveries/{deliveryId}` adds `engine` (every delivery) and, for `V2`, `stops` (visiting order), `planVersion` and `outcome`. `GET /api/deliveries` items add `engine` and `stopCount`.
 13. **Correction: v2 webhook addresses carry `lon`, not `lng`.** The server has always sent `lon` in `$defs/Address` (every v2 event with an address, the `delivery_stop` objects included); the schemas and fixtures said `lng` and now match the server. If you validated v2 payloads against the old schemas, update them; read `lon`.
+14. **Replayed creates keep the checkout link** (release 26). A retry of `POST /api/deliveries` after the 24-hour idempotency window, or any retry of `POST /api/request` with the same `Idempotency-Key`, of an unpaid `CHECKOUT` answers with the same `checkoutUrl`, `reference` and provider session as the first answer. A delivery created before release 26 whose link was never kept answers 409 `CHECKOUT_LINK_UNAVAILABLE` (`details.deliveryId`, `details.reference`): cancel it and create it again with a new key. New `ErrorCode`.
+15. **A request-level `slot` needs `urgency` `SCHEDULED`** on `POST /api/deliveries/quote` and `POST /api/deliveries` (release 26), as each drop-off's already did: a `slot` with any other urgency is 400 `STOPS_INVALID_INPUT` (`details.reason` `SLOT_NOT_SCHEDULED`, `details.field` `urgency`); `SCHEDULED` without a `slot` is `SLOT_REQUIRED` (`details.field` `slot`).
 
 ### Not exposed to partners in V2 (verified on the server)
 - **The app's multi-stop routes** (`/v2/deliveries`, `/v2/requests`, "separate stops" batches, offers, adding or removing stops) are first-party only. Partners book multi-stop deliveries with `POST /api/deliveries/quote` and `POST /api/deliveries` (Additive item 12). `/api/request` stays one pickup → one drop-off, with no `stops[]`.

@@ -453,7 +453,7 @@ paths:
         post:
             tags: [API]
             operationId: createDeliveryRequest
-            x-error-codes: [ADDRESS_PIN_MISMATCH, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE]
+            x-error-codes: [ADDRESS_PIN_MISMATCH, CHECKOUT_LINK_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE]
             x-billable: true
             summary: Create a delivery request
             description: |
@@ -515,6 +515,9 @@ paths:
                 - 429 `There is currently an ongoing p2p request creation in your account. Try again later..`
                   (plain-string exception, no `details`).
                 - 503 `MAPS_UPSTREAM_UNAVAILABLE`.
+                - 409 `CHECKOUT_LINK_UNAVAILABLE` (`details.deliveryId`, `details.reference`): a retry with the same `Idempotency-Key`
+                  of an unpaid `CHECKOUT` whose link was never kept (created before release 26). Cancel that delivery and create it again
+                  with a new key. From release 26 a retry answers with the same checkout link.
 
                 **Errors AFTER the delivery is committed** (the delivery exists; WALLET has been debited):
                 400 `Creator delivery fee was already paid; recipient checkout cannot be created in the same
@@ -1326,7 +1329,7 @@ paths:
             tags: [API]
             operationId: createMultiStopDelivery
             x-billable: true
-            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, DELIVERY_PRICING_BLOCKED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_CONSUMED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, QUOTE_STALE, RECIPIENT_PHONE_REQUIRED, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS]
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_CONSUMED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, QUOTE_STALE, RECIPIENT_PHONE_REQUIRED, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS]
             x-rate-limit:
                 limit: 10
                 windowSeconds: 60
@@ -1348,7 +1351,10 @@ paths:
                 **Idempotency (required).** Send `Idempotency-Key` (see the Idempotency section above): a retry with the
                 same key and body replays the first answer (header `Idempotent-Replayed: true`) and never charges twice.
                 The key is scoped to your account, this API key and this route. After the 24-hour replay window the same key still returns the same delivery
-                and moves no money. A repeat of an `externalReference` you already used answers with that delivery too
+                and moves no money; an unpaid `CHECKOUT` then answers with the same `payment.checkoutUrl`, `reference` and `hostedCheckout`
+                as the first answer. If that link was never kept (a delivery created before release 26, or the provider returned none), the
+                replay is 409 `CHECKOUT_LINK_UNAVAILABLE` (`details.deliveryId`, `details.reference`): cancel that delivery
+                (`POST /api/request/{deliveryId}/cancel`) and create it again with a new `Idempotency-Key`. A repeat of an `externalReference` you already used answers with that delivery too
                 (`payment` and `recipient` are then `null`).
 
                 **Payment.**
@@ -1404,6 +1410,8 @@ paths:
                   `DROP_CODE_UNREACHABLE`): a drop-off that needs its delivery code has no phone (see above).
                 - 400 `STOPS_INVALID_INPUT` with `details.field` `payment.walletCurrency` (`walletCurrency` with `CHECKOUT`),
                   `feePayer` / `details.reason` `FEE_TOO_SMALL_TO_SPLIT` (a `SPLIT` fee too small to halve), `includeOnTheWay`.
+                - 409 `CHECKOUT_LINK_UNAVAILABLE` (`details.deliveryId`, `details.reference`): a replay after the idempotency window of an
+                  unpaid `CHECKOUT` whose link was never kept (see Idempotency).
                 - 400 `Invalid callback URL` and the other callback-URL refusals (`callbackUrl` must be http or https, on an allowed origin).
                 - Auth: as `createOrUpdatePackage`.
             security:
@@ -1517,6 +1525,9 @@ paths:
                   `SPLIT` without exactly one drop-off that has a recipient phone, or a `courier` choice that cannot be used
                   (`courier.mode`, `courier.courierProfileId`, `courier.companyProfileId`: a courier who is yourself, not in good
                   standing, or not on your saved list), or `includeOnTheWay` sent at all (`details.field` `includeOnTheWay`, true or false).
+                  A time must be whole, on the request as on each drop-off: `urgency` `SCHEDULED` without `slot` is `details.reason`
+                  `SLOT_REQUIRED` (`details.field` `slot`), and a `slot` with any other `urgency` (or none) is `SLOT_NOT_SCHEDULED`
+                  (`details.field` `urgency`).
                   Plain type or length errors in the body are the usual 400 with the field messages.
                 - 422 `TOO_MANY_STOPS` (`details.max`: 21); `PACKAGE_REFS_INVALID` (`details.field`): a package is not collected
                   once and delivered once, or a ref is unknown or repeated; `PACKAGE_NOT_FOUND`: not your package, already
@@ -1574,8 +1585,9 @@ paths:
             x-billable: true
             summary: Get a delivery by ID
             description: |
-                One delivery owned by your account (any of your API keys, or created in the app; it is
-                scoped by account, not by key, and soft-deleted deliveries are still returned).
+                One delivery **created with this API key** (`POST /api/request` or `POST /api/deliveries`), the same
+                deliveries `listDeliveries` returns. A delivery of another key of your account, or one booked in the app,
+                is 404 `Delivery not found`, as an unknown id. Soft-deleted deliveries are still returned.
 
                 Every address object (`origin`, `destination`, `courier.currentLocation`, `stops[].address`) is a
                 `PartnerAddress`. `courier` is present only once a courier is assigned.
@@ -3794,7 +3806,7 @@ components:
                 slot:
                     allOf:
                         - $ref: "#/components/schemas/ApiDeliverySlot"
-                    description: Required when `urgency` is `SCHEDULED`.
+                    description: Required when `urgency` is `SCHEDULED`, refused otherwise (400 `STOPS_INVALID_INPUT`, `SLOT_REQUIRED` / `SLOT_NOT_SCHEDULED`).
                 timeZone:
                     type: string
                     example: Africa/Lagos
@@ -6329,6 +6341,7 @@ components:
                 - BAD_GATEWAY
                 - BAD_REQUEST
                 - CAPACITY_EXCEEDED
+                - CHECKOUT_LINK_UNAVAILABLE
                 - COLLECTION_LINK_LIMIT
                 - COLLECTION_LINK_NOT_NEEDED
                 - COLLECTION_NOT_READY
@@ -6412,6 +6425,7 @@ components:
                 BAD_GATEWAY: "502: Upstream failure."
                 BAD_REQUEST: "400: (no domain code). Delivery pricing could not route the address (for example"
                 CAPACITY_EXCEEDED: "422: The packages do not fit the vehicle."
+                CHECKOUT_LINK_UNAVAILABLE: "409: A create replayed after its idempotency window is waiting for a hosted checkout whose link was never kept (details.deliveryId, details.reference). Cancel that delivery and create it again with a new Idempotency-Key."
                 COLLECTION_LINK_LIMIT: "429: A pickup link was sent less than a minute ago, or 5 times today (details.retryAfterSec)."
                 COLLECTION_LINK_NOT_NEEDED: "409: No link to send (details.reason: FINISHED, NO_LINK_USED or NO_CONTACT)."
                 COLLECTION_NOT_READY: "409: No courier has this pickup yet; the link goes out when one does."
