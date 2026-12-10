@@ -6,7 +6,7 @@
 - **Cutover date on live: `<CUTOVER DATE — CTO to fill>`.** Staging has the new contract from `<STAGING DATE — CTO to fill>`.
 - **Who:** every API-key integration (the single live partner), the six official SDKs, the Shopify channel app and the widget.
 - **Why:** V2 is a force-update release. No v1 shim is kept after cutover. Everything below that is marked **Breaking** needs a change on your side before the cutover date. Everything **Additive** is safe to ignore until you want it.
-- **Feature flags:** the `/v2` features ship dark behind flags that are enabled per partner account (`x-feature-flag` in the spec). Until yours is on, those operations answer 404 `FEATURE_DISABLED`.
+- **Feature flags:** none. Every `/v2` operation is on for every partner account; the per-account flags were removed (2026-12). Ignore any leftover `x-feature-flag` or `404 FEATURE_DISABLED` on an operation; those routes never return it.
 
 ### Breaking
 
