@@ -79,8 +79,9 @@ info:
         8–64 chars of `[A-Za-z0-9_-]`) to have it echoed; quote it to support.
 
         ## Feature flags
-        `/v2` operations ship dark behind server flags (`x-feature-flag`), enabled per partner
-        account. While off they answer 404 `FEATURE_DISABLED`.
+        None. Every `/v2` operation is on for every partner account; the per-account flags were
+        removed. A leftover `x-feature-flag` or `404 FEATURE_DISABLED` on an operation below is
+        historical and is never returned for these routes.
 servers:
     - url: https://staging-api.waysdrop.com
       description: Staging (test environment; `wsp_staging_` and `wsp_pub_staging_` keys)
