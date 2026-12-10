@@ -37,6 +37,10 @@
 10. **`GET /api/deliveries/{deliveryId}`: errands, and `P2P` deliveries booked in the V2 app, show the courier as the app shows the sender.** `courier.currentLocation` and `courier.eta` are `null` once the delivery is delivered or cancelled, and while the courier's last report is from before they had this delivery. When shown, the position is rounded to 4 decimals. This covers every `ERRAND`, older ones too. Deliveries created with `POST /api/request` and `P2P` deliveries booked before V2 are not affected.
    - *Why:* the last position could be from the courier's own time or another customer's job.
    - *Migrate:* as item 9.
+11. **Package `size` is removed; send `weight { value, unit }`** (CTO 2026-12-10; server #1082).
+   - *What changes:* `POST /api/package` requires `weight` on create: `value` above 0 with at most 5 decimal places (a decimal string is preferred), `unit` one of `kg`, `g`, `lb`, `t`, `l` (1 t = 1000 kg; 1 l counts as 0.98 kg). A body with a non-null `size` is refused with 400 `PACKAGE_SIZE_REMOVED` (`details.field` `size`), even when `weight` is also sent; an absent or null `size` passes. New errors: 400 `PACKAGE_WEIGHT_INVALID`, 422 `PACKAGE_TOO_HEAVY`. Package responses carry `weight` (kg string) and the new `weightDetail` `{ kg, display: { value, unit } }`, and no `size`. The `DeliveryPackageSize` schema is removed.
+   - *Why:* a weight the sender chose prices the delivery; the three size buckets were a guess.
+   - *Migrate:* send `weight` instead of `size` on create (and drop `size` from edits); stop reading `size`; read `weight` or `weightDetail`. Removing `size` early is safe: a null or absent `size` is accepted.
 
 ### Additive
 
@@ -74,9 +78,9 @@
 12. **Multi-stop deliveries for API keys: `POST /api/deliveries/quote` (`quoteMultiStopDelivery`) and `POST /api/deliveries` (`createMultiStopDelivery`).** Up to 10 pickups and 20 drop-offs (21 stops) as one delivery, from packages you saved with `POST /api/package`.
    - **Quote:** free, 20 a minute; returns the plan, the price lines, the total and a per-drop-off share, and a `quoteId` bound to your API key for 15 minutes. Your own delivery pricing applies and there is no service fee line.
    - **Create:** `Idempotency-Key` required, 10 a minute, 201. Send a `quoteId` **or** the stops; pay from your merchant wallet (`payment.method` `WALLET`, needs the `wallet:spend` key scope, else 403 `API_KEY_SCOPE_REQUIRED`) or through a hosted checkout link (`CHECKOUT`). A repeated `externalReference` returns the delivery you already made.
-   - **Packages:** a package's weight is `weight: { value, unit }` (`kg`, `g`, `lb`, `t`, `l`; 1 l = 0.98 kg); package size is not part of this API.
-   - **Errors:** 22 new `details.code` values (`ErrorCode`), among them `QUOTE_EXPIRED` (410), `QUOTE_CONSUMED`, `QUOTE_STALE`, `INSUFFICIENT_FUNDS` (402) and `PACKAGE_REFS_INVALID`.
-   - **Notes:** the quote answer still carries `bounds` and `negotiation` (the app's price range; ignore them). Webhooks and `GET /api/deliveries/{deliveryId}` work as for other deliveries; the delivery adds `engine`, `stops`, `planVersion` and `outcome`.
+   - **Packages:** a package's weight is `weight: { value, unit }` (`kg`, `g`, `lb`, `t`, `l`; 1 l = 0.98 kg); package `size` no longer exists (Breaking item 11).
+   - **Errors:** 25 new `details.code` values (`ErrorCode`, three of them for packages), among them `QUOTE_EXPIRED` (410), `QUOTE_CONSUMED`, `QUOTE_STALE`, `INSUFFICIENT_FUNDS` (402) and `PACKAGE_REFS_INVALID`.
+   - **Notes:** the quote answer has no offer range (`bounds`, `negotiation`) and no fleet options: partner deliveries run at the quoted price. `includeOnTheWay` is refused (400 `STOPS_INVALID_INPUT`, `details.field` `includeOnTheWay`). Webhooks and `GET /api/deliveries/{deliveryId}` work as for other deliveries; the delivery adds `engine`, `stops`, `planVersion` and `outcome`.
 
 ### Not exposed to partners in V2 (verified on the server)
 - **Multi-stop deliveries** (N pickups → N drop-offs, `/v2/deliveries`) are first-party only at launch. `/api/request` stays one pickup → one drop-off, with no `stops[]`.
@@ -90,8 +94,8 @@ No `/api/*` route or `operationId` changed, and the server behaviour is unchange
   - `ACCEPTED` never existed and is removed.
   - Added `REASSIGNING`, `ORDER_ASSIGNED`, `ORDER_CONFIRMED`, `ORDER_COLLECTED`, `AWAITING_CONFIRMATION` and `PACKAGE_ASSIGNED`.
   - *Migrate:* accept every value; new values may be added.
-- **`DeliveryPackageSize`:** `EXTRA_LARGE` never existed and is removed (`SMALL | MEDIUM | LARGE`).
-- **`POST /api/package`:** `weight` is not accepted; the server derives it from `size` (2/7/15 kg). `quantity` is an integer from 1 to 999.
+- **`DeliveryPackageSize` is removed** (it never had `EXTRA_LARGE`; see Breaking item 11).
+- **`POST /api/package`:** `weight { value, unit }` is the only measure (see Breaking item 11). `quantity` is an integer from 1 to 999.
 - **`POST /api/request`:**
   - The body is `ApiGetRouteData` plus the request fields. The pricing-only fields (`totalWeight`, `totalValue`, `packageType`, `items`, `slot`, `courierProfileId`) are ignored there.
   - Adds `currency` and `externalReference` (duplicate references return the stored delivery).

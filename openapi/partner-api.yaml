@@ -707,9 +707,10 @@ paths:
             tags: [API]
             operationId: createOrUpdatePackage
             x-billable: true
+            x-error-codes: [PACKAGE_SIZE_REMOVED, PACKAGE_TOO_HEAVY, PACKAGE_WEIGHT_INVALID]
             summary: Create or edit a package
             description: |
-                Without `packageId`: creates a package (`name`, `quantity`, `size` required).
+                Without `packageId`: creates a package (`name`, `quantity` and `weight` required).
                 With `packageId`: edits your unassigned package; every other field is optional and only the
                 fields sent change.
 
@@ -719,8 +720,13 @@ paths:
                 optional: absent on create = 0 (no declared value); on edit, absent = unchanged and 0
                 clears it. It does not change the delivery price.
 
-                `weight` cannot be set: it is derived from `size` (SMALL 2 kg, MEDIUM 7 kg, LARGE 15 kg) on
-                create and is not changed by an edit.
+                **Weight.** Send `weight: { value, unit }`: `value` above 0 with at most 5 decimal places (a decimal
+                string is preferred), `unit` one of `kg`, `g`, `lb`, `t` or `l` (1 t = 1000 kg; 1 l counts as 0.98 kg).
+                It is the weight of one unit; the line weighs `weight` times `quantity`. Required on create; on edit,
+                absent = unchanged. **Package `size` no longer exists:** a body that carries a non-null `size` is
+                refused with 400 `PACKAGE_SIZE_REMOVED` (`details.field` `size`), even when `weight` is also sent;
+                an absent or null `size` is fine. Responses carry `weight` (kg) and `weightDetail` (the weight as
+                entered), never `size`.
 
                 **Billing:** billable (each 2xx is metered). Secret key only.
 
@@ -728,6 +734,11 @@ paths:
                 - 400 validation; `currency must be a 3-letter ISO 4217 code` (query `currency` or body
                   `inputCurrency`);
                   `Quantity must be a whole number from 1 to 999`; `Package is already in a request` (edit).
+                - 400 `PACKAGE_SIZE_REMOVED` (`details.field`: `size`): the body carries `size`.
+                - 400 `PACKAGE_WEIGHT_INVALID` (`details.field`: `weight`, `weight.unit` or `weight.value`): no weight on
+                  create, an unknown unit, or a value that is not a positive number with at most 5 decimal places.
+                - 422 `PACKAGE_TOO_HEAVY` (`details.maxKg`, `details.field` `weight`, `details.limit` `PACKAGE`): one unit
+                  is over the platform's per-package limit (200 kg by default).
                 - 404 `Package not found` (edit: not yours, not a package item, or unknown id).
                 - 500 when `inputCurrency` is a well-formed but unknown code (no exchange rate).
                 - Auth: 401 `API key is required` · `Invalid API key format` · `Invalid API key` · `API key validation failed` ·
@@ -774,6 +785,8 @@ paths:
                 "403":
                     $ref: "#/components/responses/ErrorEnvelope"
                 "404":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "422":
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
@@ -1330,7 +1343,7 @@ paths:
                   `urgency`, `slot`, `timeZone`, `feePayer` and `courier` beside it are refused
                   (400 `STOPS_INVALID_INPUT`, `details.field`).
                 - `pickups` **and** `dropoffs` (with the optional stop fields of `ApiDeliveryStopsRequest`): priced now, in one step.
-                Package weights: see `quoteMultiStopDelivery`. Package size is not part of this API.
+                Package weights: see `quoteMultiStopDelivery`.
 
                 **Idempotency (required).** Send `Idempotency-Key` (see the Idempotency section above): a retry with the
                 same key and body replays the first answer (header `Idempotent-Replayed: true`) and never charges twice.
@@ -1348,8 +1361,9 @@ paths:
                   where it returns. `callbackUrl` with `WALLET` is 400 `STOPS_INVALID_INPUT`.
                 - `feePayer` `RECIPIENT` or `SPLIT` (one drop-off with a recipient phone): the recipient pays their part by their own
                   checkout link before a courier is searched (`recipient`).
-                The job runs at the quoted price: there is no price negotiation for partners, and the app's `offer` and `onTheWay`
-                options are not available here.
+                The job runs at the quoted price: there is no price negotiation for partners. `includeOnTheWay` (the app's
+                "On the way" option) is refused on the quote and on create, with a `quoteId` or with stops: 400
+                `STOPS_INVALID_INPUT` (`details.field` `includeOnTheWay`), whether true or false.
 
                 A drop-off can collect money from its recipient (`payOnDelivery`); the API limits apply, the recipient's phone is needed,
                 and the drop is completed only with its delivery code.
@@ -1434,15 +1448,14 @@ paths:
 
                 Returns **200** with `ApiMultiStopQuote`. Money is `MoneyWire` (`amountMinor` is an integer string)
                 in the **origin's currency** (`currency`: the first pickup's country). Your own delivery pricing
-                applies, and a partner quote never has a service fee line. `bounds` and `negotiation` are in the
-                body for the app's sake; partner deliveries always run at the quoted price, so ignore them.
+                applies, and a partner quote never has a service fee line. Partner deliveries always run at the quoted
+                price, so the quote carries no offer range (`bounds`, `negotiation`) and no fleet options.
 
                 **Packages.** Every package is collected at exactly one pickup (`pickups[].packages`) and
                 delivered at exactly one drop-off (`dropoffs[].packageRefs`). A package is one you created with
                 `POST /api/package` and have not put in another delivery. Its weight is what is priced:
                 send it as `weight: { value, unit }` there, with `unit` one of `kg`, `g`, `lb`, `t` or `l`
-                (1 t = 1000 kg, 1 l = 0.98 kg). Package size is not part of this API.
-                Editing a package after quoting makes the quote stale (`QUOTE_STALE` when you book it).
+                (1 t = 1000 kg, 1 l = 0.98 kg). Editing a package after quoting makes the quote stale (`QUOTE_STALE` when you book it).
 
                 **Billing:** not billable. Secret-key calls still count toward the key's quota. Secret key only.
 
@@ -1450,7 +1463,8 @@ paths:
                 - 400 `STOPS_INVALID_INPUT` (`details.field`): a cross-field rule is broken. For example `feePayer` `RECIPIENT` or
                   `SPLIT` without exactly one drop-off that has a recipient phone, or a `courier` choice that cannot be used
                   (`courier.mode`, `courier.courierProfileId`, `courier.companyProfileId`: a courier who is yourself, not in good
-                  standing, or not on your saved list). Plain type or length errors in the body are the usual 400 with the field messages.
+                  standing, or not on your saved list), or `includeOnTheWay` sent at all (`details.field` `includeOnTheWay`, true or false).
+                  Plain type or length errors in the body are the usual 400 with the field messages.
                 - 422 `TOO_MANY_STOPS` (`details.max`: 21); `PACKAGE_REFS_INVALID` (`details.field`): a package is not collected
                   once and delivered once, or a ref is unknown or repeated; `PACKAGE_NOT_FOUND`: not your package, already
                   in a delivery, or deleted; `ADDRESS_NOT_FOUND` / `ADDRESS_OUT_OF_SERVICE_AREA` (`details.field`);
@@ -3174,12 +3188,13 @@ components:
                               `ref=<checkout reference>` is appended.
         # ---------------------------------------------------------------- delivery request results
         ApiCreateOrEditPackage:
-            # REPLACES existing: no `weight` (stripped), size enum without EXTRA_LARGE, quantity 1..999,
-            # conditional requirements (src/p2p-delivery/p2p-delivery.dto.ts:52-102, src/api/api.dto.ts:503-508).
+            # REPLACES existing: `weight {value, unit}` is the only measure (size removed, server #1082),
+            # quantity 1..999, conditional requirements (src/p2p-delivery/p2p-delivery.dto.ts, src/api/api.dto.ts).
             type: object
             description: |
-                Create (no `packageId`): `name`, `quantity` and `size` are required.
+                Create (no `packageId`): `name`, `quantity` and `weight` are required.
                 Edit (`packageId`): every other field optional.
+                A non-null `size` is refused (400 `PACKAGE_SIZE_REMOVED`); it is not part of this schema.
             properties:
                 packageId:
                     type: string
@@ -3206,8 +3221,8 @@ components:
                     description: |
                         Optional declared value of one unit, in `inputCurrency`, else in the account's display
                         currency. Absent on create = 0; on edit, absent = unchanged and 0 clears it.
-                size:
-                    $ref: "#/components/schemas/DeliveryPackageSize"
+                weight:
+                    $ref: "#/components/schemas/ApiPackageWeightInput"
                 inputCurrency:
                     type: string
                     description: ISO 4217 code of `value`. Case-insensitive, 3 letters (400 otherwise).
@@ -3313,10 +3328,40 @@ components:
         PodRemitTo:
             type: string
             enum: [MY_WALLET, COURIER_WALLET]
-        DeliveryPackageSize:
-            # REPLACES existing: server enum has no EXTRA_LARGE (prisma/schema.prisma `enum DeliveryPackageSize`).
+        ApiWeightUnit:
             type: string
-            enum: [SMALL, MEDIUM, LARGE]
+            enum: [kg, g, lb, t, l]
+            description: "`t` is a metric tonne (1000 kg). `l` is a litre and counts as 0.98 kg."
+        ApiPackageWeightInput:
+            type: object
+            required: [value, unit]
+            description: The weight of one unit of the package. Required on create; absent on edit = unchanged.
+            properties:
+                value:
+                    oneOf:
+                        - type: string
+                          pattern: "^\\d{1,5}(\\.\\d{1,5})?$"
+                        - type: number
+                    description: Above 0, at most 5 decimal places. A decimal string is preferred; a number is read through its shortest round-trip form.
+                    example: "2.5"
+                unit:
+                    $ref: "#/components/schemas/ApiWeightUnit"
+        ApiPackageWeightDetail:
+            type: object
+            required: [kg, display]
+            description: The stored weight and the weight as entered.
+            properties:
+                kg:
+                    $ref: "#/components/schemas/ApiDecimalString"
+                display:
+                    type: object
+                    required: [value, unit]
+                    description: What was entered. A row with no entered unit (an older package) shows its kg, which is then an estimate.
+                    properties:
+                        value:
+                            $ref: "#/components/schemas/ApiDecimalString"
+                        unit:
+                            $ref: "#/components/schemas/ApiWeightUnit"
         QuotaExceededDetails:
             type: object
             description: "`details.quota` on a 429 \"API quota exceeded\" (secret keys)."
@@ -3595,7 +3640,7 @@ components:
                     maxItems: 20
                     description: |
                         Packages collected here: your own, unattached packages from `POST /api/package`, each collected at exactly one pickup.
-                        A package carries its weight as `weight: { value, unit }` (`kg`, `g`, `lb`, `t`, `l`); size is not part of this API.
+                        A package carries its weight as `weight: { value, unit }` (`kg`, `g`, `lb`, `t`, `l`); `size` no longer exists.
                     items:
                         type: object
                         required: [ref, packageId]
@@ -3772,7 +3817,7 @@ components:
                           description: "`CHECKOUT` only: where the hosted checkout returns (http or https, an allowed origin)."
         ApiMultiStopQuote:
             type: object
-            required: [quoteId, expiresAt, currency, routeType, fleetTypeId, urgency, slot, plan, priceLines, total, perStopShare, bounds, negotiation, courier, feePayer]
+            required: [quoteId, expiresAt, currency, routeType, fleetTypeId, urgency, slot, plan, priceLines, total, perStopShare, courier, feePayer]
             properties:
                 quoteId:
                     type: string
@@ -3924,23 +3969,6 @@ components:
                                 type: string
                             amount:
                                 $ref: "#/components/schemas/MoneyWire"
-                bounds:
-                    type: object
-                    description: The app's opening-offer range. Not used by the Partner API (deliveries run at the quoted price).
-                    required: [floor, ceiling]
-                    properties:
-                        floor:
-                            $ref: "#/components/schemas/MoneyWire"
-                        ceiling:
-                            $ref: "#/components/schemas/MoneyWire"
-                negotiation:
-                    type: [object, "null"]
-                    description: The app's negotiation terms. Not used by the Partner API.
-                    properties:
-                        base:
-                            $ref: "#/components/schemas/MoneyWire"
-                        serviceFee:
-                            $ref: "#/components/schemas/MoneyWire"
                 courier:
                     type: object
                     required: [matching, courierProfileIds]
@@ -4769,8 +4797,8 @@ components:
         # ---------------------------------------------------------------- packages
         ApiPackage:
             type: object
-            description: A `DeliveryPackage` row (every column). `value` is the USD unit value.
-            required: [id, packageType, name, image, description, quantity, weight, value, inputCurrencyCode, inputAmount, fxRateUsdToLocal, fxSource, fxCapturedAt, size, type, deletedAt, createdAt, updatedAt, p2pDeliveryId, errandDeliveryId, userId, errandStoreId, productId, variantCombinationId, selectedOptions]
+            description: A `DeliveryPackage` row (every column). `value` is the USD unit value. `weight` is the unit's weight in kg; `weightDetail` adds the weight as entered. There is no `size`.
+            required: [id, packageType, name, image, description, quantity, weight, value, inputCurrencyCode, inputAmount, fxRateUsdToLocal, fxSource, fxCapturedAt, weightDetail, type, deletedAt, createdAt, updatedAt, p2pDeliveryId, errandDeliveryId, userId, errandStoreId, productId, variantCombinationId, selectedOptions]
             properties:
                 id:
                     type: string
@@ -4806,10 +4834,8 @@ components:
                 fxCapturedAt:
                     type: [string, "null"]
                     format: date-time
-                size:
-                    oneOf:
-                        - $ref: "#/components/schemas/DeliveryPackageSize"
-                        - type: "null"
+                weightDetail:
+                    $ref: "#/components/schemas/ApiPackageWeightDetail"
                 type:
                     $ref: "#/components/schemas/ApiDeliveryPackageType"
                 deletedAt:
@@ -6230,9 +6256,12 @@ components:
                 - NO_EQUIPPED_COURIERS
                 - PACKAGE_NOT_FOUND
                 - PACKAGE_REFS_INVALID
+                - PACKAGE_SIZE_REMOVED
+                - PACKAGE_TOO_HEAVY
                 - PACKAGE_TOO_HEAVY_FOR_TYPE
                 - PACKAGE_TYPES_INCOMPATIBLE
                 - PACKAGE_TYPE_VEHICLE_NOT_ALLOWED
+                - PACKAGE_WEIGHT_INVALID
                 - PAYLOAD_TOO_LARGE
                 - PAYMENT_METHOD_UNAVAILABLE
                 - POD_UNAVAILABLE
@@ -6309,9 +6338,12 @@ components:
                 NO_EQUIPPED_COURIERS: "422: No courier is equipped for the package types."
                 PACKAGE_NOT_FOUND: "422: A package is not the caller's, is already in a delivery, or was deleted."
                 PACKAGE_REFS_INVALID: "422: A package is not collected once and delivered once, or a ref is unknown or repeated (details.field)."
+                PACKAGE_SIZE_REMOVED: "400: The body carries a package `size`, which no longer exists; send `weight` {value, unit} (details.field `size`)."
+                PACKAGE_TOO_HEAVY: "422: One unit of a package is over the platform limit (details.maxKg, details.limit PACKAGE, details.field weight)."
                 PACKAGE_TOO_HEAVY_FOR_TYPE: "422: A package is heavier than its package type allows."
                 PACKAGE_TYPES_INCOMPATIBLE: "422: The package types cannot travel together."
                 PACKAGE_TYPE_VEHICLE_NOT_ALLOWED: "422: A package type is not allowed on the chosen vehicle."
+                PACKAGE_WEIGHT_INVALID: "400: No weight on create, an unknown unit, or a value that is not above 0 with at most 5 decimal places (details.field: weight, weight.unit or weight.value)."
                 PAYLOAD_TOO_LARGE: "413: Body too large."
                 PAYMENT_METHOD_UNAVAILABLE: "422: The chosen payment method cannot be used (for example no merchant wallet in the chosen currency)."
                 POD_UNAVAILABLE: "422: Pay on delivery cannot be set up for a drop-off (details.reason, details.field)."
