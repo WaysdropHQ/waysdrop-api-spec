@@ -1,0 +1,1534 @@
+openapi: 3.1.0
+info:
+    title: Waysdrop Widget API
+    version: 1.1.0
+    description: |
+        The endpoints the embeddable Waysdrop widget calls (`https://waysdrop.com/widget.js`, the
+        `/widget/embed` iframe, and `@waysdrop/widget-react`). Server truth: `waysdrop-server`
+        branch `v2`, `src/widget/`. These routes are for the widget itself; a server-side
+        integration uses the Partner API (`partner-api.yaml`) with a secret key.
+
+        ## Authentication and headers
+        Every route takes a **public** key in `api-key` (`PublicApiKeyAuth`). A secret key is
+        403 "Only public keys can be used by the widget".
+        - `x-widget-profile` (required): `courier` or `store`. Picks which of the key owner's
+          profiles the widget acts as (the main one when there are several branches). A missing or
+          other value is 400; an owner without an active profile of that type is 403. Routes marked
+          *Courier only* or *Store only* are 403 for the other profile.
+        - `x-widget-session` (UUID): one per widget instance, kept for the visitor's session. It
+          scopes the guest packages, the store cart, the OTP and every `x-widget-token`. Routes that
+          need it answer 400 without it (`WIDGET_SESSION_REQUIRED` on the multi-stop routes,
+          "Invalid request" on the single-stop ones).
+        - `x-widget-parent`: the embedding page's origin. When the key has allowed origins (and not
+          `*`), any other origin is 403 "This site is not allowed to use this widget key"
+          (`GET /widget/frame-policy` excepted).
+        - `x-widget-token`: a 15-minute token returned by a verify-OTP route. It acts for one buyer,
+          on this key and this widget session only, never as the buyer's account login. A missing,
+          expired or foreign token is 401 `WIDGET_TOKEN_INVALID`. A store checkout token is bound to
+          its checkout; a multi-stop delivery token carries no checkout and the two never work for
+          each other.
+
+        ## Envelope and errors
+        Success: `{ success: true, message, data }`. Errors: the legacy body (`statusCode`,
+        `message`, `details`); switch on `details.code` when present, never on `message`. Money in
+        the multi-stop and checkout routes is `MoneyWire` (`amountMinor` integer string). The
+        single-stop routes keep their legacy money fields.
+
+        ## Rate limits
+        Per key and client IP: 60 requests per minute by default (429 "Public API key rate limit
+        exceeded"), plus each route's own limit in `x-rate-limit`. The OTP routes share the account
+        OTP limits per identity.
+
+        ## The two courier flows
+        - **Single stop** (`/widget/package*`, `/widget/cost*`, `/widget/request*`): one pickup, one
+          drop-off, priced on the courier's own delivery pricing. Unchanged.
+        - **Multi-stop** (`/widget/deliveries*`, 1.1.0): up to 10 pickups and 20 drop-offs, priced
+          and booked on the same V2 engine as the app and `POST /api/deliveries`. The booker verifies
+          their phone first (OTP), then quotes and books as themselves. The courier is always the
+          widget's own: the job is offered to them first and to every courier after 2 hours, as
+          "Request delivery" from a courier's page. Paid by hosted checkout only.
+
+        ## Payment
+        Open the provider page from `hosted` (or the checkout payload), then poll
+        `GET /widget/payment/status` with the `statusReference` the create or confirm returned. The
+        provider's client callback is only a hint; the ledger is the truth. The loader reports the
+        result to the host page as the `payment` event (see `x-widget-events`).
+servers:
+    - url: https://staging-api.waysdrop.com
+      description: Staging (`wsp_pub_staging_` keys)
+    - url: https://api.waysdrop.com
+      description: Live (`wsp_pub_live_` keys)
+security:
+    - PublicApiKeyAuth: []
+tags:
+    - name: Widget
+      description: Shared routes (config, frame policy, payment status)
+    - name: Widget courier
+      description: Courier widget, single stop (legacy shape) and multi-stop (V2)
+    - name: Widget store
+      description: Store widget cart and checkout
+x-widget-events:
+    description: |
+        Messages the widget iframe posts to the embedding page. The iframe posts only to the origin
+        in its `parent` query parameter (set by widget.js), with `source: "waysdrop-widget"`; widget.js
+        ignores any other origin or source and exposes them as `Waysdrop.on(name, fn)`. The host page
+        asks the iframe to open with `{ type: "waysdrop:open" }`.
+    events:
+        ready:
+            message: '{ source: "waysdrop-widget", type: "ready" }'
+            handler: "fn() once the widget has loaded its config"
+        error:
+            message: '{ source: "waysdrop-widget", type: "error", message: string }'
+            handler: "fn(message): the widget could not load (bad key, origin not allowed, network)"
+        close:
+            message: '{ source: "waysdrop-widget", type: "close" }'
+            handler: "fn() when the widget closed (also on Escape or a click outside, from widget.js)"
+        payment:
+            message: '{ source: "waysdrop-widget", type: "payment", payment: WidgetPaymentEvent }'
+            handler: |
+                fn(payment) once per payment, when it settled or polling gave up: check `final` before
+                treating it as paid. A multi-stop delivery is one payment and one event (its
+                `deliveryId` and `trackingId` cover every drop-off).
+            schema:
+                $ref: "#/components/schemas/WidgetPaymentEvent"
+paths:
+    /widget/frame-policy:
+        get:
+            tags: [Widget]
+            operationId: getWidgetFramePolicy
+            summary: Which sites may frame the widget
+            description: Read by widget.js on the host page. Not checked against `x-widget-parent`.
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+            responses:
+                "200":
+                    description: Widget frame policy retrieved successfully
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/Envelope"
+                                    - type: object
+                                      properties:
+                                          data:
+                                              type: object
+                                              required: [allowedOrigins]
+                                              properties:
+                                                  allowedOrigins:
+                                                      type: array
+                                                      items:
+                                                          type: string
+                                                      description: "Empty: any site. `*`: any site."
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+    /widget/config:
+        get:
+            tags: [Widget]
+            operationId: getWidgetConfig
+            summary: Courier or store branding for the widget
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+            responses:
+                "200":
+                    description: Widget config retrieved successfully
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/Envelope"
+                                    - type: object
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/WidgetConfig"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+    /widget/payment/status:
+        get:
+            tags: [Widget]
+            operationId: getWidgetPaymentStatus
+            summary: Poll a widget payment
+            description: |
+                Poll every `pollAfterMs` after the payment page reports success or closes, until `final`.
+                Only payments made through this key are found (404 otherwise). With `x-widget-token`,
+                a token bound to another reference is 404 and an invalid token is 401.
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSession"
+                - $ref: "#/components/parameters/WidgetTokenOptional"
+                - name: reference
+                  in: query
+                  required: true
+                  description: The `statusReference` the create, verify or confirm returned.
+                  schema:
+                      type: string
+                      minLength: 1
+                      maxLength: 128
+            responses:
+                "200":
+                    description: Payment status retrieved successfully (`Cache-Control` `no-store`)
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/Envelope"
+                                    - type: object
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/WidgetPaymentStatus"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+                "404":
+                    $ref: "#/components/responses/Error"
+    /widget/package:
+        post:
+            tags: [Widget courier]
+            operationId: saveWidgetPackage
+            summary: Create or edit a guest package (Courier only)
+            description: |
+                Saves a package in this widget session (kept 24 hours). Send `packageId` to edit one.
+                The ids are what `pickups[].packages[].packageId` takes on the multi-stop quote.
+                Response `data`: the package and its pricing preview (legacy shape, as the guest P2P flow).
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+                - $ref: "#/components/parameters/DisplayCurrency"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/WidgetPackageInput"
+            responses:
+                "201":
+                    $ref: "#/components/responses/LegacySuccess"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+    /widget/packages:
+        get:
+            tags: [Widget courier]
+            operationId: listWidgetPackages
+            summary: The widget session's packages (Courier only)
+            description: "Response `data`: the guest packages (legacy shape). Booked packages leave this list."
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+                - $ref: "#/components/parameters/DisplayCurrency"
+            responses:
+                "200":
+                    $ref: "#/components/responses/LegacySuccess"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+    /widget/package/{packageId}:
+        delete:
+            tags: [Widget courier]
+            operationId: deleteWidgetPackage
+            summary: Remove a guest package (Courier only)
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+                - name: packageId
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+                      format: uuid
+            responses:
+                "204":
+                    description: Removed
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+    /widget/cost/fleets:
+        post:
+            tags: [Widget courier]
+            operationId: listWidgetFleetAmounts
+            summary: Single stop, price per vehicle type (Courier only)
+            description: |
+                The courier fields are ignored: the widget's courier is always used. Response `data`:
+                one priced entry per vehicle type (legacy shape).
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+                - $ref: "#/components/parameters/DisplayCurrency"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/WidgetSingleStopCost"
+            responses:
+                "200":
+                    $ref: "#/components/responses/LegacySuccess"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+    /widget/cost:
+        post:
+            tags: [Widget courier]
+            operationId: calculateWidgetCost
+            summary: Single stop, price (Courier only)
+            description: "Priced on the courier's own delivery pricing. Response `data`: the cost breakdown (legacy shape)."
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+                - $ref: "#/components/parameters/DisplayCurrency"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/WidgetSingleStopCost"
+            responses:
+                "200":
+                    $ref: "#/components/responses/LegacySuccess"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+    /widget/request:
+        post:
+            tags: [Widget courier]
+            operationId: startWidgetRequest
+            summary: Single stop, send the booker's code (Courier only)
+            description: "Holds the request and sends an OTP to `identity`. Response `data`: what to do next (legacy shape)."
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/WidgetSingleStopRequest"
+            responses:
+                "200":
+                    $ref: "#/components/responses/LegacySuccess"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+    /widget/request/pending:
+        get:
+            tags: [Widget courier]
+            operationId: getWidgetPendingRequest
+            summary: Single stop, the request waiting for its code (Courier only)
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+            responses:
+                "200":
+                    $ref: "#/components/responses/LegacySuccess"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+    /widget/request/verify-otp:
+        post:
+            tags: [Widget courier]
+            operationId: verifyWidgetRequest
+            summary: Single stop, verify the code and create the delivery (Courier only)
+            description: |
+                Creates the delivery and its payment. Response `data`: the delivery and checkout (legacy
+                shape), with `auth` replaced by `WidgetAuth` (or `null` without a widget session) and
+                `payment.statusReference` added: poll `GET /widget/payment/status` with it.
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+                - $ref: "#/components/parameters/DisplayCurrency"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            allOf:
+                                - $ref: "#/components/schemas/WidgetSingleStopRequest"
+                                - type: object
+                                  required: [otp]
+                                  properties:
+                                      otp:
+                                          type: string
+                                          maxLength: 6
+            responses:
+                "200":
+                    $ref: "#/components/responses/LegacySuccess"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+    /widget/deliveries/otp:
+        post:
+            tags: [Widget courier]
+            operationId: sendWidgetDeliveryOtp
+            summary: Multi-stop, send the booker's code (Courier only)
+            description: |
+                Step 1 of the multi-stop flow. Sends a code to the booker's phone. An email is 400
+                `PHONE_REQUIRED`. Unknown body fields are 400. This code is redeemable only by
+                `POST /widget/deliveries/verify-otp` in the same widget session (not by the store checkout).
+            x-error-codes: [PHONE_REQUIRED, WIDGET_SESSION_REQUIRED]
+            x-rate-limit:
+                scope: The account OTP send limits, per identity and per client IP.
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/WidgetOtpRequest"
+            responses:
+                "200":
+                    description: Verification OTP sent successfully
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/Envelope"
+                                    - type: object
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/WidgetOtpSent"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+                "429":
+                    $ref: "#/components/responses/Error"
+    /widget/deliveries/verify-otp:
+        post:
+            tags: [Widget courier]
+            operationId: verifyWidgetDeliveryOtp
+            summary: Multi-stop, verify the code (Courier only)
+            description: |
+                Step 2. Verifies the code and returns the booker's `x-widget-token` (15 minutes). A first
+                booking creates the booker's Waysdrop account (`isNewUser`). Without a code from
+                `POST /widget/deliveries/otp` in this session: 400 `WIDGET_OTP_NOT_REQUESTED`.
+            x-error-codes: [PHONE_REQUIRED, WIDGET_OTP_NOT_REQUESTED, WIDGET_SESSION_REQUIRED]
+            x-rate-limit:
+                scope: The account OTP verify limits, per identity and per client IP.
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/WidgetVerifyOtpRequest"
+            responses:
+                "200":
+                    description: OTP verified successfully (`Cache-Control` `no-store`)
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/Envelope"
+                                    - type: object
+                                      properties:
+                                          data:
+                                              type: object
+                                              required: [auth]
+                                              properties:
+                                                  auth:
+                                                      $ref: "#/components/schemas/WidgetAuth"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+                "429":
+                    $ref: "#/components/responses/Error"
+    /widget/deliveries/quote:
+        post:
+            tags: [Widget courier]
+            operationId: quoteWidgetDelivery
+            summary: Multi-stop, plan and price the stops (Courier only)
+            description: |
+                Step 3. Plans and prices up to 10 pickups and 20 drop-offs (21 stops) as one delivery, with
+                the same rules and errors as `POST /api/deliveries/quote` (see `partner-api.yaml`). Nothing is
+                charged or created except a 15-minute quote that only this booker can book.
+
+                - **Packages** are this widget session's (`POST /widget/package`); each is collected at one
+                  pickup and delivered at one drop-off. Ids in the answer are the ones you sent.
+                - **Courier**: always the widget's courier (first, then every courier after 2 hours).
+                - **Price**: recomputed on the server, in the first pickup's currency; the booker pays it
+                  all at booking. `perStopShare` gives each drop-off's share; the shares sum to `total`.
+                - **Not accepted** (400, unknown field): `kind`, `courier`, `feePayer`, `promoCode`,
+                  `includeFleetOptions`, `includeOnTheWay`, and a drop-off's `courier` or `payOnDelivery`.
+                - **Recipients**: each drop-off's `recipient.phone` gets that drop's delivery code; send one
+                  on every drop-off (422 `RECIPIENT_PHONE_REQUIRED` at booking otherwise).
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, CAPACITY_EXCEEDED, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PRICING_UNAVAILABLE, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS, WIDGET_SESSION_REQUIRED, WIDGET_TOKEN_INVALID]
+            x-rate-limit:
+                limit: 20
+                windowSeconds: 60
+                scope: Per client IP; each quote can cost routing lookups.
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+                - $ref: "#/components/parameters/WidgetToken"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/WidgetDeliveryQuoteRequest"
+            responses:
+                "200":
+                    description: Delivery quoted successfully (`Cache-Control` `no-store`)
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/Envelope"
+                                    - type: object
+                                      properties:
+                                          data:
+                                              $ref: "partner-api.yaml#/components/schemas/ApiMultiStopQuote"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+                "422":
+                    $ref: "#/components/responses/Error"
+                "429":
+                    $ref: "#/components/responses/Error"
+                "503":
+                    $ref: "#/components/responses/Error"
+    /widget/deliveries:
+        post:
+            tags: [Widget courier]
+            operationId: createWidgetDelivery
+            summary: Multi-stop, book the quote and start the hosted payment (Courier only)
+            description: |
+                Step 4. Books `quoteId` at the quoted price and opens a hosted checkout for `payment.due`.
+                Nothing reaches a courier until the payment succeeds; an unpaid booking is cancelled by
+                the usual unpaid-checkout sweep.
+
+                **Idempotency** (`Idempotency-Key` required, scoped to this key and widget session):
+                send a new UUID per "Pay" tap and reuse it on every retry. A retry, or a concurrent
+                twin, answers with the first booking (same delivery, same `hosted` page,
+                same `statusReference`) and books nothing again. The same key with another `quoteId`
+                is 409 `IDEMPOTENCY_KEY_REUSED`.
+
+                Then open `hosted` (or `hosted.checkoutUrl`) and poll `GET /widget/payment/status` with
+                `statusReference`, sending the new `auth.widgetToken` returned here.
+            x-error-codes: [IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, PACKAGE_NOT_FOUND, PAYMENT_METHOD_UNAVAILABLE, QUOTE_CONSUMED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, QUOTE_STALE, RECIPIENT_PHONE_REQUIRED, STOPS_INVALID_INPUT, WIDGET_SESSION_REQUIRED, WIDGET_TOKEN_INVALID]
+            x-rate-limit:
+                limit: 10
+                windowSeconds: 60
+                scope: Per client IP.
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+                - $ref: "#/components/parameters/WidgetToken"
+                - $ref: "#/components/parameters/IdempotencyKey"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            additionalProperties: false
+                            required: [quoteId]
+                            properties:
+                                quoteId:
+                                    type: string
+                                    format: uuid
+                                    description: From `POST /widget/deliveries/quote`, by the same booker, within 15 minutes.
+            responses:
+                "201":
+                    description: Delivery request created successfully (`Cache-Control` `no-store`)
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/Envelope"
+                                    - type: object
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/WidgetDeliveryCreated"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+                "404":
+                    $ref: "#/components/responses/Error"
+                "409":
+                    $ref: "#/components/responses/Error"
+                "410":
+                    $ref: "#/components/responses/Error"
+                "422":
+                    $ref: "#/components/responses/Error"
+                "429":
+                    $ref: "#/components/responses/Error"
+    /widget/cart:
+        get:
+            tags: [Widget store]
+            operationId: getWidgetCart
+            summary: The widget cart (Store only)
+            description: "A guest cart owned by this key and widget session, locked to the key's store. `data`: the `/v2/cart` CartView."
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+                - $ref: "#/components/parameters/Currency"
+            responses:
+                "200":
+                    $ref: "#/components/responses/LegacySuccess"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+        delete:
+            tags: [Widget store]
+            operationId: clearWidgetCart
+            summary: Empty the cart (Store only)
+            x-rate-limit:
+                limit: 60
+                windowSeconds: 60
+                scope: Per client IP (cart writes).
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+            responses:
+                "200":
+                    $ref: "#/components/responses/LegacySuccess"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+    /widget/cart/lines:
+        post:
+            tags: [Widget store]
+            operationId: addWidgetCartLine
+            summary: Add one of the store's products (Store only)
+            description: "Body as `POST /v2/cart/lines` (a product of another store is refused). `data`: the CartView."
+            x-rate-limit:
+                limit: 60
+                windowSeconds: 60
+                scope: Per client IP (cart writes).
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [productId, quantity]
+                            properties:
+                                productId:
+                                    type: string
+                                    format: uuid
+                                variantId:
+                                    type: string
+                                    format: uuid
+                                options:
+                                    type: array
+                                    maxItems: 20
+                                    description: Selected product options, as `POST /v2/cart/lines`.
+                                    items:
+                                        type: object
+                                quantity:
+                                    type: integer
+                                    minimum: 1
+                                    maximum: 999
+            responses:
+                "200":
+                    $ref: "#/components/responses/LegacySuccess"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+                "404":
+                    $ref: "#/components/responses/Error"
+    /widget/cart/lines/{id}:
+        patch:
+            tags: [Widget store]
+            operationId: updateWidgetCartLine
+            summary: Change a line quantity (Store only)
+            x-rate-limit:
+                limit: 60
+                windowSeconds: 60
+                scope: Per client IP (cart writes).
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+                - $ref: "#/components/parameters/LineId"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            additionalProperties: false
+                            required: [quantity]
+                            properties:
+                                quantity:
+                                    type: integer
+                                    minimum: 1
+                                    maximum: 999
+            responses:
+                "200":
+                    $ref: "#/components/responses/LegacySuccess"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+                "404":
+                    $ref: "#/components/responses/Error"
+        delete:
+            tags: [Widget store]
+            operationId: removeWidgetCartLine
+            summary: Remove a line (Store only)
+            x-rate-limit:
+                limit: 60
+                windowSeconds: 60
+                scope: Per client IP (cart writes).
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+                - $ref: "#/components/parameters/LineId"
+            responses:
+                "200":
+                    $ref: "#/components/responses/LegacySuccess"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+                "404":
+                    $ref: "#/components/responses/Error"
+    /widget/checkout/otp:
+        post:
+            tags: [Widget store]
+            operationId: sendWidgetCheckoutOtp
+            summary: Send the buyer's checkout code (Store only)
+            x-error-codes: [PHONE_REQUIRED, WIDGET_SESSION_REQUIRED]
+            x-rate-limit:
+                scope: The account OTP send limits, per identity and per client IP.
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/WidgetOtpRequest"
+            responses:
+                "200":
+                    description: Verification OTP sent successfully
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/Envelope"
+                                    - type: object
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/WidgetOtpSent"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+                "429":
+                    $ref: "#/components/responses/Error"
+    /widget/checkout/verify-otp:
+        post:
+            tags: [Widget store]
+            operationId: verifyWidgetCheckoutOtp
+            summary: Verify the code and open a checkout of the cart (Store only)
+            description: |
+                Opens a V2 checkout session of the widget cart for the verified buyer. `data`:
+                `{ checkout: CheckoutSessionView, auth: WidgetAuth }`; the token is bound to this checkout.
+            x-error-codes: [PHONE_REQUIRED, WIDGET_OTP_NOT_REQUESTED, WIDGET_SESSION_REQUIRED]
+            x-rate-limit:
+                scope: The account OTP verify limits, per identity and per client IP.
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/WidgetVerifyOtpRequest"
+            responses:
+                "200":
+                    $ref: "#/components/responses/LegacySuccess"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+                "429":
+                    $ref: "#/components/responses/Error"
+    /widget/checkout/{id}:
+        get:
+            tags: [Widget store]
+            operationId: getWidgetCheckout
+            summary: The checkout, re-priced while a draft (Store only)
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+                - $ref: "#/components/parameters/WidgetToken"
+                - $ref: "#/components/parameters/CheckoutId"
+                - $ref: "#/components/parameters/Currency"
+            responses:
+                "200":
+                    $ref: "#/components/responses/LegacySuccess"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+                "404":
+                    $ref: "#/components/responses/Error"
+        patch:
+            tags: [Widget store]
+            operationId: patchWidgetCheckout
+            summary: Change delivery choices or promo codes (Store only)
+            description: "`stores[]` without `included` (the one store is always included) and no `addressId`; use `POST …/address`."
+            x-rate-limit:
+                limit: 60
+                windowSeconds: 60
+                scope: Per client IP.
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+                - $ref: "#/components/parameters/WidgetToken"
+                - $ref: "#/components/parameters/CheckoutId"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/WidgetCheckoutPatch"
+            responses:
+                "200":
+                    $ref: "#/components/responses/LegacySuccess"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+                "404":
+                    $ref: "#/components/responses/Error"
+    /widget/checkout/{id}/address:
+        post:
+            tags: [Widget store]
+            operationId: addWidgetCheckoutAddress
+            summary: Add a delivery address and use it (Store only)
+            x-rate-limit:
+                limit: 30
+                windowSeconds: 60
+                scope: Per client IP.
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+                - $ref: "#/components/parameters/WidgetToken"
+                - $ref: "#/components/parameters/CheckoutId"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/WidgetAddressInput"
+            responses:
+                "200":
+                    $ref: "#/components/responses/LegacySuccess"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+                "404":
+                    $ref: "#/components/responses/Error"
+    /widget/checkout/{id}/confirm:
+        post:
+            tags: [Widget store]
+            operationId: confirmWidgetCheckout
+            summary: Place the order and start the hosted payment (Store only)
+            description: |
+                Hosted payment only. `data`: the V2 confirm result plus `statusReference` (poll
+                `GET /widget/payment/status`) and a refreshed `auth`. A changed total is 409
+                `TOTAL_CHANGED`. Idempotent on `Idempotency-Key`, as the V2 checkout confirm.
+            x-error-codes: [IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, TOTAL_CHANGED, WIDGET_TOKEN_INVALID]
+            x-rate-limit:
+                limit: 20
+                windowSeconds: 60
+                scope: Per client IP.
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+                - $ref: "#/components/parameters/WidgetToken"
+                - $ref: "#/components/parameters/CheckoutId"
+                - $ref: "#/components/parameters/IdempotencyKey"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/WidgetCheckoutConfirm"
+            responses:
+                "200":
+                    $ref: "#/components/responses/LegacySuccess"
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+                "404":
+                    $ref: "#/components/responses/Error"
+                "409":
+                    $ref: "#/components/responses/Error"
+                "429":
+                    $ref: "#/components/responses/Error"
+components:
+    securitySchemes:
+        PublicApiKeyAuth:
+            type: apiKey
+            in: header
+            name: api-key
+            description: Public key `wsp_pub_live_…` / `wsp_pub_staging_…`. A secret key is 403.
+    parameters:
+        WidgetProfile:
+            name: x-widget-profile
+            in: header
+            required: true
+            schema:
+                type: string
+                enum: [courier, store]
+        WidgetParent:
+            name: x-widget-parent
+            in: header
+            required: false
+            description: The embedding page's origin; checked against the key's allowed origins.
+            schema:
+                type: string
+                format: uri
+        WidgetSession:
+            name: x-widget-session
+            in: header
+            required: false
+            schema:
+                type: string
+                format: uuid
+        WidgetSessionRequired:
+            name: x-widget-session
+            in: header
+            required: true
+            description: One UUID per widget instance (400 without it).
+            schema:
+                type: string
+                format: uuid
+        WidgetToken:
+            name: x-widget-token
+            in: header
+            required: true
+            description: From the matching verify-OTP route; 401 `WIDGET_TOKEN_INVALID` when missing, expired or foreign.
+            schema:
+                type: string
+        WidgetTokenOptional:
+            name: x-widget-token
+            in: header
+            required: false
+            description: When sent, the poll is also bound to the token's payment.
+            schema:
+                type: string
+        IdempotencyKey:
+            name: Idempotency-Key
+            in: header
+            required: true
+            description: A new UUID per user action, reused on every retry of it.
+            schema:
+                type: string
+                minLength: 1
+                maxLength: 255
+        DisplayCurrency:
+            name: currency
+            in: query
+            required: false
+            description: Display currency (ISO 4217) for the legacy display amounts.
+            schema:
+                type: string
+                pattern: "^[A-Za-z]{3}$"
+        Currency:
+            name: currency
+            in: query
+            required: false
+            schema:
+                type: string
+                pattern: "^[A-Za-z]{3}$"
+        CheckoutId:
+            name: id
+            in: path
+            required: true
+            schema:
+                type: string
+                format: uuid
+        LineId:
+            name: id
+            in: path
+            required: true
+            schema:
+                type: string
+                format: uuid
+    responses:
+        Error:
+            description: Error (legacy body). Read `details.code` when present.
+            content:
+                application/json:
+                    schema:
+                        $ref: "partner-api.yaml#/components/schemas/ApiErrorResponse"
+        LegacySuccess:
+            description: Success. `data` as the operation describes.
+            content:
+                application/json:
+                    schema:
+                        $ref: "#/components/schemas/Envelope"
+    schemas:
+        Envelope:
+            type: object
+            required: [success, message, data]
+            properties:
+                success:
+                    const: true
+                message:
+                    type: string
+                data:
+                    description: Operation-specific payload
+        WidgetConfig:
+            type: object
+            required: [profileType, profile, poweredBy]
+            properties:
+                profileType:
+                    type: string
+                    enum: [Courier, Store]
+                profile:
+                    type: object
+                    required: [id, name, tag, photo, description, enablePayOnDelivery, isAvailable, opening]
+                    properties:
+                        id:
+                            type: string
+                            format: uuid
+                        name:
+                            type: [string, "null"]
+                        tag:
+                            type: [string, "null"]
+                        photo:
+                            type: [string, "null"]
+                        description:
+                            type: [string, "null"]
+                        enablePayOnDelivery:
+                            type: boolean
+                        isAvailable:
+                            type: boolean
+                            description: The store's on/off switch (always true-ish for a courier).
+                        opening:
+                            type: [object, "null"]
+                            description: A store's opening hours, as the store page; `null` for a courier.
+                poweredBy:
+                    type: object
+                    required: [label, url]
+                    properties:
+                        label:
+                            type: string
+                        url:
+                            type: string
+        WidgetPaymentStatus:
+            type: object
+            required: [reference, kind, status, final, trackingId, deliveryId, orderNumber, checkoutSessionId, pollAfterMs]
+            properties:
+                reference:
+                    type: string
+                kind:
+                    type: string
+                    enum: [P2P, ORDER]
+                    description: "`P2P` for a courier widget delivery (single or multi-stop), `ORDER` for a store order."
+                status:
+                    type: string
+                    enum: [PENDING, SUCCESS, FAILED]
+                final:
+                    type: boolean
+                    description: "`status` is not `PENDING`: stop polling."
+                trackingId:
+                    type: [string, "null"]
+                deliveryId:
+                    type: [string, "null"]
+                    format: uuid
+                orderNumber:
+                    type: [string, "null"]
+                checkoutSessionId:
+                    type: [string, "null"]
+                    format: uuid
+                pollAfterMs:
+                    type: integer
+                    description: Wait this long before the next poll (3000).
+        WidgetPaymentEvent:
+            type: object
+            description: The `payment` event payload (widget.js `Waysdrop.on("payment", fn)`).
+            required: [reference, kind, status, final, trackingId, deliveryId, orderNumber, pollAfterMs]
+            properties:
+                reference:
+                    type: string
+                kind:
+                    type: string
+                    enum: [P2P, ORDER]
+                status:
+                    type: string
+                    enum: [PENDING, SUCCESS, FAILED]
+                final:
+                    type: boolean
+                trackingId:
+                    type: [string, "null"]
+                deliveryId:
+                    type: [string, "null"]
+                orderNumber:
+                    type: [string, "null"]
+                pollAfterMs:
+                    type: integer
+        WidgetOtpRequest:
+            type: object
+            additionalProperties: false
+            required: [identity]
+            properties:
+                identity:
+                    type: string
+                    maxLength: 254
+                    description: The booker's phone number in any common format (an email is 400 `PHONE_REQUIRED`).
+                    example: "+2348131911964"
+        WidgetVerifyOtpRequest:
+            type: object
+            additionalProperties: false
+            required: [identity, otp]
+            properties:
+                identity:
+                    type: string
+                    maxLength: 254
+                otp:
+                    type: string
+                    pattern: "^[0-9]{4,8}$"
+                deviceId:
+                    type: string
+                    maxLength: 128
+                    description: Accepted and ignored.
+                notificationToken:
+                    type: string
+                    maxLength: 4096
+                    description: Accepted and ignored.
+        WidgetOtpSent:
+            type: object
+            required: [identity, identityType, nextAction]
+            properties:
+                identity:
+                    type: string
+                    description: The phone as `+<country code><number>`.
+                identityType:
+                    const: PHONE
+                nextAction:
+                    const: VERIFY_OTP
+        WidgetAuth:
+            type: object
+            required: [widgetToken, widgetTokenExpiresAt, isNewUser]
+            properties:
+                widgetToken:
+                    type: string
+                    description: Send as `x-widget-token`. Never the buyer's account login.
+                widgetTokenExpiresAt:
+                    type: string
+                    format: date-time
+                    description: 15 minutes after it was issued; verify again to get a new one.
+                isNewUser:
+                    type: boolean
+        WidgetPackageInput:
+            type: object
+            required: [name, quantity]
+            properties:
+                packageId:
+                    type: string
+                    format: uuid
+                    description: Edit this guest package.
+                packageTypeId:
+                    type: string
+                    format: uuid
+                name:
+                    type: string
+                description:
+                    type: [string, "null"]
+                    maxLength: 128
+                image:
+                    type: string
+                quantity:
+                    type: integer
+                    minimum: 1
+                    maximum: 999
+                value:
+                    type: number
+                    minimum: 0
+                    description: Declared value, in `inputCurrency` (legacy decimal).
+                inputCurrency:
+                    type: string
+                weight:
+                    type: object
+                    required: [value, unit]
+                    properties:
+                        value:
+                            type: [string, number]
+                        unit:
+                            type: string
+                            enum: [kg, g, lb, t]
+                fleetTypeId:
+                    type: string
+                    format: uuid
+                valueConfirmed:
+                    type: boolean
+        WidgetLegacyAddress:
+            type: object
+            description: A legacy address (text, pin or Google place id), as the guest P2P flow.
+            properties:
+                address:
+                    type: string
+                lat:
+                    type: number
+                    minimum: -90
+                    maximum: 90
+                lon:
+                    type: number
+                    minimum: -180
+                    maximum: 180
+                googlePlaceId:
+                    type: string
+                landmark:
+                    type: [string, "null"]
+                deliveryInstructions:
+                    type: [string, "null"]
+                floor:
+                    type: string
+                contactName:
+                    type: string
+                contactPhone:
+                    type: string
+                contactEmail:
+                    type: string
+                additionalNote:
+                    type: string
+                    maxLength: 500
+        WidgetSingleStopCost:
+            type: object
+            required: [to, fro, packagesId]
+            description: "`courierSelection`, `courierId` and `courierIds` are replaced by the widget's courier."
+            properties:
+                fro:
+                    $ref: "#/components/schemas/WidgetLegacyAddress"
+                to:
+                    $ref: "#/components/schemas/WidgetLegacyAddress"
+                packagesId:
+                    type: array
+                    items:
+                        type: string
+                        format: uuid
+                totalValue:
+                    type: number
+                    minimum: 0
+                inputCurrency:
+                    type: string
+                fleetTypeId:
+                    type: string
+                    format: uuid
+                urgencyType:
+                    type: string
+                deliveryDate:
+                    type: string
+                deliverySlot:
+                    type: string
+                promoCode:
+                    type: string
+                deliveryFeePayer:
+                    type: string
+                    enum: [CREATOR, RECIPIENT, SPLIT]
+        WidgetSingleStopRequest:
+            allOf:
+                - $ref: "#/components/schemas/WidgetSingleStopCost"
+                - type: object
+                  properties:
+                      identity:
+                          type: string
+                          description: The booker's phone or email; the code is sent there.
+                      payPackageValue:
+                          type: boolean
+                      payOnDelivery:
+                          type: boolean
+                      valueConfirmed:
+                          type: boolean
+                      paymentMethodType:
+                          type: string
+                          enum: [WALLET, CHECKOUT]
+                      callbackUrl:
+                          type: string
+        WidgetDropoffInput:
+            type: object
+            additionalProperties: false
+            required: [address, packageRefs]
+            description: "`ApiDropoffInput` without `courier` and `payOnDelivery`."
+            properties:
+                address:
+                    $ref: "partner-api.yaml#/components/schemas/ApiStopAddress"
+                recipient:
+                    $ref: "partner-api.yaml#/components/schemas/ApiRecipientContact"
+                packageRefs:
+                    type: array
+                    minItems: 1
+                    maxItems: 20
+                    items:
+                        type: string
+                        pattern: "^[A-Za-z0-9_-]{1,40}$"
+                windowStart:
+                    type: string
+                    format: date-time
+                windowEnd:
+                    type: string
+                    format: date-time
+                fleetTypeId:
+                    type: string
+                    format: uuid
+                urgency:
+                    $ref: "partner-api.yaml#/components/schemas/UrgencyType"
+                slot:
+                    $ref: "partner-api.yaml#/components/schemas/ApiDeliverySlot"
+        WidgetDeliveryQuoteRequest:
+            type: object
+            additionalProperties: false
+            required: [pickups, dropoffs]
+            description: |
+                Up to 10 pickups and 20 drop-offs (21 stops). A pickup's `packages[].packageId` is a package of
+                this widget session (`POST /widget/package`). Unknown fields are 400.
+            properties:
+                pickups:
+                    type: array
+                    minItems: 1
+                    maxItems: 10
+                    items:
+                        $ref: "partner-api.yaml#/components/schemas/ApiPickupInput"
+                dropoffs:
+                    type: array
+                    minItems: 1
+                    maxItems: 20
+                    items:
+                        $ref: "#/components/schemas/WidgetDropoffInput"
+                keepOrder:
+                    type: boolean
+                    default: false
+                fleetTypeId:
+                    type: string
+                    format: uuid
+                urgency:
+                    $ref: "partner-api.yaml#/components/schemas/UrgencyType"
+                slot:
+                    $ref: "partner-api.yaml#/components/schemas/ApiDeliverySlot"
+                timeZone:
+                    type: string
+                    example: Africa/Lagos
+        WidgetHostedPayment:
+            type: object
+            required: [processor, accessCode, checkoutUrl]
+            properties:
+                processor:
+                    type: string
+                    description: The payment provider (for example `PAYSTACK`).
+                accessCode:
+                    type: [string, "null"]
+                    description: For the provider's inline overlay, when it has one.
+                checkoutUrl:
+                    type: [string, "null"]
+                    format: uri
+                    description: The provider's hosted page.
+        WidgetDeliveryCreated:
+            type: object
+            required: [delivery, payment, statusReference, auth]
+            properties:
+                delivery:
+                    type: object
+                    required: [id, trackingId, status, totalDrops]
+                    properties:
+                        id:
+                            type: string
+                            format: uuid
+                        trackingId:
+                            type: string
+                        status:
+                            type: string
+                            description: "`PENDING_PAYMENT` until the payment lands."
+                        totalDrops:
+                            type: integer
+                            minimum: 1
+                payment:
+                    type: object
+                    required: [status, due, hosted]
+                    properties:
+                        status:
+                            type: string
+                            enum: [PENDING, PAID]
+                        due:
+                            $ref: "partner-api.yaml#/components/schemas/MoneyWire"
+                        hosted:
+                            description: The page to open; `null` when no new page was started (pay with the first answer's).
+                            oneOf:
+                                - $ref: "#/components/schemas/WidgetHostedPayment"
+                                - type: "null"
+                statusReference:
+                    type: [string, "null"]
+                    description: Poll `GET /widget/payment/status` with this.
+                auth:
+                    $ref: "#/components/schemas/WidgetAuth"
+        WidgetAddressInput:
+            allOf:
+                - $ref: "#/components/schemas/WidgetLegacyAddress"
+                - type: object
+                  required: [label]
+                  properties:
+                      label:
+                          type: string
+                          maxLength: 100
+        WidgetCheckoutPatch:
+            type: object
+            additionalProperties: false
+            properties:
+                stores:
+                    type: array
+                    maxItems: 10
+                    items:
+                        type: object
+                        required: [storeId]
+                        properties:
+                            storeId:
+                                type: string
+                                format: uuid
+                            fulfillmentType:
+                                type: string
+                            fleetTypeId:
+                                type: string
+                                format: uuid
+                            urgency:
+                                type: string
+                            deliveryDate:
+                                type: [string, "null"]
+                                pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                            deliverySlot:
+                                type: [string, "null"]
+                                maxLength: 32
+                            deliveryNotes:
+                                type: string
+                                maxLength: 500
+                            payOnDelivery:
+                                type: boolean
+                promoCodes:
+                    type: array
+                    maxItems: 5
+                    items:
+                        type: string
+                        maxLength: 64
+        WidgetCheckoutConfirm:
+            type: object
+            additionalProperties: false
+            required: [payment]
+            properties:
+                payment:
+                    type: object
+                    required: [method]
+                    properties:
+                        method:
+                            const: HOSTED
+                expectedTotalMinor:
+                    type: string
+                    pattern: "^(0|[1-9][0-9]{0,17})$"
+                expectedChargeMinor:
+                    type: string
+                    pattern: "^(0|[1-9][0-9]{0,17})$"
+                expectedOnDeliveryMinor:
+                    type: string
+                    pattern: "^(0|[1-9][0-9]{0,17})$"
+                expectedAddressFingerprint:
+                    type: string
+                    pattern: "^[A-Za-z0-9_-]{1,64}$"

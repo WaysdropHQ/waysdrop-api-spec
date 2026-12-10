@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PARTNER_SPEC="$ROOT/openapi/partner-api.yaml"
 OAUTH_SPEC="$ROOT/openapi/oauth-protocol.yaml"
+WIDGET_SPEC="$ROOT/openapi/widget.yaml"
 EVENTS="$ROOT/schemas/enums.json"
 
 required_partner_paths=(
@@ -47,6 +48,33 @@ required_oauth_paths=(
   "/oauth/userinfo"
 )
 
+# Every route the embeddable widget calls (waysdrop-server src/widget/).
+required_widget_paths=(
+  "/widget/frame-policy"
+  "/widget/config"
+  "/widget/payment/status"
+  "/widget/package"
+  "/widget/packages"
+  "/widget/package/{packageId}"
+  "/widget/cost/fleets"
+  "/widget/cost"
+  "/widget/request"
+  "/widget/request/pending"
+  "/widget/request/verify-otp"
+  "/widget/deliveries/otp"
+  "/widget/deliveries/verify-otp"
+  "/widget/deliveries/quote"
+  "/widget/deliveries"
+  "/widget/cart"
+  "/widget/cart/lines"
+  "/widget/cart/lines/{id}"
+  "/widget/checkout/otp"
+  "/widget/checkout/verify-otp"
+  "/widget/checkout/{id}"
+  "/widget/checkout/{id}/address"
+  "/widget/checkout/{id}/confirm"
+)
+
 required_oauth_schemas=(
   "discovery.json"
   "token-response.json"
@@ -83,6 +111,14 @@ echo "Validating oauth-protocol.yaml paths..."
 for path in "${required_oauth_paths[@]}"; do
   if ! grep -qF "    $path:" "$OAUTH_SPEC"; then
     echo "MISSING OAuth path: $path"
+    exit 1
+  fi
+done
+
+echo "Validating widget.yaml paths..."
+for path in "${required_widget_paths[@]}"; do
+  if ! grep -qF "    $path:" "$WIDGET_SPEC"; then
+    echo "MISSING widget path: $path"
     exit 1
   fi
 done

@@ -1,5 +1,24 @@
 # Changelog
 
+## Widget API 1.1.0 — `openapi/widget.yaml` (2026-12-11)
+
+- **Who:** the embeddable widget (`widget.js`, the `/widget/embed` iframe, `@waysdrop/widget-react`) and anyone embedding it. Partner API (`partner-api.yaml`) unchanged.
+- **New document.** Every `/widget/*` route the widget calls is now in the spec: shared (`frame-policy`, `config`, `payment/status`), courier single stop (`package*`, `cost*`, `request*`), courier multi-stop (below) and store (`cart*`, `checkout*`). It covers the headers (`api-key` public key, `x-widget-profile`, `x-widget-session`, `x-widget-parent`, `x-widget-token`), the per-route rate limits and the error codes. The large legacy response views (single-stop packages and prices, the cart and the checkout session) are outlined, not fully typed.
+- **widget.js events** are documented under `x-widget-events`: `ready`, `error` (`message`), `close` and `payment` with `{ reference, kind, status, final, trackingId, deliveryId, orderNumber, pollAfterMs }` (`WidgetPaymentEvent`). Unchanged; a multi-stop delivery is one payment and one event.
+
+### Additive (server `v2-widget-multistop`)
+
+1. **Courier widget multi-stop deliveries:** up to 10 pickups and 20 drop-offs, on the same V2 engine, limits, validation and pricing as `POST /api/deliveries/quote` and `POST /api/deliveries`. Every price is recomputed on the server. OTP first, as the store checkout:
+   - `POST /widget/deliveries/otp` → `POST /widget/deliveries/verify-otp` returns `auth.widgetToken` (15 minutes, this key and widget session, no checkout). Phone only (`PHONE_REQUIRED`). A store checkout code or token is not accepted here, and the reverse.
+   - `POST /widget/deliveries/quote` (`x-widget-token`): `WidgetDeliveryQuoteRequest` with this session's guest package ids; answers `ApiMultiStopQuote` (the per-drop-off split in `perStopShare`). The courier is always the widget's own (first, then any courier after 2 hours); the booker pays. `kind`, `courier`, `feePayer`, `promoCode`, `includeFleetOptions`, `includeOnTheWay` and a drop-off's `courier` or `payOnDelivery` are refused (400).
+   - `POST /widget/deliveries` (`x-widget-token`, `Idempotency-Key` required): `{ quoteId }` → 201 `WidgetDeliveryCreated` (`delivery`, `payment.due`, `payment.hosted`, `statusReference`, a refreshed `auth`). Hosted checkout only. A retry or a concurrent twin with the same key gets the first answer and books nothing again; the same key with another quote is 409 `IDEMPOTENCY_KEY_REUSED`.
+   - New codes (widget only): `WIDGET_SESSION_REQUIRED`, `WIDGET_OTP_NOT_REQUESTED` (already used by the store checkout), `WIDGET_TOKEN_INVALID`.
+2. **Single-stop routes unchanged.**
+
+### Tooling
+
+- `scripts/validate-schemas.sh` requires every `/widget/*` path in `widget.yaml`; `lint-openapi.js` already lints every `openapi/*.yaml`.
+
 ## 3.0.0 — Waysdrop V2 (D22): partner changelog
 
 - **Published:** 2026-11-17 (spec branch `v2-spec`).
