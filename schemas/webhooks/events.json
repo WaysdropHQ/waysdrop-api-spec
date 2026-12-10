@@ -256,6 +256,10 @@
                                 "deliveredAt": {
                                     "type": "string",
                                     "format": "date-time"
+                                },
+                                "outcome": {
+                                    "description": "Deliveries created through the Partner API on V2 (`POST /api/request`, `POST /api/deliveries`): ALL, SOME or NONE of the drop-offs completed. The v2-format events split these into delivery.delivered, delivery.partially_delivered and delivery.failed. Absent on older deliveries.",
+                                    "enum": ["ALL", "SOME", "NONE", null]
                                 }
                             }
                         }

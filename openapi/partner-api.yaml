@@ -1326,7 +1326,7 @@ paths:
             tags: [API]
             operationId: createMultiStopDelivery
             x-billable: true
-            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, DELIVERY_PRICING_BLOCKED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_CONSUMED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, QUOTE_STALE, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS]
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, DELIVERY_PRICING_BLOCKED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_CONSUMED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, QUOTE_STALE, RECIPIENT_PHONE_REQUIRED, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS]
             x-rate-limit:
                 limit: 10
                 windowSeconds: 60
@@ -1368,6 +1368,28 @@ paths:
                 A drop-off can collect money from its recipient (`payOnDelivery`); the API limits apply, the recipient's phone is needed,
                 and the drop is completed only with its delivery code.
 
+                **Delivery codes and recipient phones (B1).** Each drop-off is completed with its recipient's 4-digit code, sent to
+                the drop's phone (`recipient.phone`, else `address.contactPhone`) or shown in the app of the Waysdrop account that phone
+                belongs to. Codes are on by default (`requireDeliveryProofCode` omitted or `true`), so **every** drop-off then needs a
+                phone. `requireDeliveryProofCode: false` turns the codes off, except when **any** drop-off has `payOnDelivery`: then the
+                flag is ignored (it is not an error) and every drop-off keeps its code. A drop that needs a code and has no phone is
+                refused before anything is charged: 422 `RECIPIENT_PHONE_REQUIRED`, `details.field` `dropoffs[i].recipient.phone`
+                (the first such drop in your request order), `details.reason` `DROP_CODE_UNREACHABLE`. This is checked here for a
+                `quoteId` too, because the quote route does not know the code setting.
+
+                **One courier.** A delivery is one job for one courier, who collects at every pickup and delivers every drop-off.
+                A drop-off's own `fleetTypeId`, `urgency`/`slot` or `courier` must therefore match the others (after the request's
+                own values fill in what a drop omits); otherwise 400 `STOPS_INVALID_INPUT`, `details.field` `dropoffs`,
+                `details.reason` `VEHICLES_DIFFER`, `TIMING` or `COURIERS_DIFFER`. To send drop-offs separately, with different
+                vehicles, times or couriers, create one delivery per group. There is no "separate stops" batch on the Partner API.
+
+                **Webhooks.** A delivery made here sends the usual delivery events (`delivery.created`, `delivery.assigned`,
+                `delivery.collected`, `delivery.in_transit`, `delivery.cancelled`), one `delivery.stop.arrived`,
+                `delivery.stop.completed` or `delivery.stop.failed` per stop as it happens (v2-format endpoints only; `data.object`
+                is the `delivery_stop` of `stops[]`), `delivery.plan.changed` when the stop order changes, and one terminal event:
+                `delivery.delivered` (every drop-off completed), `delivery.partially_delivered` (some) or `delivery.failed` (none).
+                Legacy-format endpoints get `delivery.delivered` in all three cases, with `outcome`.
+
                 **Billing:** billable (each 2xx is metered). Secret key only. `currency` (query) only sets the display money of `delivery`.
 
                 **Errors** (`details.code`, plus the extras named; `/api/*` error body). All the quote errors of
@@ -1378,6 +1400,10 @@ paths:
                   410 `QUOTE_EXPIRED`: older than 15 minutes. 409 `QUOTE_STALE`: a package changed, or the slot cannot be
                   scheduled, after the price; quote again.
                 - 402 `INSUFFICIENT_FUNDS`; 422 `PAYMENT_METHOD_UNAVAILABLE`; 403 `API_KEY_SCOPE_REQUIRED`.
+                - 422 `RECIPIENT_PHONE_REQUIRED` (`details.field` `dropoffs[i].recipient.phone`, `details.reason`
+                  `DROP_CODE_UNREACHABLE`): a drop-off that needs its delivery code has no phone (see above).
+                - 400 `STOPS_INVALID_INPUT` with `details.field` `payment.walletCurrency` (`walletCurrency` with `CHECKOUT`),
+                  `feePayer` / `details.reason` `FEE_TOO_SMALL_TO_SPLIT` (a `SPLIT` fee too small to halve), `includeOnTheWay`.
                 - 400 `Invalid callback URL` and the other callback-URL refusals (`callbackUrl` must be http or https, on an allowed origin).
                 - Auth: as `createOrUpdatePackage`.
             security:
@@ -1432,7 +1458,7 @@ paths:
             tags: [API]
             operationId: quoteMultiStopDelivery
             x-billable: false
-            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, CAPACITY_EXCEEDED, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, POD_UNAVAILABLE, PRICING_UNAVAILABLE, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS]
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, CAPACITY_EXCEEDED, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, POD_UNAVAILABLE, PRICING_UNAVAILABLE, RECIPIENT_PHONE_REQUIRED, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS]
             x-rate-limit:
                 limit: 20
                 windowSeconds: 60
@@ -1457,6 +1483,33 @@ paths:
                 send it as `weight: { value, unit }` there, with `unit` one of `kg`, `g`, `lb`, `t` or `l`
                 (1 t = 1000 kg, 1 l = 0.98 kg). Editing a package after quoting makes the quote stale (`QUOTE_STALE` when you book it).
 
+                **How the stops work.**
+                - **Order.** Without `keepOrder` the stops are put in the order that is shortest while still collecting every package
+                  before it is dropped and keeping the vehicle within its capacity and the stops within their windows
+                  (`plan.stops[].position`, `plan.optimizedSavingsM`). With `keepOrder: true` the courier goes in your order:
+                  every pickup as listed, then every drop-off as listed. `plan.stops[].ref` names your stops by index:
+                  `p0`, `p1`, ... for `pickups[0]`, `pickups[1]`, ... and `d0`, `d1`, ... for `dropoffs[0]`, `dropoffs[1]`, ...;
+                  a pickup also echoes your own `ref` as `inputRef`.
+                - **Recipients.** Each drop-off has its own `recipient` (name, phone, `shareTracking`), its own code and, optionally,
+                  its own `payOnDelivery`. The recipient fields fill in the address contact.
+                - **Price split.** `total` is the whole route. `perStopShare` (and `plan.stops[].feeShare`) give each drop-off's share;
+                  the shares sum to `total`.
+                - **Who pays.** `feePayer` `CREATOR` (default): you pay `total` at create. `RECIPIENT`: you pay nothing; the
+                  recipient pays through their own checkout link before a courier is searched. `SPLIT`: half each, the odd minor unit
+                  is yours. `RECIPIENT` and `SPLIT` need exactly one drop-off, with a recipient phone (400 `STOPS_INVALID_INPUT`).
+                  `feePayer.creatorDue` and `feePayer.recipientDue` sum to `total`.
+                - **Pay on delivery.** `dropoffs[i].payOnDelivery.amount` is the price of the goods (never the delivery fee), in the
+                  quote's `currency`; the courier collects it before handing over and the drop completes only with its code.
+                  `remitTo` `MY_WALLET` (default) pays it to you; `COURIER_WALLET` pays the courier and needs exactly one chosen
+                  courier (for example `courier.mode` `SPECIFIC`); if someone else delivers it, the money goes to your wallet.
+                - **One courier.** One delivery is carried by one courier. Drop-offs that name a different `fleetTypeId`,
+                  `urgency`/`slot` or `courier` cannot share it: 400 `STOPS_INVALID_INPUT`, `details.field` `dropoffs`,
+                  `details.reason` `VEHICLES_DIFFER`, `TIMING` or `COURIERS_DIFFER`. Quote and create them as separate deliveries.
+                - **Delivery codes.** This route does not know your `requireDeliveryProofCode` (it is sent with the create), so it
+                  checks phones only on pay-on-delivery drops. `POST /api/deliveries` checks every drop once it knows the setting
+                  (422 `RECIPIENT_PHONE_REQUIRED`). Quote with a phone on every drop-off unless you will create with
+                  `requireDeliveryProofCode: false`.
+
                 **Billing:** not billable. Secret-key calls still count toward the key's quota. Secret key only.
 
                 **Errors** (`details.code`, plus the extras named; `/api/*` error body):
@@ -1473,8 +1526,9 @@ paths:
                   (`details.reason`: `NO_TIER`, `ZERO_PRICE`, `BLOCKED`, `FX_UNAVAILABLE`); `PACKAGE_TOO_HEAVY_FOR_TYPE`,
                   `PACKAGE_TYPE_VEHICLE_NOT_ALLOWED`, `PACKAGE_TYPES_INCOMPATIBLE`, `NO_EQUIPPED_COURIERS`: the package types
                   and vehicle do not fit; `POD_UNAVAILABLE` (`details.reason`, `details.field`): a drop-off's
-                  `payOnDelivery` cannot be set up (under the minimum, over the API limits, no recipient phone, the chosen courier
-                  cannot take it).
+                  `payOnDelivery` cannot be set up (under the minimum, over the API limits, the chosen courier cannot take it);
+                  `RECIPIENT_PHONE_REQUIRED` (`details.field` `dropoffs[i].recipient.phone`, `details.reason`
+                  `DROP_CODE_UNREACHABLE`): a pay-on-delivery drop-off has no phone (`recipient.phone`, else `address.contactPhone`).
                 - 400 `DELIVERY_PRICING_BLOCKED` (`details.fleetTypeId`, `details.reason`): your or a courier's delivery pricing blocks this vehicle.
                 - 503 `MAPS_UPSTREAM_UNAVAILABLE`.
                 - Auth: as `createOrUpdatePackage`.
@@ -1523,8 +1577,14 @@ paths:
                 One delivery owned by your account (any of your API keys, or created in the app; it is
                 scoped by account, not by key, and soft-deleted deliveries are still returned).
 
-                Every address object (`origin`, `destination`, `courier.currentLocation`) is a
-                `PartnerAddress`. `courier` is present only once a courier is assigned. Proof `code`s are
+                Every address object (`origin`, `destination`, `courier.currentLocation`, `stops[].address`) is a
+                `PartnerAddress`. `courier` is present only once a courier is assigned.
+
+                **Multi-stop (`engine` `V2`).** A V2 delivery also has `stops` (every pickup and drop-off, in the courier's
+                visiting order, the same objects as the `delivery.stop.*` webhooks), `planVersion` and `outcome` (`ALL`, `SOME`
+                or `NONE` of the drop-offs completed, once `DELIVERED`). `origin` is its first pickup and `destination` its last
+                drop-off; read `stops` for the others. Per-stop progress is in `stops[].status`. The delivery's `status` is the job
+                as a whole: it becomes `DELIVERED` once every drop-off has ended, completed or not, so read `outcome` with it. Proof `code`s are
                 `null` until scanned, and always `null` for a courier pickup (the courier shows that code).
 
                 **Courier position:** `courier.currentLocation` and `courier.eta` are always sent with `courier`,
@@ -3340,7 +3400,7 @@ components:
                 value:
                     oneOf:
                         - type: string
-                          pattern: "^\\d{1,5}(\\.\\d{1,5})?$"
+                          pattern: "^\\d{1,9}(\\.\\d{1,5})?$"
                         - type: number
                     description: Above 0, at most 5 decimal places. A decimal string is preferred; a number is read through its shortest round-trip form.
                     example: "2.5"
@@ -3667,7 +3727,12 @@ components:
                 address:
                     $ref: "#/components/schemas/ApiStopAddress"
                 recipient:
-                    $ref: "#/components/schemas/ApiRecipientContact"
+                    allOf:
+                        - $ref: "#/components/schemas/ApiRecipientContact"
+                    description: |
+                        This drop-off's recipient. Their phone (else `address.contactPhone`) gets the delivery code, so it is
+                        required whenever the drop needs a code: always with `payOnDelivery`, and on every drop unless the
+                        create sends `requireDeliveryProofCode: false` (422 `RECIPIENT_PHONE_REQUIRED` otherwise).
                 packageRefs:
                     type: array
                     minItems: 1
@@ -3806,6 +3871,10 @@ components:
                       requireDeliveryProofCode:
                           type: boolean
                           default: true
+                          description: |
+                              Each drop-off is completed only with its recipient's code, which needs a phone on every drop-off
+                              (422 `RECIPIENT_PHONE_REQUIRED`). `false` turns the codes off, unless any drop-off has `payOnDelivery`:
+                              then this field is ignored and every drop keeps its code.
                       notifyRecipients:
                           type: boolean
                           default: true
@@ -4013,10 +4082,15 @@ components:
                 sequence:
                     type: integer
                     minimum: 0
+                    description: The stop's number (pickups first, then drop-offs, in request order; a stop added later takes the next number). The visiting order is the order of `stops`, not this number.
                 kind:
                     type: string
+                    description: "`PICKUP`, `DROPOFF`, `RETURN` (back to the pickup after a failed drop-off) or `HANDOVER` (a courier-to-courier transfer). Treat an unknown value as informational."
+                    example: DROPOFF
                 status:
                     type: string
+                    description: "`PENDING`, `EN_ROUTE`, `ARRIVED`, `COMPLETED`, `FAILED`, `SKIPPED` or `CANCELLED`. Treat an unknown value as not finished."
+                    example: COMPLETED
                 address:
                     oneOf:
                         - $ref: "#/components/schemas/PartnerAddress"
@@ -4029,6 +4103,7 @@ components:
                     format: date-time
                 failedReason:
                     type: [string, "null"]
+                    description: "Set on `FAILED`: `RECIPIENT_UNREACHABLE`, `ADDRESS_NOT_FOUND`, `RECIPIENT_REFUSED`, `ACCESS_DENIED`, `UNSAFE` or `OTHER`."
         ApiWalletDebit:
             type: object
             required: [amount, covers, fx]
@@ -4060,25 +4135,9 @@ components:
                     enum: [V2, LEGACY]
                     description: "`V2` for a delivery created here. `LEGACY` only when `externalReference` matched an older delivery of yours."
                 delivery:
-                    description: |
-                        The delivery as `GET /api/deliveries/{deliveryId}` returns it, plus `engine`, and for a V2 delivery `stops` (in plan order),
-                        `planVersion`, and `outcome` (`ALL`, `SOME` or `NONE` of the drop-offs completed; `null` until delivered).
+                    description: The delivery exactly as `GET /api/deliveries/{deliveryId}` returns it (with `engine`, and for a V2 delivery `stops`, `planVersion` and `outcome`).
                     allOf:
                         - $ref: "#/components/schemas/ApiDeliveryDetail"
-                        - type: object
-                          properties:
-                              engine:
-                                  type: string
-                                  enum: [V2, LEGACY]
-                              stops:
-                                  type: array
-                                  items:
-                                      $ref: "#/components/schemas/ApiDeliveryStop"
-                              planVersion:
-                                  type: [integer, "null"]
-                              outcome:
-                                  type: [string, "null"]
-                                  enum: [ALL, SOME, NONE, null]
                 payment:
                     description: "`null` when the answer is an existing delivery (same `externalReference`)."
                     oneOf:
@@ -4982,7 +5041,7 @@ components:
                     type: integer
         ApiDeliveryListItem:
             type: object
-            required: [id, trackingId, status, type, createdAt, deliveryFee, deliveryFeeDisplay, p2pDelivery]
+            required: [id, trackingId, status, type, createdAt, deliveryFee, deliveryFeeDisplay, p2pDelivery, engine, stopCount]
             properties:
                 id:
                     type: string
@@ -5013,6 +5072,14 @@ components:
                                   $ref: "#/components/schemas/ApiDecimalString"
                               totalValueDisplay:
                                   $ref: "#/components/schemas/DisplayMoney"
+                engine:
+                    type: string
+                    enum: [V2, LEGACY]
+                    description: As `getDelivery`.
+                stopCount:
+                    type: integer
+                    minimum: 0
+                    description: "`V2`: the number of stop rows (pickups, drop-offs and any return or handover stops). `LEGACY`: always 2."
         ApiDeliveryPage:
             type: object
             required: [data, meta]
@@ -5417,7 +5484,7 @@ components:
                 - $ref: "#/components/schemas/ApiDeliveryRecord"
                 - $ref: "#/components/schemas/ApiDeliveryFeeDisplays"
                 - type: object
-                  required: [origin, destination, proofs, deliverySteps, p2pDelivery, fleetType, deliveryFeeDisplay, deliveryFeeTotalDisplay, serviceFeeDisplay, discountAmountDisplay, creatorDeliveryFeeAmountDisplay, recipientDeliveryFeeAmountDisplay, hubCommissionDisplay]
+                  required: [origin, destination, proofs, deliverySteps, p2pDelivery, fleetType, deliveryFeeDisplay, deliveryFeeTotalDisplay, serviceFeeDisplay, discountAmountDisplay, creatorDeliveryFeeAmountDisplay, recipientDeliveryFeeAmountDisplay, hubCommissionDisplay, engine]
                   properties:
                       origin:
                           oneOf:
@@ -5457,6 +5524,27 @@ components:
                                         type: string
                       courier:
                           $ref: "#/components/schemas/ApiAssignedCourier"
+                      engine:
+                          type: string
+                          enum: [V2, LEGACY]
+                          description: "`V2` for every delivery created through the Partner API since V2 (`POST /api/request` and `POST /api/deliveries`) and for V2 app bookings; `LEGACY` for older ones, errands and store orders."
+                      stops:
+                          type: array
+                          maxItems: 100
+                          description: |
+                              `V2` only (absent on `LEGACY`). Every stop, in the courier's visiting order (stops no longer in the
+                              plan, such as cancelled ones, last). Each is the object `delivery.stop.*` webhooks carry.
+                          items:
+                              $ref: "#/components/schemas/ApiDeliveryStop"
+                      planVersion:
+                          type: [integer, "null"]
+                          description: "`V2` only (absent on `LEGACY`). The version of the active route plan; it goes up when stops are added, removed or re-ordered (`delivery.plan.changed`)."
+                      outcome:
+                          type: [string, "null"]
+                          enum: [ALL, SOME, NONE, null]
+                          description: |
+                              `V2` only (absent on `LEGACY`). How the drop-offs ended, once `status` is `DELIVERED`: `ALL` completed
+                              (`delivery.delivered`), `SOME` (`delivery.partially_delivered`) or `NONE` (`delivery.failed`). `null` before.
         # ---------------------------------------------------------------- wallet / checkout
         ApiWallet:
             type: object
@@ -6271,6 +6359,7 @@ components:
                 - QUOTE_NOT_FOUND
                 - QUOTE_STALE
                 - RATE_LIMITED
+                - RECIPIENT_PHONE_REQUIRED
                 - ROUTE_UNREACHABLE
                 - SERVICE_UNAVAILABLE
                 - STOPS_INVALID_INPUT
@@ -6353,6 +6442,7 @@ components:
                 QUOTE_NOT_FOUND: "404: Unknown quote, another API key's quote, or an app quote."
                 QUOTE_STALE: "409: A package or the slot changed after the quote; quote again."
                 RATE_LIMITED: "429: Over 60 requests per minute."
+                RECIPIENT_PHONE_REQUIRED: "422: A drop-off that is completed only with its delivery code has no phone to send the code to (details.field dropoffs[i].recipient.phone, details.reason DROP_CODE_UNREACHABLE). Add the phone, or create with requireDeliveryProofCode false when no drop-off has payOnDelivery."
                 ROUTE_UNREACHABLE: "422: No road joins two stops (details.fromRef, details.toRef)."
                 SERVICE_UNAVAILABLE: "503: Temporarily unavailable; retry with backoff."
                 STOPS_INVALID_INPUT: "400: A cross-field rule of the multi-stop request is broken (details.field)."
