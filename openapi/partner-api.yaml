@@ -599,7 +599,8 @@ paths:
             x-billable: true
             summary: Cancel an eligible delivery request
             description: |
-                Cancels one of your P2P deliveries (any of your keys, or created in the app) while it is
+                Cancels one of your account's Partner API deliveries (any of your keys; never one booked in the
+                app, which is 404 like an unknown id) while it is
                 `REQUEST_CREATED` or `ASSIGNING`, or `AWAITING_COLLECTION` on an `INTER_CITY` route. Returns
                 **201** with only the delivery id; no address or money fields.
 
