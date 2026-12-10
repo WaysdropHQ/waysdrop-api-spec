@@ -45,8 +45,8 @@ info:
         - **Multi-stop** (`/widget/deliveries*`, 1.1.0): up to 10 pickups and 20 drop-offs, priced
           and booked on the same V2 engine as the app and `POST /api/deliveries`. The booker verifies
           their phone first (OTP), then quotes and books as themselves. The courier is always the
-          widget's own: the job is offered to them first and to every courier after 2 hours, as
-          "Request delivery" from a courier's page. Paid by hosted checkout only.
+          widget's own, and only them: the job is never offered to other couriers (`courier.matching`
+          `SPECIFIC`), as on the single-stop widget. Paid by hosted checkout only.
 
         ## Payment
         Open the provider page from `hosted` (or the checkout payload), then poll
@@ -499,7 +499,8 @@ paths:
 
                 - **Packages** are this widget session's (`POST /widget/package`); each is collected at one
                   pickup and delivered at one drop-off. Ids in the answer are the ones you sent.
-                - **Courier**: always the widget's courier (first, then every courier after 2 hours).
+                - **Courier**: always the widget's courier, and only them (`courier.matching` `SPECIFIC`,
+                  `courier.courierProfileIds` their one profile); the job is never opened to other couriers.
                 - **Price**: recomputed on the server, in the first pickup's currency; the booker pays it
                   all at booking. `perStopShare` gives each drop-off's share; the shares sum to `total`.
                 - **Not accepted** (400, unknown field): `kind`, `courier`, `feePayer`, `promoCode`,
