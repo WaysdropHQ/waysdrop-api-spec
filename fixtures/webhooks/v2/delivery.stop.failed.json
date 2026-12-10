@@ -30,7 +30,7 @@
         "countryCode": "NG",
         "zipCode": "100001",
         "lat": 6.6018,
-        "lng": 3.3515,
+        "lon": 3.3515,
         "contactName": "Recipient (partner-supplied)",
         "contactPhone": "+2340000000000",
         "contactEmail": null,

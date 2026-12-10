@@ -37,6 +37,14 @@
 10. **`GET /api/deliveries/{deliveryId}`: errands, and `P2P` deliveries booked in the V2 app, show the courier as the app shows the sender.** `courier.currentLocation` and `courier.eta` are `null` once the delivery is delivered or cancelled, and while the courier's last report is from before they had this delivery. When shown, the position is rounded to 4 decimals. This covers every `ERRAND`, older ones too. Deliveries created with `POST /api/request` and `P2P` deliveries booked before V2 are not affected.
    - *Why:* the last position could be from the courier's own time or another customer's job.
    - *Migrate:* as item 9.
+11. **Package `size` is removed; send `weight { value, unit }`** (CTO 2026-12-10; server #1082).
+   - *What changes:* `POST /api/package` requires `weight` on create: `value` above 0 with at most 5 decimal places (a decimal string is preferred), `unit` one of `kg`, `g`, `lb`, `t`, `l` (1 t = 1000 kg; 1 l counts as 0.98 kg). A body with a non-null `size` is refused with 400 `PACKAGE_SIZE_REMOVED` (`details.field` `size`), even when `weight` is also sent; an absent or null `size` passes. New errors: 400 `PACKAGE_WEIGHT_INVALID`, 422 `PACKAGE_TOO_HEAVY`. Package responses carry `weight` (kg string) and the new `weightDetail` `{ kg, display: { value, unit } }`, and no `size`. The `DeliveryPackageSize` schema is removed.
+   - *Why:* a weight the sender chose prices the delivery; the three size buckets were a guess.
+   - *Migrate:* send `weight` instead of `size` on create (and drop `size` from edits); stop reading `size`; read `weight` or `weightDetail`. Removing `size` early is safe: a null or absent `size` is accepted.
+
+12. **`GET /api/deliveries/{deliveryId}` reads only deliveries created with the calling API key** (release 26). It used to return any delivery of the account, including the account's app bookings (with the courier's phone and position) and other keys' deliveries; those are now 404 `Delivery not found`, the same answer as an unknown id. `GET /api/deliveries` was already per key, so a key now reads exactly what it lists.
+   - *Why:* least privilege: a key handed to one integration should not read the account's personal app bookings.
+   - *Migrate:* read a delivery with the key that created it. To see app bookings, use the app. A repeated `externalReference` on create still answers with the account's delivery whichever key made it.
 
 ### Additive
 
@@ -76,9 +84,21 @@
 13. **`order.cancelled` for a refused pay on delivery order.** When the buyer refuses a store order at the door (or doesn't pay), the courier takes it back; once the store or the Waysdrop warehouse confirms it is back, the order is `CANCELLED` and `order.cancelled` is sent to the key the order was placed with and to the store's own live key. Legacy body: `canceledBy` `REFUSED_AT_DOOR` and `refusalReason` (`REFUSED` or `DID_NOT_PAY`); v2: `data.previous.status`. Nothing is sent at the refusal itself.
    - *Migrate:* treat it like any other cancel; accept unknown `canceledBy` values.
 14. **`ReturnIneligibleReason` gains `NEEDS_SUPPORT`** (`schemas/enums.json`; app route `GET /v2/orders/{orderId}/return` and 409 `RETURN_NOT_ELIGIBLE` `details.reason`, not a partner route): an earlier return of the order was cancelled after its pickup, so only support can book another. Show "Contact support" instead of booking; treat an unknown reason as not bookable in the app.
+15. **Multi-stop deliveries for API keys: `POST /api/deliveries/quote` (`quoteMultiStopDelivery`) and `POST /api/deliveries` (`createMultiStopDelivery`).** Up to 10 pickups and 20 drop-offs (21 stops) as one delivery, from packages you saved with `POST /api/package`.
+   - **Quote:** free, 20 a minute; returns the plan, the price lines, the total and a per-drop-off share, and a `quoteId` bound to your API key for 15 minutes. Your own delivery pricing applies and there is no service fee line.
+   - **Create:** `Idempotency-Key` required, 10 a minute, 201. Send a `quoteId` **or** the stops; pay from your merchant wallet (`payment.method` `WALLET`, needs the `wallet:spend` key scope, else 403 `API_KEY_SCOPE_REQUIRED`) or through a hosted checkout link (`CHECKOUT`). A repeated `externalReference` returns the delivery you already made.
+   - **Packages:** a package's weight is `weight: { value, unit }` (`kg`, `g`, `lb`, `t`, `l`; 1 l = 0.98 kg); package `size` no longer exists (Breaking item 11).
+   - **Errors:** 26 new `details.code` values (`ErrorCode`, three of them for packages), among them `QUOTE_EXPIRED` (410), `QUOTE_CONSUMED`, `QUOTE_STALE`, `INSUFFICIENT_FUNDS` (402), `PACKAGE_REFS_INVALID` and `RECIPIENT_PHONE_REQUIRED` (below).
+   - **Delivery codes need a phone (server #1098):** a drop-off that is completed only with its code (`requireDeliveryProofCode`, default on, or any `payOnDelivery` on the delivery) must have a phone (`recipient.phone`, else `address.contactPhone`), or the request is 422 `RECIPIENT_PHONE_REQUIRED` (`details.field` `dropoffs[i].recipient.phone`, `details.reason` `DROP_CODE_UNREACHABLE`; the first such drop). `POST /api/deliveries` checks every drop-off, with a `quoteId` too; `POST /api/deliveries/quote` checks only pay-on-delivery drops, because the code setting comes with the create. `requireDeliveryProofCode: false` is ignored when any drop-off has `payOnDelivery`.
+   - **One courier per delivery:** drop-offs with a different `fleetTypeId`, `urgency`/`slot` or `courier` are 400 `STOPS_INVALID_INPUT` (`details.field` `dropoffs`, `details.reason` `VEHICLES_DIFFER`, `TIMING` or `COURIERS_DIFFER`); send them as separate deliveries.
+   - **Notes:** the quote answer has no offer range (`bounds`, `negotiation`) and no fleet options: partner deliveries run at the quoted price. `includeOnTheWay` is refused (400 `STOPS_INVALID_INPUT`, `details.field` `includeOnTheWay`). Webhooks work as for other deliveries, with `delivery.stop.arrived|completed|failed` per stop and `delivery.delivered`, `delivery.partially_delivered` or `delivery.failed` at the end.
+   - **Reads:** `GET /api/deliveries/{deliveryId}` adds `engine` (every delivery) and, for `V2`, `stops` (visiting order), `planVersion` and `outcome`. `GET /api/deliveries` items add `engine` and `stopCount`.
+16. **Correction: v2 webhook addresses carry `lon`, not `lng`.** The server has always sent `lon` in `$defs/Address` (every v2 event with an address, the `delivery_stop` objects included); the schemas and fixtures said `lng` and now match the server. If you validated v2 payloads against the old schemas, update them; read `lon`.
+17. **Replayed creates keep the checkout link** (release 26). A retry of `POST /api/deliveries` after the 24-hour idempotency window, or any retry of `POST /api/request` with the same `Idempotency-Key`, of an unpaid `CHECKOUT` answers with the same `checkoutUrl`, `reference` and provider session as the first answer. A delivery created before release 26 whose link was never kept answers 409 `CHECKOUT_LINK_UNAVAILABLE` (`details.deliveryId`, `details.reference`): cancel it and create it again with a new key. New `ErrorCode`.
+18. **A request-level `slot` needs `urgency` `SCHEDULED`** on `POST /api/deliveries/quote` and `POST /api/deliveries` (release 26), as each drop-off's already did: a `slot` with any other urgency is 400 `STOPS_INVALID_INPUT` (`details.reason` `SLOT_NOT_SCHEDULED`, `details.field` `urgency`); `SCHEDULED` without a `slot` is `SLOT_REQUIRED` (`details.field` `slot`).
 
 ### Not exposed to partners in V2 (verified on the server)
-- **Multi-stop deliveries** (N pickups → N drop-offs, `/v2/deliveries`) are first-party only at launch. `/api/request` stays one pickup → one drop-off, with no `stops[]`.
+- **The app's multi-stop routes** (`/v2/deliveries`, `/v2/requests`, "separate stops" batches, offers, adding or removing stops) are first-party only. Partners book multi-stop deliveries with `POST /api/deliveries/quote` and `POST /api/deliveries` (Additive item 12). `/api/request` stays one pickup → one drop-off, with no `stops[]`.
 - **Negotiation** (offers and counter-offers) and its events are first-party only (planned for V2.1).
 - **Shopping** (`/v2/cart`, `/v2/checkout-sessions`, `/v2/orders`, store products and catalogue) does not accept API keys: 403 `API_KEY_ROUTE_NOT_ALLOWED`. The Partner API creates and manages deliveries. Store-side webhooks (`order.*`, `checkout.paid`) are unchanged.
 
@@ -89,8 +109,8 @@ No `/api/*` route or `operationId` changed, and the server behaviour is unchange
   - `ACCEPTED` never existed and is removed.
   - Added `REASSIGNING`, `ORDER_ASSIGNED`, `ORDER_CONFIRMED`, `ORDER_COLLECTED`, `AWAITING_CONFIRMATION` and `PACKAGE_ASSIGNED`.
   - *Migrate:* accept every value; new values may be added.
-- **`DeliveryPackageSize`:** `EXTRA_LARGE` never existed and is removed (`SMALL | MEDIUM | LARGE`).
-- **`POST /api/package`:** `weight` is not accepted; the server derives it from `size` (2/7/15 kg). `quantity` is an integer from 1 to 999.
+- **`DeliveryPackageSize` is removed** (it never had `EXTRA_LARGE`; see Breaking item 11).
+- **`POST /api/package`:** `weight { value, unit }` is the only measure (see Breaking item 11). `quantity` is an integer from 1 to 999.
 - **`POST /api/request`:**
   - The body is `ApiGetRouteData` plus the request fields. The pricing-only fields (`totalWeight`, `totalValue`, `packageType`, `items`, `slot`, `courierProfileId`) are ignored there.
   - Adds `currency` and `externalReference` (duplicate references return the stored delivery).

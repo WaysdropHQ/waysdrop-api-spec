@@ -454,7 +454,7 @@ paths:
         post:
             tags: [API]
             operationId: createDeliveryRequest
-            x-error-codes: [ADDRESS_PIN_MISMATCH, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE, POD_UNAVAILABLE]
+            x-error-codes: [ADDRESS_PIN_MISMATCH, CHECKOUT_LINK_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE, POD_UNAVAILABLE]
             x-billable: true
             summary: Create a delivery request
             description: |
@@ -520,6 +520,9 @@ paths:
                 - 429 `There is currently an ongoing p2p request creation in your account. Try again later..`
                   (plain-string exception, no `details`).
                 - 503 `MAPS_UPSTREAM_UNAVAILABLE`.
+                - 409 `CHECKOUT_LINK_UNAVAILABLE` (`details.deliveryId`, `details.reference`): a retry with the same `Idempotency-Key`
+                  of an unpaid `CHECKOUT` whose link was never kept (created before release 26). Cancel that delivery and create it again
+                  with a new key. From release 26 a retry answers with the same checkout link.
 
                 **Errors AFTER the delivery is committed** (the delivery exists; WALLET has been debited):
                 400 `Creator delivery fee was already paid; recipient checkout cannot be created in the same
@@ -713,9 +716,10 @@ paths:
             tags: [API]
             operationId: createOrUpdatePackage
             x-billable: true
+            x-error-codes: [PACKAGE_SIZE_REMOVED, PACKAGE_TOO_HEAVY, PACKAGE_WEIGHT_INVALID]
             summary: Create or edit a package
             description: |
-                Without `packageId`: creates a package (`name`, `quantity`, `size` required).
+                Without `packageId`: creates a package (`name`, `quantity` and `weight` required).
                 With `packageId`: edits your unassigned package; every other field is optional and only the
                 fields sent change.
 
@@ -725,8 +729,13 @@ paths:
                 optional: absent on create = 0 (no declared value); on edit, absent = unchanged and 0
                 clears it. It does not change the delivery price.
 
-                `weight` cannot be set: it is derived from `size` (SMALL 2 kg, MEDIUM 7 kg, LARGE 15 kg) on
-                create and is not changed by an edit.
+                **Weight.** Send `weight: { value, unit }`: `value` above 0 with at most 5 decimal places (a decimal
+                string is preferred), `unit` one of `kg`, `g`, `lb`, `t` or `l` (1 t = 1000 kg; 1 l counts as 0.98 kg).
+                It is the weight of one unit; the line weighs `weight` times `quantity`. Required on create; on edit,
+                absent = unchanged. **Package `size` no longer exists:** a body that carries a non-null `size` is
+                refused with 400 `PACKAGE_SIZE_REMOVED` (`details.field` `size`), even when `weight` is also sent;
+                an absent or null `size` is fine. Responses carry `weight` (kg) and `weightDetail` (the weight as
+                entered), never `size`.
 
                 **Billing:** billable (each 2xx is metered). Secret key only.
 
@@ -734,6 +743,11 @@ paths:
                 - 400 validation; `currency must be a 3-letter ISO 4217 code` (query `currency` or body
                   `inputCurrency`);
                   `Quantity must be a whole number from 1 to 999`; `Package is already in a request` (edit).
+                - 400 `PACKAGE_SIZE_REMOVED` (`details.field`: `size`): the body carries `size`.
+                - 400 `PACKAGE_WEIGHT_INVALID` (`details.field`: `weight`, `weight.unit` or `weight.value`): no weight on
+                  create, an unknown unit, or a value that is not a positive number with at most 5 decimal places.
+                - 422 `PACKAGE_TOO_HEAVY` (`details.maxKg`, `details.field` `weight`, `details.limit` `PACKAGE`): one unit
+                  is over the platform's per-package limit (200 kg by default).
                 - 404 `Package not found` (edit: not yours, not a package item, or unknown id).
                 - 500 when `inputCurrency` is a well-formed but unknown code (no exchange rate).
                 - Auth: 401 `API key is required` · `Invalid API key format` · `Invalid API key` · `API key validation failed` ·
@@ -780,6 +794,8 @@ paths:
                 "403":
                     $ref: "#/components/responses/ErrorEnvelope"
                 "404":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "422":
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
@@ -1315,6 +1331,259 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+        post:
+            tags: [API]
+            operationId: createMultiStopDelivery
+            x-billable: true
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_CONSUMED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, QUOTE_STALE, RECIPIENT_PHONE_REQUIRED, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS]
+            x-rate-limit:
+                limit: 10
+                windowSeconds: 60
+                scope: Per route, keyed on the client IP for API-key callers (not on the key or the account). Exceeding it answers 429 with Retry-After and X-RateLimit-Limit/Remaining/Reset headers.
+            summary: Create a multi-stop delivery
+            description: |
+                Books a delivery of up to 10 pickups and 20 drop-offs (21 stops in all), and pays for it from
+                your **merchant wallet** (`payment.method` `WALLET`) or through a **hosted checkout** link
+                (`CHECKOUT`). Returns **201**. Secret key only.
+
+                **Send one of two things** (both at once, or neither, is 400 `STOPS_INVALID_INPUT`):
+                - `quoteId`: a quote from `POST /api/deliveries/quote` made with **this API key**. You pay exactly the quoted
+                  price. The stops and options were frozen by the quote, so `pickups`, `dropoffs`, `keepOrder`, `fleetTypeId`,
+                  `urgency`, `slot`, `timeZone`, `feePayer` and `courier` beside it are refused
+                  (400 `STOPS_INVALID_INPUT`, `details.field`).
+                - `pickups` **and** `dropoffs` (with the optional stop fields of `ApiDeliveryStopsRequest`): priced now, in one step.
+                Package weights: see `quoteMultiStopDelivery`.
+
+                **Idempotency (required).** Send `Idempotency-Key` (see the Idempotency section above): a retry with the
+                same key and body replays the first answer (header `Idempotent-Replayed: true`) and never charges twice.
+                The key is scoped to your account, this API key and this route. After the 24-hour replay window the same key still returns the same delivery
+                and moves no money; an unpaid `CHECKOUT` then answers with the same `payment.checkoutUrl`, `reference` and `hostedCheckout`
+                as the first answer. If that link was never kept (a delivery created before release 26, or the provider returned none), the
+                replay is 409 `CHECKOUT_LINK_UNAVAILABLE` (`details.deliveryId`, `details.reference`): cancel that delivery
+                (`POST /api/request/{deliveryId}/cancel`) and create it again with a new `Idempotency-Key`. A repeat of an `externalReference` you already used answers with that delivery too
+                (`payment` and `recipient` are then `null`).
+
+                **Payment.**
+                - `WALLET` needs the key's **`wallet:spend`** scope (403 `API_KEY_SCOPE_REQUIRED`, `details.scope` `wallet:spend`).
+                  Your merchant wallet is debited in full before the answer; `walletCurrency` pays from that currency's merchant
+                  wallet (converted at the live rate), omitted pools your merchant wallets, the delivery's currency first. Not enough
+                  money: 402 `INSUFFICIENT_FUNDS` (`details.walletCurrency`), nothing moved. No merchant wallet in the chosen
+                  currency: 422 `PAYMENT_METHOD_UNAVAILABLE`.
+                - `CHECKOUT` returns a hosted payment link (`payment.checkoutUrl`, `payment.hostedCheckout`); `callbackUrl` is
+                  where it returns. `callbackUrl` with `WALLET` is 400 `STOPS_INVALID_INPUT`.
+                - `feePayer` `RECIPIENT` or `SPLIT` (one drop-off with a recipient phone): the recipient pays their part by their own
+                  checkout link before a courier is searched (`recipient`).
+                The job runs at the quoted price: there is no price negotiation for partners. `includeOnTheWay` (the app's
+                "On the way" option) is refused on the quote and on create, with a `quoteId` or with stops: 400
+                `STOPS_INVALID_INPUT` (`details.field` `includeOnTheWay`), whether true or false.
+
+                A drop-off can collect money from its recipient (`payOnDelivery`); the API limits apply, the recipient's phone is needed,
+                and the drop is completed only with its delivery code.
+
+                **Delivery codes and recipient phones (B1).** Each drop-off is completed with its recipient's 4-digit code, sent to
+                the drop's phone (`recipient.phone`, else `address.contactPhone`) or shown in the app of the Waysdrop account that phone
+                belongs to. Codes are on by default (`requireDeliveryProofCode` omitted or `true`), so **every** drop-off then needs a
+                phone. `requireDeliveryProofCode: false` turns the codes off, except when **any** drop-off has `payOnDelivery`: then the
+                flag is ignored (it is not an error) and every drop-off keeps its code. A drop that needs a code and has no phone is
+                refused before anything is charged: 422 `RECIPIENT_PHONE_REQUIRED`, `details.field` `dropoffs[i].recipient.phone`
+                (the first such drop in your request order), `details.reason` `DROP_CODE_UNREACHABLE`. This is checked here for a
+                `quoteId` too, because the quote route does not know the code setting.
+
+                **One courier.** A delivery is one job for one courier, who collects at every pickup and delivers every drop-off.
+                A drop-off's own `fleetTypeId`, `urgency`/`slot` or `courier` must therefore match the others (after the request's
+                own values fill in what a drop omits); otherwise 400 `STOPS_INVALID_INPUT`, `details.field` `dropoffs`,
+                `details.reason` `VEHICLES_DIFFER`, `TIMING` or `COURIERS_DIFFER`. To send drop-offs separately, with different
+                vehicles, times or couriers, create one delivery per group. There is no "separate stops" batch on the Partner API.
+
+                **Webhooks.** A delivery made here sends the usual delivery events (`delivery.created`, `delivery.assigned`,
+                `delivery.collected`, `delivery.in_transit`, `delivery.cancelled`), one `delivery.stop.arrived`,
+                `delivery.stop.completed` or `delivery.stop.failed` per stop as it happens (v2-format endpoints only; `data.object`
+                is the `delivery_stop` of `stops[]`), `delivery.plan.changed` when the stop order changes, and one terminal event:
+                `delivery.delivered` (every drop-off completed), `delivery.partially_delivered` (some) or `delivery.failed` (none).
+                Legacy-format endpoints get `delivery.delivered` in all three cases, with `outcome`.
+
+                **Billing:** billable (each 2xx is metered). Secret key only. `currency` (query) only sets the display money of `delivery`.
+
+                **Errors** (`details.code`, plus the extras named; `/api/*` error body). All the quote errors of
+                `quoteMultiStopDelivery`, and:
+                - 400 `IDEMPOTENCY_KEY_REQUIRED` / `IDEMPOTENCY_KEY_INVALID`; 409 `IDEMPOTENCY_KEY_REUSED` (same key, other body),
+                  `IDEMPOTENCY_REQUEST_IN_PROGRESS` (`Retry-After`), `IDEMPOTENCY_RESPONSE_UNAVAILABLE`.
+                - 404 `QUOTE_NOT_FOUND`: unknown, another key's, or an app quote. 409 `QUOTE_CONSUMED`: it already made a delivery.
+                  410 `QUOTE_EXPIRED`: older than 15 minutes. 409 `QUOTE_STALE`: a package changed, or the slot cannot be
+                  scheduled, after the price; quote again.
+                - 402 `INSUFFICIENT_FUNDS`; 422 `PAYMENT_METHOD_UNAVAILABLE`; 403 `API_KEY_SCOPE_REQUIRED`.
+                - 422 `RECIPIENT_PHONE_REQUIRED` (`details.field` `dropoffs[i].recipient.phone`, `details.reason`
+                  `DROP_CODE_UNREACHABLE`): a drop-off that needs its delivery code has no phone (see above).
+                - 400 `STOPS_INVALID_INPUT` with `details.field` `payment.walletCurrency` (`walletCurrency` with `CHECKOUT`),
+                  `feePayer` / `details.reason` `FEE_TOO_SMALL_TO_SPLIT` (a `SPLIT` fee too small to halve), `includeOnTheWay`.
+                - 409 `CHECKOUT_LINK_UNAVAILABLE` (`details.deliveryId`, `details.reference`): a replay after the idempotency window of an
+                  unpaid `CHECKOUT` whose link was never kept (see Idempotency).
+                - 400 `Invalid callback URL` and the other callback-URL refusals (`callbackUrl` must be http or https, on an allowed origin).
+                - Auth: as `createOrUpdatePackage`.
+            security:
+                - ApiKeyAuth: []
+            parameters:
+                - $ref: "#/components/parameters/IdempotencyKey"
+                - $ref: "#/components/parameters/DisplayCurrencyQuery"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/ApiCreateMultiStopDelivery"
+            responses:
+                "201":
+                    description: Delivery request created successfully (or the delivery you already created with this `externalReference`, or a replay)
+                    headers:
+                        Idempotent-Replayed:
+                            $ref: "#/components/headers/IdempotentReplayed"
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/ApiSuccessResponse"
+                                    - type: object
+                                      required: [data]
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/ApiMultiStopDeliveryResult"
+                "400":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "401":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "402":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "403":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "404":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "409":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "410":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "422":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "429":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
+    /api/deliveries/quote:
+        post:
+            tags: [API]
+            operationId: quoteMultiStopDelivery
+            x-billable: false
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, CAPACITY_EXCEEDED, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, POD_UNAVAILABLE, PRICING_UNAVAILABLE, RECIPIENT_PHONE_REQUIRED, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS]
+            x-rate-limit:
+                limit: 20
+                windowSeconds: 60
+                scope: Per route, keyed on the client IP for API-key callers (not on the key or the account). Each quote can cost routing lookups, so it has its own, lower limit than the global 180 per minute. Exceeding it answers 429 with Retry-After and X-RateLimit-Limit/Remaining/Reset headers.
+            summary: Plan and price a multi-stop delivery
+            description: |
+                Plans and prices up to 10 pickups and 20 drop-offs (21 stops in all) as one delivery, from
+                packages you saved with `POST /api/package`. **No charge and nothing is created** except the
+                quote itself: the stops are put in the best order (unless `keepOrder`), priced as one route,
+                and the fee is split per drop-off. The quote is **bound to the API key that asked for it** and
+                expires after 15 minutes (`expiresAt`); only `POST /api/deliveries` with the same key can
+                book it, and the price you were quoted is the price you pay.
+
+                Returns **200** with `ApiMultiStopQuote`. Money is `MoneyWire` (`amountMinor` is an integer string)
+                in the **origin's currency** (`currency`: the first pickup's country). Your own delivery pricing
+                applies, and a partner quote never has a service fee line. Partner deliveries always run at the quoted
+                price, so the quote carries no offer range (`bounds`, `negotiation`) and no fleet options.
+
+                **Packages.** Every package is collected at exactly one pickup (`pickups[].packages`) and
+                delivered at exactly one drop-off (`dropoffs[].packageRefs`). A package is one you created with
+                `POST /api/package` and have not put in another delivery. Its weight is what is priced:
+                send it as `weight: { value, unit }` there, with `unit` one of `kg`, `g`, `lb`, `t` or `l`
+                (1 t = 1000 kg, 1 l = 0.98 kg). Editing a package after quoting makes the quote stale (`QUOTE_STALE` when you book it).
+
+                **How the stops work.**
+                - **Order.** Without `keepOrder` the stops are put in the order that is shortest while still collecting every package
+                  before it is dropped and keeping the vehicle within its capacity and the stops within their windows
+                  (`plan.stops[].position`, `plan.optimizedSavingsM`). With `keepOrder: true` the courier goes in your order:
+                  every pickup as listed, then every drop-off as listed. `plan.stops[].ref` names your stops by index:
+                  `p0`, `p1`, ... for `pickups[0]`, `pickups[1]`, ... and `d0`, `d1`, ... for `dropoffs[0]`, `dropoffs[1]`, ...;
+                  a pickup also echoes your own `ref` as `inputRef`.
+                - **Recipients.** Each drop-off has its own `recipient` (name, phone, `shareTracking`), its own code and, optionally,
+                  its own `payOnDelivery`. The recipient fields fill in the address contact.
+                - **Price split.** `total` is the whole route. `perStopShare` (and `plan.stops[].feeShare`) give each drop-off's share;
+                  the shares sum to `total`.
+                - **Who pays.** `feePayer` `CREATOR` (default): you pay `total` at create. `RECIPIENT`: you pay nothing; the
+                  recipient pays through their own checkout link before a courier is searched. `SPLIT`: half each, the odd minor unit
+                  is yours. `RECIPIENT` and `SPLIT` need exactly one drop-off, with a recipient phone (400 `STOPS_INVALID_INPUT`).
+                  `feePayer.creatorDue` and `feePayer.recipientDue` sum to `total`.
+                - **Pay on delivery.** `dropoffs[i].payOnDelivery.amount` is the price of the goods (never the delivery fee), in the
+                  quote's `currency`; the courier collects it before handing over and the drop completes only with its code.
+                  `remitTo` `MY_WALLET` (default) pays it to you; `COURIER_WALLET` pays the courier and needs exactly one chosen
+                  courier (for example `courier.mode` `SPECIFIC`); if someone else delivers it, the money goes to your wallet.
+                - **One courier.** One delivery is carried by one courier. Drop-offs that name a different `fleetTypeId`,
+                  `urgency`/`slot` or `courier` cannot share it: 400 `STOPS_INVALID_INPUT`, `details.field` `dropoffs`,
+                  `details.reason` `VEHICLES_DIFFER`, `TIMING` or `COURIERS_DIFFER`. Quote and create them as separate deliveries.
+                - **Delivery codes.** This route does not know your `requireDeliveryProofCode` (it is sent with the create), so it
+                  checks phones only on pay-on-delivery drops. `POST /api/deliveries` checks every drop once it knows the setting
+                  (422 `RECIPIENT_PHONE_REQUIRED`). Quote with a phone on every drop-off unless you will create with
+                  `requireDeliveryProofCode: false`.
+
+                **Billing:** not billable. Secret-key calls still count toward the key's quota. Secret key only.
+
+                **Errors** (`details.code`, plus the extras named; `/api/*` error body):
+                - 400 `STOPS_INVALID_INPUT` (`details.field`): a cross-field rule is broken. For example `feePayer` `RECIPIENT` or
+                  `SPLIT` without exactly one drop-off that has a recipient phone, or a `courier` choice that cannot be used
+                  (`courier.mode`, `courier.courierProfileId`, `courier.companyProfileId`: a courier who is yourself, not in good
+                  standing, or not on your saved list), or `includeOnTheWay` sent at all (`details.field` `includeOnTheWay`, true or false).
+                  A time must be whole, on the request as on each drop-off: `urgency` `SCHEDULED` without `slot` is `details.reason`
+                  `SLOT_REQUIRED` (`details.field` `slot`), and a `slot` with any other `urgency` (or none) is `SLOT_NOT_SCHEDULED`
+                  (`details.field` `urgency`).
+                  Plain type or length errors in the body are the usual 400 with the field messages.
+                - 422 `TOO_MANY_STOPS` (`details.max`: 21); `PACKAGE_REFS_INVALID` (`details.field`): a package is not collected
+                  once and delivered once, or a ref is unknown or repeated; `PACKAGE_NOT_FOUND`: not your package, already
+                  in a delivery, or deleted; `ADDRESS_NOT_FOUND` / `ADDRESS_OUT_OF_SERVICE_AREA` (`details.field`);
+                  `ADDRESS_PIN_MISMATCH` (`details.field`, as `getRoute`); `TIME_WINDOW_INFEASIBLE`; `CAPACITY_EXCEEDED`;
+                  `ROUTE_UNREACHABLE` (`details.fromRef`, `details.toRef`: no road joins two stops); `PRICING_UNAVAILABLE`
+                  (`details.reason`: `NO_TIER`, `ZERO_PRICE`, `BLOCKED`, `FX_UNAVAILABLE`); `PACKAGE_TOO_HEAVY_FOR_TYPE`,
+                  `PACKAGE_TYPE_VEHICLE_NOT_ALLOWED`, `PACKAGE_TYPES_INCOMPATIBLE`, `NO_EQUIPPED_COURIERS`: the package types
+                  and vehicle do not fit; `POD_UNAVAILABLE` (`details.reason`, `details.field`): a drop-off's
+                  `payOnDelivery` cannot be set up (under the minimum, over the API limits, the chosen courier cannot take it);
+                  `RECIPIENT_PHONE_REQUIRED` (`details.field` `dropoffs[i].recipient.phone`, `details.reason`
+                  `DROP_CODE_UNREACHABLE`): a pay-on-delivery drop-off has no phone (`recipient.phone`, else `address.contactPhone`).
+                - 400 `DELIVERY_PRICING_BLOCKED` (`details.fleetTypeId`, `details.reason`): your or a courier's delivery pricing blocks this vehicle.
+                - 503 `MAPS_UPSTREAM_UNAVAILABLE`.
+                - Auth: as `createOrUpdatePackage`.
+            security:
+                - ApiKeyAuth: []
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/ApiDeliveryStopsRequest"
+            responses:
+                "200":
+                    description: Delivery quoted successfully
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/ApiSuccessResponse"
+                                    - type: object
+                                      required: [data]
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/ApiMultiStopQuote"
+                "400":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "401":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "402":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "403":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "422":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "429":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/deliveries/{deliveryId}:
         get:
             tags: [API]
@@ -1322,11 +1591,18 @@ paths:
             x-billable: true
             summary: Get a delivery by ID
             description: |
-                One delivery owned by your account (any of your API keys, or created in the app; it is
-                scoped by account, not by key, and soft-deleted deliveries are still returned).
+                One delivery **created with this API key** (`POST /api/request` or `POST /api/deliveries`), the same
+                deliveries `listDeliveries` returns. A delivery of another key of your account, or one booked in the app,
+                is 404 `Delivery not found`, as an unknown id. Soft-deleted deliveries are still returned.
 
-                Every address object (`origin`, `destination`, `courier.currentLocation`) is a
-                `PartnerAddress`. `courier` is present only once a courier is assigned. Proof `code`s are
+                Every address object (`origin`, `destination`, `courier.currentLocation`, `stops[].address`) is a
+                `PartnerAddress`. `courier` is present only once a courier is assigned.
+
+                **Multi-stop (`engine` `V2`).** A V2 delivery also has `stops` (every pickup and drop-off, in the courier's
+                visiting order, the same objects as the `delivery.stop.*` webhooks), `planVersion` and `outcome` (`ALL`, `SOME`
+                or `NONE` of the drop-offs completed, once `DELIVERED`). `origin` is its first pickup and `destination` its last
+                drop-off; read `stops` for the others. Per-stop progress is in `stops[].status`. The delivery's `status` is the job
+                as a whole: it becomes `DELIVERED` once every drop-off has ended, completed or not, so read `outcome` with it. Proof `code`s are
                 `null` until scanned, and always `null` for a courier pickup (the courier shows that code).
 
                 **Courier position:** `courier.currentLocation` and `courier.eta` are always sent with `courier`,
@@ -2990,12 +3266,13 @@ components:
                               `ref=<checkout reference>` is appended.
         # ---------------------------------------------------------------- delivery request results
         ApiCreateOrEditPackage:
-            # REPLACES existing: no `weight` (stripped), size enum without EXTRA_LARGE, quantity 1..999,
-            # conditional requirements (src/p2p-delivery/p2p-delivery.dto.ts:52-102, src/api/api.dto.ts:503-508).
+            # REPLACES existing: `weight {value, unit}` is the only measure (size removed, server #1082),
+            # quantity 1..999, conditional requirements (src/p2p-delivery/p2p-delivery.dto.ts, src/api/api.dto.ts).
             type: object
             description: |
-                Create (no `packageId`): `name`, `quantity` and `size` are required.
+                Create (no `packageId`): `name`, `quantity` and `weight` are required.
                 Edit (`packageId`): every other field optional.
+                A non-null `size` is refused (400 `PACKAGE_SIZE_REMOVED`); it is not part of this schema.
             properties:
                 packageId:
                     type: string
@@ -3022,8 +3299,8 @@ components:
                     description: |
                         Optional declared value of one unit, in `inputCurrency`, else in the account's display
                         currency. Absent on create = 0; on edit, absent = unchanged and 0 clears it.
-                size:
-                    $ref: "#/components/schemas/DeliveryPackageSize"
+                weight:
+                    $ref: "#/components/schemas/ApiPackageWeightInput"
                 inputCurrency:
                     type: string
                     description: ISO 4217 code of `value`. Case-insensitive, 3 letters (400 otherwise).
@@ -3129,10 +3406,40 @@ components:
         PodRemitTo:
             type: string
             enum: [MY_WALLET, COURIER_WALLET]
-        DeliveryPackageSize:
-            # REPLACES existing: server enum has no EXTRA_LARGE (prisma/schema.prisma `enum DeliveryPackageSize`).
+        ApiWeightUnit:
             type: string
-            enum: [SMALL, MEDIUM, LARGE]
+            enum: [kg, g, lb, t, l]
+            description: "`t` is a metric tonne (1000 kg). `l` is a litre and counts as 0.98 kg."
+        ApiPackageWeightInput:
+            type: object
+            required: [value, unit]
+            description: The weight of one unit of the package. Required on create; absent on edit = unchanged.
+            properties:
+                value:
+                    oneOf:
+                        - type: string
+                          pattern: "^\\d{1,9}(\\.\\d{1,5})?$"
+                        - type: number
+                    description: Above 0, at most 5 decimal places. A decimal string is preferred; a number is read through its shortest round-trip form.
+                    example: "2.5"
+                unit:
+                    $ref: "#/components/schemas/ApiWeightUnit"
+        ApiPackageWeightDetail:
+            type: object
+            required: [kg, display]
+            description: The stored weight and the weight as entered.
+            properties:
+                kg:
+                    $ref: "#/components/schemas/ApiDecimalString"
+                display:
+                    type: object
+                    required: [value, unit]
+                    description: What was entered. A row with no entered unit (an older package) shows its kg, which is then an estimate.
+                    properties:
+                        value:
+                            $ref: "#/components/schemas/ApiDecimalString"
+                        unit:
+                            $ref: "#/components/schemas/ApiWeightUnit"
         QuotaExceededDetails:
             type: object
             description: "`details.quota` on a 429 \"API quota exceeded\" (secret keys)."
@@ -3248,6 +3555,663 @@ components:
                 magnitudes outside 1e-7..1e21. Parse with a decimal type, never a float.
             example: "1250.5"
         # ---------------------------------------------------------------- enums
+        ApiStopContact:
+            type: object
+            description: A person at a stop.
+            properties:
+                name:
+                    type: string
+                    maxLength: 120
+                    example: Ada Obi
+                phone:
+                    type: string
+                    description: International format with `+` and country code.
+                    example: "+2348000000000"
+        ApiRecipientContact:
+            allOf:
+                - $ref: "#/components/schemas/ApiStopContact"
+                - type: object
+                  properties:
+                      shareTracking:
+                          type: boolean
+                          default: true
+                          description: Link the recipient's Waysdrop account (when their verified phone matches) so they can follow their own packages. `false` sends nothing to their app.
+        ApiStopAddress:
+            type: object
+            description: |
+                A stop's address. Send `address` text, a `lat`/`lon` pair, or `googlePlaceId` (any combination), or the
+                `id` of an address saved on your account. Coordinates are validated; out-of-range values are 400. The same
+                pin rules as `RoutePoint` apply (`pinSource`, 422 `ADDRESS_PIN_MISMATCH`). The contact fields here are merged
+                with the stop's `contact` / `recipient`.
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                    description: A saved address of your account.
+                address:
+                    type: string
+                    maxLength: 500
+                    example: 12 Admiralty Way, Lekki, Lagos
+                floor:
+                    type: string
+                    maxLength: 100
+                    example: Apartment 101
+                lat:
+                    type: number
+                    minimum: -90
+                    maximum: 90
+                lon:
+                    type: number
+                    minimum: -180
+                    maximum: 180
+                googlePlaceId:
+                    type: string
+                    pattern: "^[A-Za-z0-9_-]{10,512}$"
+                pinSource:
+                    $ref: "#/components/schemas/AddressPinSource"
+                gpsAccuracyM:
+                    type: integer
+                    minimum: 0
+                    maximum: 5000
+                gpsFixAt:
+                    type: string
+                    format: date-time
+                landmark:
+                    type: [string, "null"]
+                    maxLength: 120
+                deliveryInstructions:
+                    type: [string, "null"]
+                    maxLength: 500
+                contactName:
+                    type: string
+                    maxLength: 120
+                contactPhone:
+                    type: string
+                    description: International format with `+` and country code.
+                contactEmail:
+                    type: string
+                additionalNote:
+                    type: string
+                    maxLength: 500
+        ApiMoneyInput:
+            type: object
+            required: [amountMinor, currency]
+            properties:
+                amountMinor:
+                    type: string
+                    pattern: "^(0|[1-9][0-9]{0,17})$"
+                    description: Integer minor units as a decimal string.
+                    example: "250000"
+                currency:
+                    type: string
+                    pattern: "^[A-Z]{3}$"
+                    example: NGN
+        ApiPayOnDelivery:
+            type: object
+            required: [amount]
+            description: Pay on delivery for one drop-off. Needs the recipient's phone.
+            properties:
+                amount:
+                    allOf:
+                        - $ref: "#/components/schemas/ApiMoneyInput"
+                    description: The price of the goods, in the delivery's currency (the quote's `currency`). The delivery fee is never part of it.
+                remitTo:
+                    $ref: "#/components/schemas/PodRemitTo"
+        ApiDeliverySlot:
+            type: object
+            required: [date, window]
+            properties:
+                date:
+                    type: string
+                    format: date
+                    example: "2026-11-25"
+                window:
+                    type: string
+                    description: "`HH:mm - HH:mm`, read in the request's `timeZone`."
+                    example: "09:00 - 12:00"
+        ApiCourierChoice:
+            type: object
+            required: [mode]
+            properties:
+                mode:
+                    type: string
+                    enum: [ANYONE, SAVED, COMPANY, SPECIFIC]
+                    description: |
+                        `ANYONE`: the fastest match nearby. `SAVED`: your saved couriers (all of them, or `courierProfileIds`), opened to
+                        everyone after 2 h when none takes it. `COMPANY`: one courier company (`companyProfileId`), only them. `SPECIFIC`:
+                        one courier (`courierProfileId`, any courier in good standing, never yourself), opened to everyone after 2 h when
+                        they have not taken it.
+                courierProfileIds:
+                    type: array
+                    minItems: 1
+                    maxItems: 10
+                    items:
+                        type: string
+                        format: uuid
+                    description: "`SAVED` only: these of your saved couriers, only them. Omitted: all your saved couriers."
+                companyProfileId:
+                    type: string
+                    format: uuid
+                    description: "`COMPANY` only."
+                courierProfileId:
+                    type: string
+                    format: uuid
+                    description: "`SPECIFIC` only; required with it."
+        ApiPickupInput:
+            type: object
+            required: [ref, address, packages]
+            properties:
+                ref:
+                    type: string
+                    pattern: "^[A-Za-z0-9_-]{1,40}$"
+                    description: Your name for this pickup. Unique in the request.
+                    example: shop
+                address:
+                    $ref: "#/components/schemas/ApiStopAddress"
+                contact:
+                    allOf:
+                        - $ref: "#/components/schemas/ApiStopContact"
+                    description: Who hands the packages over (defaults to the address contact).
+                packages:
+                    type: array
+                    minItems: 1
+                    maxItems: 20
+                    description: |
+                        Packages collected here: your own, unattached packages from `POST /api/package`, each collected at exactly one pickup.
+                        A package carries its weight as `weight: { value, unit }` (`kg`, `g`, `lb`, `t`, `l`); `size` no longer exists.
+                    items:
+                        type: object
+                        required: [ref, packageId]
+                        properties:
+                            ref:
+                                type: string
+                                pattern: "^[A-Za-z0-9_-]{1,40}$"
+                                description: Your name for this package, used by `dropoffs[].packageRefs`.
+                                example: p1
+                            packageId:
+                                type: string
+                                format: uuid
+                windowStart:
+                    type: string
+                    format: date-time
+                windowEnd:
+                    type: string
+                    format: date-time
+                    description: Must be after `windowStart`; a plan that cannot meet the windows is 422 `TIME_WINDOW_INFEASIBLE`.
+        ApiDropoffInput:
+            type: object
+            required: [address, packageRefs]
+            properties:
+                address:
+                    $ref: "#/components/schemas/ApiStopAddress"
+                recipient:
+                    allOf:
+                        - $ref: "#/components/schemas/ApiRecipientContact"
+                    description: |
+                        This drop-off's recipient. Their phone (else `address.contactPhone`) gets the delivery code, so it is
+                        required whenever the drop needs a code: always with `payOnDelivery`, and on every drop unless the
+                        create sends `requireDeliveryProofCode: false` (422 `RECIPIENT_PHONE_REQUIRED` otherwise).
+                packageRefs:
+                    type: array
+                    minItems: 1
+                    maxItems: 20
+                    description: Refs of packages from any pickup, delivered here. Every package is delivered exactly once.
+                    items:
+                        type: string
+                        pattern: "^[A-Za-z0-9_-]{1,40}$"
+                payOnDelivery:
+                    $ref: "#/components/schemas/ApiPayOnDelivery"
+                windowStart:
+                    type: string
+                    format: date-time
+                windowEnd:
+                    type: string
+                    format: date-time
+                fleetTypeId:
+                    type: string
+                    format: uuid
+                    description: "This drop-off's own vehicle. Omitted: the request's `fleetTypeId`. Drop-offs with different vehicles go as separate stops."
+                urgency:
+                    $ref: "#/components/schemas/UrgencyType"
+                slot:
+                    allOf:
+                        - $ref: "#/components/schemas/ApiDeliverySlot"
+                    description: Required with this drop-off's `urgency` `SCHEDULED`, refused without it. Starts later than now, within 60 days.
+                courier:
+                    allOf:
+                        - $ref: "#/components/schemas/ApiCourierChoice"
+                    description: "Who should carry this drop-off. Omitted: the request's `courier`."
+        ApiDeliveryStopsRequest:
+            type: object
+            required: [pickups, dropoffs]
+            description: |
+                Up to 10 pickups and 20 drop-offs, at most 21 stops. Unknown fields are stripped (`kind`, `promoCode`,
+                `includeFleetOptions` are not part of the Partner API).
+            properties:
+                pickups:
+                    type: array
+                    minItems: 1
+                    maxItems: 10
+                    items:
+                        $ref: "#/components/schemas/ApiPickupInput"
+                dropoffs:
+                    type: array
+                    minItems: 1
+                    maxItems: 20
+                    items:
+                        $ref: "#/components/schemas/ApiDropoffInput"
+                keepOrder:
+                    type: boolean
+                    default: false
+                    description: Keep your order (no optimisation of the stop sequence).
+                fleetTypeId:
+                    type: string
+                    format: uuid
+                urgency:
+                    $ref: "#/components/schemas/UrgencyType"
+                slot:
+                    allOf:
+                        - $ref: "#/components/schemas/ApiDeliverySlot"
+                    description: Required when `urgency` is `SCHEDULED`, refused otherwise (400 `STOPS_INVALID_INPUT`, `SLOT_REQUIRED` / `SLOT_NOT_SCHEDULED`).
+                timeZone:
+                    type: string
+                    example: Africa/Lagos
+                    description: "IANA zone the `slot` is in. Omitted: the first pickup's zone."
+                feePayer:
+                    $ref: "#/components/schemas/DeliveryFeePayer"
+                courier:
+                    $ref: "#/components/schemas/ApiCourierChoice"
+        ApiCreateMultiStopDelivery:
+            description: |
+                Either `quoteId`, or `pickups` and `dropoffs` (and the optional stop fields); not both. `payment` is always required.
+            allOf:
+                - type: object
+                  properties:
+                      quoteId:
+                          type: string
+                          format: uuid
+                          description: A quote from `POST /api/deliveries/quote` made with this API key.
+                      pickups:
+                          type: array
+                          minItems: 1
+                          maxItems: 10
+                          items:
+                              $ref: "#/components/schemas/ApiPickupInput"
+                      dropoffs:
+                          type: array
+                          minItems: 1
+                          maxItems: 20
+                          items:
+                              $ref: "#/components/schemas/ApiDropoffInput"
+                      keepOrder:
+                          type: boolean
+                      fleetTypeId:
+                          type: string
+                          format: uuid
+                      urgency:
+                          $ref: "#/components/schemas/UrgencyType"
+                      slot:
+                          $ref: "#/components/schemas/ApiDeliverySlot"
+                      timeZone:
+                          type: string
+                      feePayer:
+                          $ref: "#/components/schemas/DeliveryFeePayer"
+                      courier:
+                          $ref: "#/components/schemas/ApiCourierChoice"
+                - type: object
+                  required: [payment]
+                  properties:
+                      payment:
+                          type: object
+                          required: [method]
+                          properties:
+                              method:
+                                  type: string
+                                  enum: [WALLET, CHECKOUT]
+                                  description: "`WALLET`: your merchant wallet (needs the `wallet:spend` scope). `CHECKOUT`: a hosted checkout link."
+                              walletCurrency:
+                                  type: string
+                                  pattern: "^[A-Z]{3}$"
+                                  example: NGN
+                                  description: "`WALLET` only. Pay from your merchant wallet in this currency (converted at the live rate). Omitted: your merchant wallets pooled, the delivery's currency first."
+                      externalReference:
+                          type: string
+                          maxLength: 128
+                          example: order-48291
+                          description: Your reconciliation reference, unique per account. A repeat returns the existing delivery.
+                      note:
+                          type: string
+                          maxLength: 128
+                          example: Fragile
+                      requireCollectionProofCode:
+                          type: boolean
+                          default: true
+                      requireDeliveryProofCode:
+                          type: boolean
+                          default: true
+                          description: |
+                              Each drop-off is completed only with its recipient's code, which needs a phone on every drop-off
+                              (422 `RECIPIENT_PHONE_REQUIRED`). `false` turns the codes off, unless any drop-off has `payOnDelivery`:
+                              then this field is ignored and every drop keeps its code.
+                      notifyRecipients:
+                          type: boolean
+                          default: true
+                          description: Notify the recipients (SMS or app) about their delivery.
+                      callbackUrl:
+                          type: string
+                          format: uri
+                          maxLength: 2048
+                          description: "`CHECKOUT` only: where the hosted checkout returns (http or https, an allowed origin)."
+        ApiMultiStopQuote:
+            type: object
+            required: [quoteId, expiresAt, currency, routeType, fleetTypeId, urgency, slot, plan, priceLines, total, perStopShare, courier, feePayer]
+            properties:
+                quoteId:
+                    type: string
+                    format: uuid
+                    description: Send it to `POST /api/deliveries`. Bound to this API key.
+                expiresAt:
+                    type: string
+                    format: date-time
+                    description: 15 minutes after the quote.
+                currency:
+                    type: string
+                    description: The origin country's currency; every amount below is in it.
+                routeType:
+                    allOf:
+                        - $ref: "#/components/schemas/ApiRouteType"
+                    description: The most severe over the route; `INTER_COUNTRY` when it crosses a border.
+                fleetTypeId:
+                    type: [string, "null"]
+                    format: uuid
+                urgency:
+                    type: [string, "null"]
+                    description: "`null` is `STANDARD`."
+                slot:
+                    type: [object, "null"]
+                    properties:
+                        date:
+                            type: string
+                        window:
+                            type: string
+                        timeZone:
+                            type: string
+                plan:
+                    type: object
+                    required: [version, algorithm, stops, legs, totalDistanceM, etaS, degraded]
+                    properties:
+                        version:
+                            type: integer
+                        algorithm:
+                            type: string
+                        stops:
+                            type: array
+                            items:
+                                type: object
+                                required: [ref, position, kind, status, address, serviceS, packageIds]
+                                properties:
+                                    ref:
+                                        type: string
+                                        description: "`p0`.. (pickup index) or `d0`.. (drop-off index) in your request."
+                                    position:
+                                        type: integer
+                                    kind:
+                                        type: string
+                                        enum: [PICKUP, DROPOFF, RETURN]
+                                    status:
+                                        type: string
+                                        const: PENDING
+                                    inputRef:
+                                        type: string
+                                        description: "Pickups: your pickup `ref`."
+                                    pickupRefs:
+                                        type: array
+                                        items:
+                                            type: string
+                                        description: "Drop-offs: the refs (`pN`) of the pickups their packages come from."
+                                    address:
+                                        type: object
+                                        required: [addressLine1, lat, lng]
+                                        properties:
+                                            addressLine1:
+                                                type: string
+                                            floor:
+                                                type: string
+                                            lat:
+                                                type: number
+                                            lng:
+                                                type: number
+                                            landmark:
+                                                type: string
+                                    windowStart:
+                                        type: string
+                                        format: date-time
+                                    windowEnd:
+                                        type: string
+                                        format: date-time
+                                    serviceS:
+                                        type: integer
+                                        description: Seconds allowed at the stop.
+                                    feeShare:
+                                        allOf:
+                                            - $ref: "#/components/schemas/MoneyWire"
+                                        description: "Drop-offs only: this shipment's share of the total."
+                                    packageIds:
+                                        type: array
+                                        items:
+                                            type: string
+                                            format: uuid
+                                        description: "Pickups: packages collected there. Drop-offs: packages left there."
+                        legs:
+                            type: array
+                            items:
+                                type: object
+                                required: [seq, fromRef, toRef, distanceM, durationS, source]
+                                properties:
+                                    seq:
+                                        type: integer
+                                    fromRef:
+                                        type: string
+                                    toRef:
+                                        type: string
+                                    distanceM:
+                                        type: integer
+                                    durationS:
+                                        type: integer
+                                    source:
+                                        type: string
+                        totalDistanceM:
+                            type: integer
+                        etaS:
+                            type: integer
+                        degraded:
+                            type: boolean
+                            description: "`true` when the road estimate fell back to a straight-line estimate."
+                        optimizedSavingsM:
+                            type: integer
+                            description: Metres saved against your order (only when `keepOrder` was not set and the optimiser helped).
+                priceLines:
+                    type: array
+                    items:
+                        type: object
+                        required: [code, label, amount]
+                        properties:
+                            code:
+                                type: string
+                                description: For example `DISTANCE`, `EXTRA_STOPS`, `WEIGHT`, `SURCHARGE`, `PROMO`, `PACKAGE_HANDLING`, `PRIORITY`. A partner quote has no `SERVICE_FEE` line. New codes can appear.
+                            label:
+                                type: string
+                            amount:
+                                $ref: "#/components/schemas/MoneyWire"
+                total:
+                    $ref: "#/components/schemas/MoneyWire"
+                perStopShare:
+                    type: array
+                    description: One entry per drop-off; the sum is `total`.
+                    items:
+                        type: object
+                        required: [ref, amount]
+                        properties:
+                            ref:
+                                type: string
+                            amount:
+                                $ref: "#/components/schemas/MoneyWire"
+                courier:
+                    type: object
+                    required: [matching, courierProfileIds]
+                    properties:
+                        matching:
+                            type: string
+                            description: The selection create will use (`ANYONE`, `SPECIFIC`, `MERCHANT_SPECIAL_COURIERS`).
+                        courierProfileIds:
+                            type: array
+                            items:
+                                type: string
+                                format: uuid
+                feePayer:
+                    type: object
+                    required: [payer, creatorDue, recipientDue]
+                    properties:
+                        payer:
+                            $ref: "#/components/schemas/DeliveryFeePayer"
+                        creatorDue:
+                            allOf:
+                                - $ref: "#/components/schemas/MoneyWire"
+                            description: Charged to you at create.
+                        recipientDue:
+                            allOf:
+                                - $ref: "#/components/schemas/MoneyWire"
+                            description: Collected from the recipient before a courier is searched.
+        ApiDeliveryStop:
+            type: object
+            description: One stop of a delivery; the same object a `delivery.stop.*` webhook carries as `data.object`. Proof codes are never in it.
+            required: [object, id, deliveryId, trackingId, sequence, kind, status, address, arrivedAt, completedAt, failedReason]
+            properties:
+                object:
+                    const: delivery_stop
+                id:
+                    type: string
+                    format: uuid
+                deliveryId:
+                    type: string
+                    format: uuid
+                trackingId:
+                    type: [string, "null"]
+                sequence:
+                    type: integer
+                    minimum: 0
+                    description: The stop's number (pickups first, then drop-offs, in request order; a stop added later takes the next number). The visiting order is the order of `stops`, not this number.
+                kind:
+                    type: string
+                    description: "`PICKUP`, `DROPOFF`, `RETURN` (back to the pickup after a failed drop-off) or `HANDOVER` (a courier-to-courier transfer). Treat an unknown value as informational."
+                    example: DROPOFF
+                status:
+                    type: string
+                    description: "`PENDING`, `EN_ROUTE`, `ARRIVED`, `COMPLETED`, `FAILED`, `SKIPPED` or `CANCELLED`. Treat an unknown value as not finished."
+                    example: COMPLETED
+                address:
+                    description: |
+                        In webhooks: the v2 `$defs/Address` (17 keys, with `city` and `lon`). On `getDelivery` and
+                        `createMultiStopDelivery` the same object passes the `PartnerAddress` allowlist, so it has `id`, `label`,
+                        `addressLine1`, `addressLine2`, `floor`, `state`, `region` (the region's name), `country`, `countryCode`,
+                        `zipCode`, `lat`, `lon`, `contactName`, `contactPhone`, `contactEmail` and `note`, and no `city`.
+                    oneOf:
+                        - $ref: "#/components/schemas/PartnerAddress"
+                        - type: "null"
+                arrivedAt:
+                    type: [string, "null"]
+                    format: date-time
+                completedAt:
+                    type: [string, "null"]
+                    format: date-time
+                failedReason:
+                    type: [string, "null"]
+                    description: "Set on `FAILED`: `RECIPIENT_UNREACHABLE`, `ADDRESS_NOT_FOUND`, `RECIPIENT_REFUSED`, `ACCESS_DENIED`, `UNSAFE` or `OTHER`."
+        ApiWalletDebit:
+            type: object
+            required: [amount, covers, fx]
+            properties:
+                amount:
+                    allOf:
+                        - $ref: "#/components/schemas/MoneyWire"
+                    description: What left that wallet, in its own currency.
+                covers:
+                    allOf:
+                        - $ref: "#/components/schemas/MoneyWire"
+                    description: The part of the charge it paid, in the delivery's currency.
+                fx:
+                    type: object
+                    properties:
+                        rateUsdToLocal:
+                            type: [string, "null"]
+                        source:
+                            type: [string, "null"]
+                        capturedAt:
+                            type: [string, "null"]
+                            format: date-time
+        ApiMultiStopDeliveryResult:
+            type: object
+            required: [engine, delivery, payment, recipient]
+            properties:
+                engine:
+                    type: string
+                    enum: [V2, LEGACY]
+                    description: "`V2` for a delivery created here. `LEGACY` only when `externalReference` matched an older delivery of yours."
+                delivery:
+                    description: The delivery exactly as `GET /api/deliveries/{deliveryId}` returns it (with `engine`, and for a V2 delivery `stops`, `planVersion` and `outcome`).
+                    allOf:
+                        - $ref: "#/components/schemas/ApiDeliveryDetail"
+                payment:
+                    description: "`null` when the answer is an existing delivery (same `externalReference`)."
+                    oneOf:
+                        - type: "null"
+                        - type: object
+                          required: [status]
+                          properties:
+                              status:
+                                  type: string
+                                  enum: [PAID, PENDING]
+                                  description: "Your part. `PAID` also when you owe nothing (`RECIPIENT`). `PENDING`: `CHECKOUT` not paid yet."
+                              reference:
+                                  type: string
+                              checkoutUrl:
+                                  type: [string, "null"]
+                                  format: uri
+                                  description: "`CHECKOUT`: the hosted link."
+                              hostedCheckout:
+                                  type: object
+                                  description: "`CHECKOUT`: the payment provider's session, with its own snake_case keys (`reference`, `checkout_url`, `authorization_url`, `access_code`, `processor`, `charge_currency`, `charge_amount`, `amount_usd`)."
+                              walletChannel:
+                                  type: string
+                                  enum: [PRIMARY, MERCHANT]
+                                  description: "`WALLET`: which wallet was debited; always `MERCHANT` here."
+                              payer:
+                                  $ref: "#/components/schemas/DeliveryFeePayer"
+                              due:
+                                  allOf:
+                                      - $ref: "#/components/schemas/MoneyWire"
+                                  description: What you pay (0 when the recipient pays all).
+                              debits:
+                                  type: array
+                                  description: "`WALLET`: each wallet debited, in its own currency."
+                                  items:
+                                      $ref: "#/components/schemas/ApiWalletDebit"
+                recipient:
+                    description: "`RECIPIENT` and `SPLIT` only: the recipient's part, paid through their own checkout link. `null` otherwise."
+                    oneOf:
+                        - type: "null"
+                        - type: object
+                          required: [status, amount, checkoutUrl]
+                          properties:
+                              status:
+                                  type: string
+                                  enum: [PENDING, PAID, EXPIRED, FAILED]
+                              amount:
+                                  $ref: "#/components/schemas/MoneyWire"
+                              checkoutUrl:
+                                  type: [string, "null"]
+                                  format: uri
+                                  description: "`null` when the link could not be opened yet; replay the create to retry it."
         ApiRouteType:
             type: string
             enum: [INTER_CITY, INTER_STATE, INTER_REGION, INTER_COUNTRY, INTER_CONTINENT]
@@ -3915,8 +4879,8 @@ components:
         # ---------------------------------------------------------------- packages
         ApiPackage:
             type: object
-            description: A `DeliveryPackage` row (every column). `value` is the USD unit value.
-            required: [id, packageType, name, image, description, quantity, weight, value, inputCurrencyCode, inputAmount, fxRateUsdToLocal, fxSource, fxCapturedAt, size, type, deletedAt, createdAt, updatedAt, p2pDeliveryId, errandDeliveryId, userId, errandStoreId, productId, variantCombinationId, selectedOptions]
+            description: A `DeliveryPackage` row (every column). `value` is the USD unit value. `weight` is the unit's weight in kg; `weightDetail` adds the weight as entered. There is no `size`.
+            required: [id, packageType, name, image, description, quantity, weight, value, inputCurrencyCode, inputAmount, fxRateUsdToLocal, fxSource, fxCapturedAt, weightDetail, type, deletedAt, createdAt, updatedAt, p2pDeliveryId, errandDeliveryId, userId, errandStoreId, productId, variantCombinationId, selectedOptions]
             properties:
                 id:
                     type: string
@@ -3952,10 +4916,8 @@ components:
                 fxCapturedAt:
                     type: [string, "null"]
                     format: date-time
-                size:
-                    oneOf:
-                        - $ref: "#/components/schemas/DeliveryPackageSize"
-                        - type: "null"
+                weightDetail:
+                    $ref: "#/components/schemas/ApiPackageWeightDetail"
                 type:
                     $ref: "#/components/schemas/ApiDeliveryPackageType"
                 deletedAt:
@@ -4102,7 +5064,7 @@ components:
                     type: integer
         ApiDeliveryListItem:
             type: object
-            required: [id, trackingId, status, type, createdAt, deliveryFee, deliveryFeeDisplay, p2pDelivery]
+            required: [id, trackingId, status, type, createdAt, deliveryFee, deliveryFeeDisplay, p2pDelivery, engine, stopCount]
             properties:
                 id:
                     type: string
@@ -4133,6 +5095,14 @@ components:
                                   $ref: "#/components/schemas/ApiDecimalString"
                               totalValueDisplay:
                                   $ref: "#/components/schemas/DisplayMoney"
+                engine:
+                    type: string
+                    enum: [V2, LEGACY]
+                    description: As `getDelivery`.
+                stopCount:
+                    type: integer
+                    minimum: 0
+                    description: "`V2`: the number of stop rows (pickups, drop-offs and any return or handover stops). `LEGACY`: always 2."
         ApiDeliveryPage:
             type: object
             required: [data, meta]
@@ -4537,7 +5507,7 @@ components:
                 - $ref: "#/components/schemas/ApiDeliveryRecord"
                 - $ref: "#/components/schemas/ApiDeliveryFeeDisplays"
                 - type: object
-                  required: [origin, destination, proofs, deliverySteps, p2pDelivery, fleetType, deliveryFeeDisplay, deliveryFeeTotalDisplay, serviceFeeDisplay, discountAmountDisplay, creatorDeliveryFeeAmountDisplay, recipientDeliveryFeeAmountDisplay, hubCommissionDisplay]
+                  required: [origin, destination, proofs, deliverySteps, p2pDelivery, fleetType, deliveryFeeDisplay, deliveryFeeTotalDisplay, serviceFeeDisplay, discountAmountDisplay, creatorDeliveryFeeAmountDisplay, recipientDeliveryFeeAmountDisplay, hubCommissionDisplay, engine]
                   properties:
                       origin:
                           oneOf:
@@ -4577,6 +5547,27 @@ components:
                                         type: string
                       courier:
                           $ref: "#/components/schemas/ApiAssignedCourier"
+                      engine:
+                          type: string
+                          enum: [V2, LEGACY]
+                          description: "`V2` for every delivery created through the Partner API since V2 (`POST /api/request` and `POST /api/deliveries`) and for V2 app bookings; `LEGACY` for older ones, errands and store orders."
+                      stops:
+                          type: array
+                          maxItems: 100
+                          description: |
+                              `V2` only (absent on `LEGACY`). Every stop, in the courier's visiting order (stops no longer in the
+                              plan, such as cancelled ones, last). Each is the object `delivery.stop.*` webhooks carry.
+                          items:
+                              $ref: "#/components/schemas/ApiDeliveryStop"
+                      planVersion:
+                          type: [integer, "null"]
+                          description: "`V2` only (absent on `LEGACY`). The version of the active route plan; it goes up when stops are added, removed or re-ordered (`delivery.plan.changed`)."
+                      outcome:
+                          type: [string, "null"]
+                          enum: [ALL, SOME, NONE, null]
+                          description: |
+                              `V2` only (absent on `LEGACY`). How the drop-offs ended, once `status` is `DELIVERED`: `ALL` completed
+                              (`delivery.delivered`), `SOME` (`delivery.partially_delivered`) or `NONE` (`delivery.failed`). `null` before.
         # ---------------------------------------------------------------- wallet / checkout
         ApiWallet:
             type: object
@@ -5349,9 +6340,14 @@ components:
                 SDKs must accept unknown codes (fall back on the HTTP status). `x-enum-descriptions`
                 gives the HTTP status and meaning of each.
             enum:
+                - ADDRESS_NOT_FOUND
+                - ADDRESS_OUT_OF_SERVICE_AREA
                 - ADDRESS_PIN_MISMATCH
+                - API_KEY_SCOPE_REQUIRED
                 - BAD_GATEWAY
                 - BAD_REQUEST
+                - CAPACITY_EXCEEDED
+                - CHECKOUT_LINK_UNAVAILABLE
                 - COLLECTION_LINK_LIMIT
                 - COLLECTION_LINK_NOT_NEEDED
                 - COLLECTION_NOT_READY
@@ -5363,15 +6359,36 @@ components:
                 - FORBIDDEN
                 - GATEWAY_TIMEOUT
                 - HTTP_402
+                - INSUFFICIENT_FUNDS
                 - INTERNAL_ERROR
                 - INVALID_CURSOR
                 - MAPS_UPSTREAM_UNAVAILABLE
                 - METHOD_NOT_ALLOWED
                 - NOT_FOUND
+                - NO_EQUIPPED_COURIERS
+                - PACKAGE_NOT_FOUND
+                - PACKAGE_REFS_INVALID
+                - PACKAGE_SIZE_REMOVED
+                - PACKAGE_TOO_HEAVY
+                - PACKAGE_TOO_HEAVY_FOR_TYPE
+                - PACKAGE_TYPES_INCOMPATIBLE
+                - PACKAGE_TYPE_VEHICLE_NOT_ALLOWED
+                - PACKAGE_WEIGHT_INVALID
                 - PAYLOAD_TOO_LARGE
+                - PAYMENT_METHOD_UNAVAILABLE
                 - POD_UNAVAILABLE
+                - PRICING_UNAVAILABLE
+                - QUOTE_CONSUMED
+                - QUOTE_EXPIRED
+                - QUOTE_NOT_FOUND
+                - QUOTE_STALE
                 - RATE_LIMITED
+                - RECIPIENT_PHONE_REQUIRED
+                - ROUTE_UNREACHABLE
                 - SERVICE_UNAVAILABLE
+                - STOPS_INVALID_INPUT
+                - TIME_WINDOW_INFEASIBLE
+                - TOO_MANY_STOPS
                 - UNAUTHENTICATED
                 - UNPROCESSABLE_ENTITY
                 - UNSUPPORTED_MEDIA_TYPE
@@ -5407,9 +6424,14 @@ components:
                 - UNSUPPORTED_MEDIA_TYPE
                 - VALIDATION_FAILED
             x-enum-descriptions:
+                ADDRESS_NOT_FOUND: "422: A stop address could not be found (details.field)."
+                ADDRESS_OUT_OF_SERVICE_AREA: "422: A stop address is outside the service area (details.field)."
                 ADDRESS_PIN_MISMATCH: "422: A GPS/GEOCODE pin is more than 5 km from its address text; confirm the pin (details.field, distanceM, suggested)."
+                API_KEY_SCOPE_REQUIRED: "403: The key lacks the scope the request needs (details.scope; wallet:spend for payment.method WALLET)."
                 BAD_GATEWAY: "502: Upstream failure."
                 BAD_REQUEST: "400: (no domain code). Delivery pricing could not route the address (for example"
+                CAPACITY_EXCEEDED: "422: The packages do not fit the vehicle."
+                CHECKOUT_LINK_UNAVAILABLE: "409: A create replayed after its idempotency window is waiting for a hosted checkout whose link was never kept (details.deliveryId, details.reference). Cancel that delivery and create it again with a new Idempotency-Key."
                 COLLECTION_LINK_LIMIT: "429: A pickup link was sent less than a minute ago, or 5 times today (details.retryAfterSec)."
                 COLLECTION_LINK_NOT_NEEDED: "409: No link to send (details.reason: FINISHED, NO_LINK_USED or NO_CONTACT)."
                 COLLECTION_NOT_READY: "409: No courier has this pickup yet; the link goes out when one does."
@@ -5421,15 +6443,36 @@ components:
                 FORBIDDEN: "403: API key inactive or expired, or its account not ACTIVE; a secret key sent from a browser; banned account; a third-party OAuth access token (cid claim; no route"
                 GATEWAY_TIMEOUT: "504: Upstream timeout."
                 HTTP_402: "402: API-key callers only: the account is blocked for unpaid API usage (wallet balance below the usage debt). The code is the kernel default for an unmapped status."
+                INSUFFICIENT_FUNDS: "402: The merchant wallet cannot cover the delivery (details.walletCurrency); nothing was charged."
                 INTERNAL_ERROR: "500: unexpected server error."
                 INVALID_CURSOR: "400: The page cursor is malformed, tampered or from another listing."
                 MAPS_UPSTREAM_UNAVAILABLE: "503: The location service (geocoding/routing) is temporarily unavailable; retry shortly."
                 METHOD_NOT_ALLOWED: "405: HTTP method not allowed."
                 NOT_FOUND: "404: JWT callers only: the token's user no longer exists."
+                NO_EQUIPPED_COURIERS: "422: No courier is equipped for the package types."
+                PACKAGE_NOT_FOUND: "422: A package is not the caller's, is already in a delivery, or was deleted."
+                PACKAGE_REFS_INVALID: "422: A package is not collected once and delivered once, or a ref is unknown or repeated (details.field)."
+                PACKAGE_SIZE_REMOVED: "400: The body carries a package `size`, which no longer exists; send `weight` {value, unit} (details.field `size`)."
+                PACKAGE_TOO_HEAVY: "422: One unit of a package is over the platform limit (details.maxKg, details.limit PACKAGE, details.field weight)."
+                PACKAGE_TOO_HEAVY_FOR_TYPE: "422: A package is heavier than its package type allows."
+                PACKAGE_TYPES_INCOMPATIBLE: "422: The package types cannot travel together."
+                PACKAGE_TYPE_VEHICLE_NOT_ALLOWED: "422: A package type is not allowed on the chosen vehicle."
+                PACKAGE_WEIGHT_INVALID: "400: No weight on create, an unknown unit, or a value that is not above 0 with at most 5 decimal places (details.field: weight, weight.unit or weight.value)."
                 PAYLOAD_TOO_LARGE: "413: Body too large."
-                POD_UNAVAILABLE: "422: Pay on delivery can't be used for this request (details.reason: OVER_DROP_LIMIT, with details.limitUsd)."
+                PAYMENT_METHOD_UNAVAILABLE: "422: The chosen payment method cannot be used (for example no merchant wallet in the chosen currency)."
+                POD_UNAVAILABLE: "422: Pay on delivery cannot be used (details.reason). On POST /api/request: OVER_DROP_LIMIT, with details.limitUsd. On multi-stop quote and create: a drop-off that cannot be set up (details.field)."
+                PRICING_UNAVAILABLE: "422: The route cannot be priced (details.reason: NO_TIER, ZERO_PRICE, BLOCKED, FX_UNAVAILABLE)."
+                QUOTE_CONSUMED: "409: The quote already made a delivery."
+                QUOTE_EXPIRED: "410: The quote is older than 15 minutes."
+                QUOTE_NOT_FOUND: "404: Unknown quote, another API key's quote, or an app quote."
+                QUOTE_STALE: "409: A package or the slot changed after the quote; quote again."
                 RATE_LIMITED: "429: Over 60 requests per minute."
+                RECIPIENT_PHONE_REQUIRED: "422: A drop-off that is completed only with its delivery code has no phone to send the code to (details.field dropoffs[i].recipient.phone, details.reason DROP_CODE_UNREACHABLE). Add the phone, or create with requireDeliveryProofCode false when no drop-off has payOnDelivery."
+                ROUTE_UNREACHABLE: "422: No road joins two stops (details.fromRef, details.toRef)."
                 SERVICE_UNAVAILABLE: "503: Temporarily unavailable; retry with backoff."
+                STOPS_INVALID_INPUT: "400: A cross-field rule of the multi-stop request is broken (details.field)."
+                TIME_WINDOW_INFEASIBLE: "422: The stops cannot be visited inside their time windows."
+                TOO_MANY_STOPS: "422: More than 10 pickups, 20 drop-offs or 21 stops (details.max)."
                 UNAUTHENTICATED: "401: no credential; an api-key that is not wsp_(live|staging)_<64 hex> (every public key wsp_pub_… lands here); an unknown key; caller IP not in the key's allowedIps"
                 UNPROCESSABLE_ENTITY: "422: Generic business-rule refusal."
                 UNSUPPORTED_MEDIA_TYPE: "415: Send application/json."
