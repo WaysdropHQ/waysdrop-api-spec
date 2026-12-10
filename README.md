@@ -12,6 +12,7 @@ Licensed under the [MIT License](LICENSE).
 | ----------------------------- | ---------------------------------------------------------- |
 | `openapi/partner-api.yaml`    | Partner API — `/api/*` (22 ops), `/v2/webhooks` (12); OpenAPI 3.1. No shopping routes (403 for API keys) |
 | `openapi/oauth-protocol.yaml` | OAuth / OIDC protocol — discovery, token, userinfo, revoke |
+| `openapi/widget.yaml`         | Widget API — every `/widget/*` route the embeddable widget calls (public key), and the widget.js events |
 | `schemas/common.json`         | Shared types (`DisplayMoney`, envelopes, errors)           |
 | `schemas/enums.json`          | Route types, delivery status, package size, etc.           |
 | `schemas/responses.json`      | Response DTO shapes                                        |
