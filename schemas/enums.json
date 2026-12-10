@@ -50,6 +50,19 @@
             "type": "string",
             "enum": ["P2P", "ERRAND", "STORE", "PERSONAL"]
         },
+        "ReturnIneligibleReason": {
+            "description": "Why a buyer's order return can't be booked: `eligibility.reason` of `GET /v2/orders/{orderId}/return`, and `details.reason` of a 409 `RETURN_NOT_ELIGIBLE` from its quote and booking. A first-party app route (not a partner route), listed here so every client reads one list. `NEEDS_SUPPORT`: an earlier return of the order was cancelled after its pickup, so only support can book another; clients offer \"Contact support\" instead of booking (each support approval allows one rebook). Treat an unknown value as not bookable in the app.",
+            "type": "string",
+            "enum": [
+                "NO_RETURN_POLICY",
+                "RETURNS_NOT_ACCEPTED",
+                "NOT_DELIVERED",
+                "WINDOW_CLOSED",
+                "RETURN_EXISTS",
+                "NOT_SUPPORTED",
+                "NEEDS_SUPPORT"
+            ]
+        },
         "RouteType": {
             "type": "string",
             "enum": ["INTRA_CITY", "INTER_CITY", "INTER_STATE", "INTER_COUNTRY"]

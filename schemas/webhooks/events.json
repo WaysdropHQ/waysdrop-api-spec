@@ -374,6 +374,15 @@
                             "type": "string",
                             "format": "uuid",
                             "description": "Set for orders placed through a V2 checkout session (additive)."
+                        },
+                        "canceledBy": {
+                            "type": "string",
+                            "description": "Set when the order ended without a buyer or store cancel: FAILED_PICKUP (the courier could not collect it) or REFUSED_AT_DOOR (a pay on delivery order the buyer refused or didn't pay, now back with the store or the Waysdrop warehouse). Accept other values."
+                        },
+                        "refusalReason": {
+                            "type": "string",
+                            "enum": ["REFUSED", "DID_NOT_PAY"],
+                            "description": "With canceledBy REFUSED_AT_DOOR only."
                         }
                     }
                 }

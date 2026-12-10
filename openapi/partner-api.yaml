@@ -79,8 +79,9 @@ info:
         8–64 chars of `[A-Za-z0-9_-]`) to have it echoed; quote it to support.
 
         ## Feature flags
-        `/v2` operations ship dark behind server flags (`x-feature-flag`), enabled per partner
-        account. While off they answer 404 `FEATURE_DISABLED`.
+        None. Every `/v2` operation is on for every partner account; the per-account flags were
+        removed. A leftover `x-feature-flag` or `404 FEATURE_DISABLED` on an operation below is
+        historical and is never returned for these routes.
 servers:
     - url: https://staging-api.waysdrop.com
       description: Staging (test environment; `wsp_staging_` and `wsp_pub_staging_` keys)
@@ -453,7 +454,7 @@ paths:
         post:
             tags: [API]
             operationId: createDeliveryRequest
-            x-error-codes: [ADDRESS_PIN_MISMATCH, CHECKOUT_LINK_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE]
+            x-error-codes: [ADDRESS_PIN_MISMATCH, CHECKOUT_LINK_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE, POD_UNAVAILABLE]
             x-billable: true
             summary: Create a delivery request
             description: |
@@ -510,6 +511,10 @@ paths:
                   `paymentMethodType must not be set when the creator has no upfront payment` · `Destination
                   contact phone and email are required when the recipient pays the delivery fee` · `Promo code
                   could not be applied` (automatic promotion).
+                - 422 `POD_UNAVAILABLE` (`details.code`): `payOnDelivery` asks to collect more than one delivery may.
+                  `details.reason` is `OVER_DROP_LIMIT` and `details.limitUsd` the limit as a decimal string. API keys
+                  get the API limits (USD 10,000 per drop-off by default; Waysdrop can change them), compared at the
+                  declared value's USD equivalent. Nothing is created or charged.
                 - 422 `Insufficient balance` (WALLET; no `details.code`) — rolled back.
                 - 400 `Payment ledger missing` · `Invalid address payload` — rolled back.
                 - 429 `There is currently an ongoing p2p request creation in your account. Try again later..`
@@ -573,7 +578,8 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "422":
                     description: |
-                        `ADDRESS_PIN_MISMATCH` (`AddressPinMismatchError`, `details.code` set) or `Insufficient balance`
+                        `ADDRESS_PIN_MISMATCH` (`AddressPinMismatchError`, `details.code` set), `POD_UNAVAILABLE`
+                        (`ApiErrorResponse`, `details.code`, `details.reason`, `details.limitUsd`) or `Insufficient balance`
                         (plain `ApiErrorResponse`, `details: { error: "Unprocessable Entity" }`, no `details.code`).
                     content:
                         application/json:
@@ -6454,7 +6460,7 @@ components:
                 PACKAGE_WEIGHT_INVALID: "400: No weight on create, an unknown unit, or a value that is not above 0 with at most 5 decimal places (details.field: weight, weight.unit or weight.value)."
                 PAYLOAD_TOO_LARGE: "413: Body too large."
                 PAYMENT_METHOD_UNAVAILABLE: "422: The chosen payment method cannot be used (for example no merchant wallet in the chosen currency)."
-                POD_UNAVAILABLE: "422: Pay on delivery cannot be set up for a drop-off (details.reason, details.field)."
+                POD_UNAVAILABLE: "422: Pay on delivery cannot be used (details.reason). On POST /api/request: OVER_DROP_LIMIT, with details.limitUsd. On multi-stop quote and create: a drop-off that cannot be set up (details.field)."
                 PRICING_UNAVAILABLE: "422: The route cannot be priced (details.reason: NO_TIER, ZERO_PRICE, BLOCKED, FX_UNAVAILABLE)."
                 QUOTE_CONSUMED: "409: The quote already made a delivery."
                 QUOTE_EXPIRED: "410: The quote is older than 15 minutes."

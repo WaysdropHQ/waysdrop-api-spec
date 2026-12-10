@@ -155,7 +155,7 @@
       "type": "order.cancelled",
       "object": "order",
       "description": "The order was cancelled.",
-      "emittedWhen": "Cancelled by buyer, store or sweep.",
+      "emittedWhen": "Cancelled by buyer, store or sweep, or a refused pay on delivery order is back with the store or the Waysdrop warehouse (previous.status: the order's status before).",
       "status": "emitted",
       "schema": "order.cancelled.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/order.cancelled.json"
