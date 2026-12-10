@@ -98,7 +98,7 @@
 18. **A request-level `slot` needs `urgency` `SCHEDULED`** on `POST /api/deliveries/quote` and `POST /api/deliveries` (release 26), as each drop-off's already did: a `slot` with any other urgency is 400 `STOPS_INVALID_INPUT` (`details.reason` `SLOT_NOT_SCHEDULED`, `details.field` `urgency`); `SCHEDULED` without a `slot` is `SLOT_REQUIRED` (`details.field` `slot`).
 
 ### Not exposed to partners in V2 (verified on the server)
-- **The app's multi-stop routes** (`/v2/deliveries`, `/v2/requests`, "separate stops" batches, offers, adding or removing stops) are first-party only. Partners book multi-stop deliveries with `POST /api/deliveries/quote` and `POST /api/deliveries` (Additive item 12). `/api/request` stays one pickup → one drop-off, with no `stops[]`.
+- **The app's multi-stop routes** (`/v2/deliveries`, `/v2/requests`, "separate stops" batches, offers, adding or removing stops) are first-party only. Partners book multi-stop deliveries with `POST /api/deliveries/quote` and `POST /api/deliveries` (Additive item 15). `/api/request` stays one pickup → one drop-off, with no `stops[]`.
 - **Negotiation** (offers and counter-offers) and its events are first-party only (planned for V2.1).
 - **Shopping** (`/v2/cart`, `/v2/checkout-sessions`, `/v2/orders`, store products and catalogue) does not accept API keys: 403 `API_KEY_ROUTE_NOT_ALLOWED`. The Partner API creates and manages deliveries. Store-side webhooks (`order.*`, `checkout.paid`) are unchanged.
 
