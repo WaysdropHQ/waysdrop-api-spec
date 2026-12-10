@@ -454,7 +454,7 @@ paths:
         post:
             tags: [API]
             operationId: createDeliveryRequest
-            x-error-codes: [ADDRESS_PIN_MISMATCH, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE]
+            x-error-codes: [ADDRESS_PIN_MISMATCH, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE, POD_UNAVAILABLE]
             x-billable: true
             summary: Create a delivery request
             description: |
@@ -511,6 +511,10 @@ paths:
                   `paymentMethodType must not be set when the creator has no upfront payment` · `Destination
                   contact phone and email are required when the recipient pays the delivery fee` · `Promo code
                   could not be applied` (automatic promotion).
+                - 422 `POD_UNAVAILABLE` (`details.code`): `payOnDelivery` asks to collect more than one delivery may.
+                  `details.reason` is `OVER_DROP_LIMIT` and `details.limitUsd` the limit as a decimal string. API keys
+                  get the API limits (USD 10,000 per drop-off by default; Waysdrop can change them), compared at the
+                  declared value's USD equivalent. Nothing is created or charged.
                 - 422 `Insufficient balance` (WALLET; no `details.code`) — rolled back.
                 - 400 `Payment ledger missing` · `Invalid address payload` — rolled back.
                 - 429 `There is currently an ongoing p2p request creation in your account. Try again later..`
@@ -571,7 +575,8 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "422":
                     description: |
-                        `ADDRESS_PIN_MISMATCH` (`AddressPinMismatchError`, `details.code` set) or `Insufficient balance`
+                        `ADDRESS_PIN_MISMATCH` (`AddressPinMismatchError`, `details.code` set), `POD_UNAVAILABLE`
+                        (`ApiErrorResponse`, `details.code`, `details.reason`, `details.limitUsd`) or `Insufficient balance`
                         (plain `ApiErrorResponse`, `details: { error: "Unprocessable Entity" }`, no `details.code`).
                     content:
                         application/json:
@@ -5364,6 +5369,7 @@ components:
                 - METHOD_NOT_ALLOWED
                 - NOT_FOUND
                 - PAYLOAD_TOO_LARGE
+                - POD_UNAVAILABLE
                 - RATE_LIMITED
                 - SERVICE_UNAVAILABLE
                 - UNAUTHENTICATED
@@ -5421,6 +5427,7 @@ components:
                 METHOD_NOT_ALLOWED: "405: HTTP method not allowed."
                 NOT_FOUND: "404: JWT callers only: the token's user no longer exists."
                 PAYLOAD_TOO_LARGE: "413: Body too large."
+                POD_UNAVAILABLE: "422: Pay on delivery can't be used for this request (details.reason: OVER_DROP_LIMIT, with details.limitUsd)."
                 RATE_LIMITED: "429: Over 60 requests per minute."
                 SERVICE_UNAVAILABLE: "503: Temporarily unavailable; retry with backoff."
                 UNAUTHENTICATED: "401: no credential; an api-key that is not wsp_(live|staging)_<64 hex> (every public key wsp_pub_… lands here); an unknown key; caller IP not in the key's allowedIps"
