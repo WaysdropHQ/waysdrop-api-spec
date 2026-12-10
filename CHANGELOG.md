@@ -6,7 +6,7 @@
 - **Cutover date on live: `<CUTOVER DATE — CTO to fill>`.** Staging has the new contract from `<STAGING DATE — CTO to fill>`.
 - **Who:** every API-key integration (the single live partner), the six official SDKs, the Shopify channel app and the widget.
 - **Why:** V2 is a force-update release. No v1 shim is kept after cutover. Everything below that is marked **Breaking** needs a change on your side before the cutover date. Everything **Additive** is safe to ignore until you want it.
-- **Feature flags:** the `/v2` features ship dark behind flags that are enabled per partner account (`x-feature-flag` in the spec). Until yours is on, those operations answer 404 `FEATURE_DISABLED`.
+- **Feature flags:** none. Every `/v2` operation is on for every partner account; the per-account flags were removed (2026-12). Ignore any leftover `x-feature-flag` or `404 FEATURE_DISABLED` on an operation; those routes never return it.
 
 ### Breaking
 
@@ -71,7 +71,11 @@
 9. **`POST /api/deliveries/{deliveryId}/collection-link`** (`resendCollectionLink`): sends the pickup contact a new link. No body; 1 a minute and 5 a day per pickup. 200 `{ sentTo, expiresAt }`; 404 `DELIVERY_NOT_FOUND`, 409 `COLLECTION_NOT_READY` or `COLLECTION_LINK_NOT_NEEDED`, 429 `COLLECTION_LINK_LIMIT` (`details.retryAfterSec`). New `ErrorCode`s: those three plus `DELIVERY_NOT_FOUND`.
 10. **New field `collectionConfirmation`** on the legacy webhook `delivery.awaiting.collection`: `COURIER_SHOWS_CODE`, `COURIER_ENTERS_CODE` (Fulfilled by Waysdrop only), `BUYER_SHOWS_CODE` or `NONE`. Treat an unknown value as nothing to do.
 11. **Package `value` is optional** on `POST /api/package`: absent on create = 0 (no declared value); on edit, absent = unchanged and 0 clears it. `description: null` clears the note on edit. The delivery price does not depend on `value`.
-12. **`ReturnIneligibleReason` gains `NEEDS_SUPPORT`** (`schemas/enums.json`; app route `GET /v2/orders/{orderId}/return` and 409 `RETURN_NOT_ELIGIBLE` `details.reason`, not a partner route): an earlier return of the order was cancelled after its pickup, so only support can book another. Show "Contact support" instead of booking; treat an unknown reason as not bookable in the app.
+12. **Pay on delivery limit on `POST /api/request`.** A `payOnDelivery` request that would collect more than one delivery may is refused with 422 `POD_UNAVAILABLE` (`details.reason` `OVER_DROP_LIMIT`, `details.limitUsd`). API keys get the API limit (USD 10,000 per drop-off by default; Waysdrop can change it). Nothing is created or charged. New `ErrorCode`: `POD_UNAVAILABLE`.
+   - *Migrate:* show the limit, or lower the declared value or turn off pay on delivery.
+13. **`order.cancelled` for a refused pay on delivery order.** When the buyer refuses a store order at the door (or doesn't pay), the courier takes it back; once the store or the Waysdrop warehouse confirms it is back, the order is `CANCELLED` and `order.cancelled` is sent to the key the order was placed with and to the store's own live key. Legacy body: `canceledBy` `REFUSED_AT_DOOR` and `refusalReason` (`REFUSED` or `DID_NOT_PAY`); v2: `data.previous.status`. Nothing is sent at the refusal itself.
+   - *Migrate:* treat it like any other cancel; accept unknown `canceledBy` values.
+14. **`ReturnIneligibleReason` gains `NEEDS_SUPPORT`** (`schemas/enums.json`; app route `GET /v2/orders/{orderId}/return` and 409 `RETURN_NOT_ELIGIBLE` `details.reason`, not a partner route): an earlier return of the order was cancelled after its pickup, so only support can book another. Show "Contact support" instead of booking; treat an unknown reason as not bookable in the app.
 
 ### Not exposed to partners in V2 (verified on the server)
 - **Multi-stop deliveries** (N pickups → N drop-offs, `/v2/deliveries`) are first-party only at launch. `/api/request` stays one pickup → one drop-off, with no `stops[]`.
