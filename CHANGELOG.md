@@ -75,6 +75,7 @@
    - *Migrate:* show the limit, or lower the declared value or turn off pay on delivery.
 13. **`order.cancelled` for a refused pay on delivery order.** When the buyer refuses a store order at the door (or doesn't pay), the courier takes it back; once the store or the Waysdrop warehouse confirms it is back, the order is `CANCELLED` and `order.cancelled` is sent to the key the order was placed with and to the store's own live key. Legacy body: `canceledBy` `REFUSED_AT_DOOR` and `refusalReason` (`REFUSED` or `DID_NOT_PAY`); v2: `data.previous.status`. Nothing is sent at the refusal itself.
    - *Migrate:* treat it like any other cancel; accept unknown `canceledBy` values.
+14. **`ReturnIneligibleReason` gains `NEEDS_SUPPORT`** (`schemas/enums.json`; app route `GET /v2/orders/{orderId}/return` and 409 `RETURN_NOT_ELIGIBLE` `details.reason`, not a partner route): an earlier return of the order was cancelled after its pickup, so only support can book another. Show "Contact support" instead of booking; treat an unknown reason as not bookable in the app.
 
 ### Not exposed to partners in V2 (verified on the server)
 - **Multi-stop deliveries** (N pickups → N drop-offs, `/v2/deliveries`) are first-party only at launch. `/api/request` stays one pickup → one drop-off, with no `stops[]`.
