@@ -104,7 +104,7 @@
         "countryCode",
         "zipCode",
         "lat",
-        "lng",
+        "lon",
         "contactName",
         "contactPhone",
         "contactEmail",
@@ -220,7 +220,7 @@
             }
           ]
         },
-        "lng": {
+        "lon": {
           "anyOf": [
             {
               "type": "number",

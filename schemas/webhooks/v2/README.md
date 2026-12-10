@@ -46,7 +46,7 @@ The legacy `{ event, data }` format (`../envelope.json`, `../events.json`) stays
 - `livemode` is `true` on the live API and `false` on staging. There are no test keys on live: staging is the test environment.
 - `data.object` is the full snapshot at the time of the event; `data.previous` holds only the changed fields, when known.
 - **Money** is always `{ "amountMinor": "150000", "currency": "NGN" }`: integer minor units **as a decimal string** (it can exceed 2^53). Parse it with a big-integer or decimal type, never a float.
-- **Addresses** are a fixed 17-field projection (`$defs/Address`): `city` (from the stored `lgaOrCity`) and `lng` (from `lon`). They are not the `PartnerAddress` shape of the REST API and legacy webhooks.
+- **Addresses** are a fixed 17-field projection (`$defs/Address`): `city` (from the stored `lgaOrCity`) and `lon` (the longitude, as the server sends it; the spec said `lng` until 3.0.0's multi-stop pass). They are not the `PartnerAddress` shape of the REST API and legacy webhooks.
 - Payloads never contain proof, collection or delivery codes, proof images, IP addresses, courier contact details, or personal data beyond the contact fields the partner itself supplied.
 
 ## Signature
