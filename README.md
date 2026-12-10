@@ -10,7 +10,7 @@ Licensed under the [MIT License](LICENSE).
 
 | Path                          | Description                                                |
 | ----------------------------- | ---------------------------------------------------------- |
-| `openapi/partner-api.yaml`    | Partner API — `/api/*` (20 ops), `/v2/webhooks` (12); OpenAPI 3.1. No shopping routes (403 for API keys) |
+| `openapi/partner-api.yaml`    | Partner API — `/api/*` (22 ops), `/v2/webhooks` (12); OpenAPI 3.1. No shopping routes (403 for API keys) |
 | `openapi/oauth-protocol.yaml` | OAuth / OIDC protocol — discovery, token, userinfo, revoke |
 | `schemas/common.json`         | Shared types (`DisplayMoney`, envelopes, errors)           |
 | `schemas/enums.json`          | Route types, delivery status, package size, etc.           |

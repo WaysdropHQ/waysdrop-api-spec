@@ -71,6 +71,12 @@
 9. **`POST /api/deliveries/{deliveryId}/collection-link`** (`resendCollectionLink`): sends the pickup contact a new link. No body; 1 a minute and 5 a day per pickup. 200 `{ sentTo, expiresAt }`; 404 `DELIVERY_NOT_FOUND`, 409 `COLLECTION_NOT_READY` or `COLLECTION_LINK_NOT_NEEDED`, 429 `COLLECTION_LINK_LIMIT` (`details.retryAfterSec`). New `ErrorCode`s: those three plus `DELIVERY_NOT_FOUND`.
 10. **New field `collectionConfirmation`** on the legacy webhook `delivery.awaiting.collection`: `COURIER_SHOWS_CODE`, `COURIER_ENTERS_CODE` (Fulfilled by Waysdrop only), `BUYER_SHOWS_CODE` or `NONE`. Treat an unknown value as nothing to do.
 11. **Package `value` is optional** on `POST /api/package`: absent on create = 0 (no declared value); on edit, absent = unchanged and 0 clears it. `description: null` clears the note on edit. The delivery price does not depend on `value`.
+12. **Multi-stop deliveries for API keys: `POST /api/deliveries/quote` (`quoteMultiStopDelivery`) and `POST /api/deliveries` (`createMultiStopDelivery`).** Up to 10 pickups and 20 drop-offs (21 stops) as one delivery, from packages you saved with `POST /api/package`.
+   - **Quote:** free, 20 a minute; returns the plan, the price lines, the total and a per-drop-off share, and a `quoteId` bound to your API key for 15 minutes. Your own delivery pricing applies and there is no service fee line.
+   - **Create:** `Idempotency-Key` required, 10 a minute, 201. Send a `quoteId` **or** the stops; pay from your merchant wallet (`payment.method` `WALLET`, needs the `wallet:spend` key scope, else 403 `API_KEY_SCOPE_REQUIRED`) or through a hosted checkout link (`CHECKOUT`). A repeated `externalReference` returns the delivery you already made.
+   - **Packages:** a package's weight is `weight: { value, unit }` (`kg`, `g`, `lb`, `t`, `l`; 1 l = 0.98 kg); package size is not part of this API.
+   - **Errors:** 22 new `details.code` values (`ErrorCode`), among them `QUOTE_EXPIRED` (410), `QUOTE_CONSUMED`, `QUOTE_STALE`, `INSUFFICIENT_FUNDS` (402) and `PACKAGE_REFS_INVALID`.
+   - **Notes:** the quote answer still carries `bounds` and `negotiation` (the app's price range; ignore them). Webhooks and `GET /api/deliveries/{deliveryId}` work as for other deliveries; the delivery adds `engine`, `stops`, `planVersion` and `outcome`.
 
 ### Not exposed to partners in V2 (verified on the server)
 - **Multi-stop deliveries** (N pickups → N drop-offs, `/v2/deliveries`) are first-party only at launch. `/api/request` stays one pickup → one drop-off, with no `stops[]`.
