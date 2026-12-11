@@ -94,6 +94,7 @@
    - **Correlation ids:** `X-Correlation-Id` / `X-Request-Id`.
    - **Request bodies:** unknown body fields are stripped.
    - **Test vs live:** staging keys work only on staging, live keys only on live; there is no test mode on live.
+   - **Cancel response by engine:** `POST /api/request/{deliveryId}/cancel` answers `{ delivery: { id } }` for a `LEGACY` delivery, and for a `V2` one the P2P record with `delivery` (addresses), `refundAmount`, `engine` and `view`. A `V2` delivery cancels while `REQUEST_CREATED`, `ASSIGNING` or `PACKAGE_ASSIGNED`, else 409 `DELIVERY_NOT_CANCELLABLE` (new `ErrorCode`). The spec used to list only the legacy body and a 409 `UPGRADE_REQUIRED` that this route no longer returns.
 8. Every `/api/*` operation now has typed request and response schemas (see below).
 9. **`POST /api/deliveries/{deliveryId}/collection-link`** (`resendCollectionLink`): sends the pickup contact a new link. No body; 1 a minute and 5 a day per pickup. 200 `{ sentTo, expiresAt }`; 404 `DELIVERY_NOT_FOUND`, 409 `COLLECTION_NOT_READY` or `COLLECTION_LINK_NOT_NEEDED`, 429 `COLLECTION_LINK_LIMIT` (`details.retryAfterSec`). New `ErrorCode`s: those three plus `DELIVERY_NOT_FOUND`.
 10. **New field `collectionConfirmation`** on the legacy webhook `delivery.awaiting.collection`: `COURIER_SHOWS_CODE`, `COURIER_ENTERS_CODE` (Fulfilled by Waysdrop only), `BUYER_SHOWS_CODE` or `NONE`. Treat an unknown value as nothing to do.

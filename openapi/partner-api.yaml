@@ -595,26 +595,36 @@ paths:
         post:
             tags: [API]
             operationId: cancelDeliveryRequest
-            x-error-codes: [UPGRADE_REQUIRED]
+            x-error-codes: [DELIVERY_NOT_CANCELLABLE, UPGRADE_REQUIRED]
             x-billable: true
             summary: Cancel an eligible delivery request
             description: |
                 Cancels one of your account's Partner API deliveries (any of your keys; never one booked in the
-                app, which is 404 like an unknown id) while it is
-                `REQUEST_CREATED` or `ASSIGNING`, or `AWAITING_COLLECTION` on an `INTER_CITY` route. Returns
-                **201** with only the delivery id; no address or money fields.
+                app, which is 404 like an unknown id). Answers **201**; the body depends on the delivery's `engine`:
+
+                - **`LEGACY`** (`POST /api/request` on the legacy engine): while it is `REQUEST_CREATED` or `ASSIGNING`,
+                  or `AWAITING_COLLECTION` on an `INTER_CITY` route. `data` is only `{ delivery: { id } }`: no address
+                  or money fields.
+                - **`V2`** (every delivery created since B115, `POST /api/request` and `POST /api/deliveries`): while it is
+                  `REQUEST_CREATED`, `ASSIGNING` or `PACKAGE_ASSIGNED`, under the V2 cancel rules (a failed pickup's
+                  trip fee is kept). `data` is the P2P record with its `delivery` (`origin`, `destination` as
+                  `PartnerAddress`), plus `refundAmount` (USD, what this cancel refunded: the fee refund plus any
+                  upfront package value), `engine: "V2"` and `view` (the delivery as `getDelivery` returns it).
+
+                Tell them apart with `engine` (absent = `LEGACY`).
 
                 **Billing:** billable (each 2xx is metered). Secret key only.
 
                 **Errors:**
                 - 400 `Validation failed (uuid is expected)` · `Delivery request can not be canceled due to its
-                  current status` · `You can only cancel a delivery request twice every 3 hours.`
-                - 404 `Delivery request not found`.
-                - 409 `Delivery request can not be canceled due to its current status` (lost a race) ·
-                  `This delivery needs the latest Waysdrop app. Please update to continue.`
-                  (`details.code: UPGRADE_REQUIRED`, a V2 job; checked before ownership).
+                  current status` (`LEGACY`) · `You can only cancel a delivery request twice every 3 hours.` (`LEGACY`)
+                - 404 `Delivery not found`: unknown, another account's, or booked in the app.
+                - 409 `Delivery request can not be canceled due to its current status` (`LEGACY`, lost a race) ·
+                  `DELIVERY_NOT_CANCELLABLE` (`V2`: collected, or already ended).
                 - 429 `There is currently an ongoing p2p request cancellation in your account. Try again later..`
-                  (plain-string exception, no `details`).
+                  (`LEGACY`; plain-string exception, no `details`).
+                - `UPGRADE_REQUIRED` is no longer returned here: a `V2` delivery is cancelled under the V2 rules. It
+                  stays in `ErrorCode` for clients that still handle it.
                 - Auth: as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
@@ -5758,16 +5768,34 @@ components:
                 - $ref: "#/components/schemas/ApiDeliveryRequestCheckoutResult"
                 - $ref: "#/components/schemas/ApiDeliveryRequestReplay"
         ApiCancelDeliveryResult:
+            description: |
+                `LEGACY`: only `delivery.id`. `V2`: the P2P record (its other fields are additional
+                properties), `delivery` with `origin` and `destination`, plus `refundAmount`, `engine` and `view`.
             type: object
             required: [delivery]
             properties:
                 delivery:
                     type: object
                     required: [id]
+                    description: "`V2` also carries the delivery's fields, with `origin` and `destination` as `PartnerAddress`."
                     properties:
                         id:
                             type: string
                             format: uuid
+                        origin:
+                            $ref: "#/components/schemas/PartnerAddress"
+                        destination:
+                            $ref: "#/components/schemas/PartnerAddress"
+                engine:
+                    type: string
+                    enum: [V2]
+                    description: Present on `V2` deliveries only.
+                refundAmount:
+                    type: string
+                    description: "`V2` only. USD decimal string, what this cancel refunded (fee refund plus upfront package value)."
+                    example: "4.75"
+                view:
+                    $ref: "#/components/schemas/ApiDeliveryDetail"
         # ─── Enums ──────────────────────────────────────────────────────────
         # ─── Requests ───────────────────────────────────────────────────────
         # ─── Session view ───────────────────────────────────────────────────
@@ -6354,6 +6382,7 @@ components:
                 - COLLECTION_NOT_READY
                 - CONFLICT
                 - CSRF_REJECTED
+                - DELIVERY_NOT_CANCELLABLE
                 - DELIVERY_NOT_FOUND
                 - DELIVERY_PRICING_BLOCKED
                 - FEATURE_DISABLED
