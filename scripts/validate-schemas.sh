@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PARTNER_SPEC="$ROOT/openapi/partner-api.yaml"
 OAUTH_SPEC="$ROOT/openapi/oauth-protocol.yaml"
+WIDGET_SPEC="$ROOT/openapi/widget.yaml"
 EVENTS="$ROOT/schemas/enums.json"
 
 required_partner_paths=(
@@ -22,14 +23,56 @@ required_partner_paths=(
   "/api/exchange-rate"
   "/api/convert"
   "/api/deliveries"
+  "/api/deliveries/{deliveryId}"
+  "/api/request/{deliveryId}/cancel"
+  "/api/package/{packageId}"
+  "/api/payments/by-external-reference/{externalReference}"
+  "/v2/webhooks/endpoints"
+  "/v2/webhooks/endpoints/{id}"
+  "/v2/webhooks/deliveries/{id}/resend"
+)
+
+# M7 (2026-12-09): partner API keys never shop. These answer 403
+# API_KEY_ROUTE_NOT_ALLOWED to a key and must not be documented here.
+forbidden_partner_path_prefixes=(
+  "/v2/checkout-sessions"
+  "/v2/orders"
+  "/v2/cart"
 )
 
 required_oauth_paths=(
-  "/.well-known/openid-configuration"
+  "/oauth/.well-known/openid-configuration"
   "/oauth/authorize"
   "/oauth/token"
   "/oauth/revoke"
   "/oauth/userinfo"
+)
+
+# Every route the embeddable widget calls (waysdrop-server src/widget/).
+required_widget_paths=(
+  "/widget/frame-policy"
+  "/widget/config"
+  "/widget/payment/status"
+  "/widget/package"
+  "/widget/packages"
+  "/widget/package/{packageId}"
+  "/widget/cost/fleets"
+  "/widget/cost"
+  "/widget/request"
+  "/widget/request/pending"
+  "/widget/request/verify-otp"
+  "/widget/deliveries/otp"
+  "/widget/deliveries/verify-otp"
+  "/widget/deliveries/quote"
+  "/widget/deliveries"
+  "/widget/cart"
+  "/widget/cart/lines"
+  "/widget/cart/lines/{id}"
+  "/widget/checkout/otp"
+  "/widget/checkout/verify-otp"
+  "/widget/checkout/{id}"
+  "/widget/checkout/{id}/address"
+  "/widget/checkout/{id}/confirm"
 )
 
 required_oauth_schemas=(
@@ -50,16 +93,32 @@ required_oauth_fixtures=(
 
 echo "Validating partner-api.yaml paths..."
 for path in "${required_partner_paths[@]}"; do
-  if ! grep -q "$path:" "$PARTNER_SPEC"; then
+  if ! grep -qF "    $path:" "$PARTNER_SPEC"; then
     echo "MISSING path: $path"
+    exit 1
+  fi
+done
+
+echo "Checking no commerce route is documented for partners..."
+for prefix in "${forbidden_partner_path_prefixes[@]}"; do
+  if grep -qF "    $prefix" "$PARTNER_SPEC"; then
+    echo "FORBIDDEN path documented: $prefix"
     exit 1
   fi
 done
 
 echo "Validating oauth-protocol.yaml paths..."
 for path in "${required_oauth_paths[@]}"; do
-  if ! grep -q "$path:" "$OAUTH_SPEC"; then
+  if ! grep -qF "    $path:" "$OAUTH_SPEC"; then
     echo "MISSING OAuth path: $path"
+    exit 1
+  fi
+done
+
+echo "Validating widget.yaml paths..."
+for path in "${required_widget_paths[@]}"; do
+  if ! grep -qF "    $path:" "$WIDGET_SPEC"; then
+    echo "MISSING widget path: $path"
     exit 1
   fi
 done
@@ -99,9 +158,21 @@ event_count=$(node -e "
   const e = require('$EVENTS');
   console.log(e.definitions.WebhookEventName.enum.length);
 ")
-if [[ "$event_count" -lt 19 ]]; then
-  echo "Expected at least 19 webhook events, found $event_count"
+if [[ "$event_count" -lt 22 ]]; then
+  echo "Expected at least 22 legacy webhook events, found $event_count"
   exit 1
 fi
+
+echo "Self-testing the zero-dependency validators..."
+node "$ROOT/scripts/selftest.js"
+
+echo "Linting OpenAPI documents..."
+node "$ROOT/scripts/lint-openapi.js"
+
+echo "Validating every fixture against its schema..."
+node "$ROOT/scripts/validate-fixtures.js"
+
+echo "Verifying webhook signature vectors (legacy + v2)..."
+node "$ROOT/scripts/compute-signature-fixture.js"
 
 echo "Contract validation passed."

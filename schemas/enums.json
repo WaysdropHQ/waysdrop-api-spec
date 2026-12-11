@@ -6,15 +6,24 @@
         "DeliveryStatus": {
             "type": "string",
             "enum": [
-                "REQUEST_CREATED",
                 "ASSIGNING",
-                "ACCEPTED",
                 "AWAITING_COLLECTION",
-                "PACKAGE_COLLECTED",
                 "IN_TRANSIT",
+                "REASSIGNING",
                 "DELIVERED",
-                "CANCELLED"
+                "CANCELLED",
+                "ORDER_ASSIGNED",
+                "ORDER_CONFIRMED",
+                "ORDER_COLLECTED",
+                "AWAITING_CONFIRMATION",
+                "REQUEST_CREATED",
+                "PACKAGE_ASSIGNED",
+                "PACKAGE_COLLECTED"
             ]
+        },
+        "AddressPinSource": {
+            "type": "string",
+            "enum": ["CONFIRMED_PIN", "GPS", "PLACE", "GEOCODE"]
         },
         "UrgencyType": {
             "type": "string",
@@ -24,10 +33,7 @@
             "type": "string",
             "enum": ["ANYONE", "SPECIFIC", "MERCHANT_SPECIAL_COURIERS"]
         },
-        "P2pDeliveryType": {
-            "type": "string",
-            "enum": ["PICKUP", "DROP_OFF"]
-        },
+        "P2pDeliveryType": { "type": "string", "enum": ["PICKUP", "DROP_OFF"] },
         "DeliveryFeePayer": {
             "type": "string",
             "enum": ["CREATOR", "RECIPIENT", "SPLIT"]
@@ -43,6 +49,19 @@
         "DeliveryType": {
             "type": "string",
             "enum": ["P2P", "ERRAND", "STORE", "PERSONAL"]
+        },
+        "ReturnIneligibleReason": {
+            "description": "Why a buyer's order return can't be booked: `eligibility.reason` of `GET /v2/orders/{orderId}/return`, and `details.reason` of a 409 `RETURN_NOT_ELIGIBLE` from its quote and booking. A first-party app route (not a partner route), listed here so every client reads one list. `NEEDS_SUPPORT`: an earlier return of the order was cancelled after its pickup, so only support can book another; clients offer \"Contact support\" instead of booking (each support approval allows one rebook). Treat an unknown value as not bookable in the app.",
+            "type": "string",
+            "enum": [
+                "NO_RETURN_POLICY",
+                "RETURNS_NOT_ACCEPTED",
+                "NOT_DELIVERED",
+                "WINDOW_CLOSED",
+                "RETURN_EXISTS",
+                "NOT_SUPPORTED",
+                "NEEDS_SUPPORT"
+            ]
         },
         "RouteType": {
             "type": "string",
@@ -70,8 +89,11 @@
                 "order.cancelled",
                 "order.confirmed",
                 "order.declined",
-                "order.requested"
-            ]
+                "order.requested",
+                "refund.processed",
+                "checkout.paid"
+            ],
+            "description": "Legacy webhook event names ({event, data} format, x-waysdrop-signature). v2 event types are in schemas/webhooks/v2/catalogue.json."
         }
     }
 }
