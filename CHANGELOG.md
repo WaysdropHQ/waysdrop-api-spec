@@ -1,5 +1,18 @@
 # Changelog
 
+## Partner API review fixes (2026-12-11, server `v2-srv-api-findings`)
+
+- **Who:** API-key integrations reading legacy webhooks, and OAuth clients. No request or response shape breaks.
+
+1. **Legacy `delivery.collected` on V2 jobs now carries `deliveryCode: null`**, as 3.0.0 Breaking #1 promised (V2 jobs had dropped the key). Nothing to change if you already ignore it.
+2. **V2 jobs do not send `delivery.awaiting.collection`** (legacy V1 deliveries only). Use the V2 `delivery.stop.arrived` event, or treat `delivery.request.accepted` → `delivery.collected` as the sequence. Documented on `DeliveryAwaitingCollection`.
+3. **`p2p.delivery.cancelled` on a V2 job has no refund fields** (`refundAmount`, `refundAmountDisplay`, `refundInputAmount`, `refundCurrencyCode`, `fxRateUsdToLocal`). The refund arrives as its own `refund.processed` event. Legacy deliveries still send them on the cancel.
+4. **`p2p.delivery.created`: `userId`, `profileId` and `paymentMethodType` are legacy-only**; V2 jobs omit them.
+5. **OAuth discovery no longer lists `id_token_signing_alg_values_supported`.** The server never issued an `id_token` (`response_types_supported` is `["code"]`); read the user from `userinfo_endpoint`. The field is marked deprecated in `schemas/oauth/discovery.json` and removed from `fixtures/oauth-discovery.json`.
+6. **`payment.received` `amountDisplay`** is now in the paid currency (`currencyCode`), with `amountUsd` as its USD value. It used to read `amount` as USD.
+7. **`wallet:spend`** is needed only when `POST /api/request` debits the wallet: an explicit `WALLET`, or `paymentMethodType` omitted with a creator share above 0 or `payPackageValue`. An omitted method that debits nothing needs no scope.
+8. **OAuth refresh tokens:** rotation is atomic (of two concurrent refreshes with one token, exactly one succeeds); presenting an already-rotated refresh token more than 5 seconds after its rotation revokes the whole chain it started (`401`; sign in again). Inside those 5 seconds it is refused (`401`) and the newer token keeps working.
+
 ## Widget API 1.1.0 — `openapi/widget.yaml` (2026-12-11)
 
 - **Who:** the embeddable widget (`widget.js`, the `/widget/embed` iframe, `@waysdrop/widget-react`) and anyone embedding it. Partner API (`partner-api.yaml`) unchanged.

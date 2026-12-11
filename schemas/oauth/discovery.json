@@ -23,7 +23,9 @@
         },
         "id_token_signing_alg_values_supported": {
             "type": "array",
-            "items": { "type": "string" }
+            "items": { "type": "string" },
+            "deprecated": true,
+            "description": "No longer sent: the server issues no id_token (response_types_supported is [\"code\"]; read the user from userinfo_endpoint)."
         },
         "token_endpoint_auth_methods_supported": {
             "type": "array",

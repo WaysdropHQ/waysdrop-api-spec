@@ -78,13 +78,22 @@
                         "trackingId": { "type": "string" },
                         "deliveryId": { "type": "string" },
                         "p2pDeliveryId": { "type": "string" },
-                        "userId": { "type": "string" },
-                        "profileId": { "type": "string" },
+                        "userId": {
+                            "type": "string",
+                            "description": "Legacy (V1) deliveries only: V2 jobs (POST /api/request on V2, POST /api/deliveries) omit it."
+                        },
+                        "profileId": {
+                            "type": "string",
+                            "description": "Legacy (V1) deliveries only: V2 jobs (POST /api/request on V2, POST /api/deliveries) omit it."
+                        },
                         "totalWeight": { "type": "string" },
                         "totalValue": { "type": "string" },
                         "totalValueDisplay": { "$ref": "#/$defs/DisplayMoney" },
                         "costs": { "type": "object" },
-                        "paymentMethodType": { "type": "string" },
+                        "paymentMethodType": {
+                            "type": "string",
+                            "description": "Legacy (V1) deliveries only: V2 jobs (POST /api/request on V2, POST /api/deliveries) omit it."
+                        },
                         "courierSelection": { "type": "string" },
                         "urgencyType": { "type": "string" },
                         "origin": { "$ref": "#/$defs/NullablePartnerAddress" },
@@ -103,6 +112,7 @@
                 "event": { "const": "p2p.delivery.cancelled" },
                 "data": {
                     "type": "object",
+                    "description": "On a V2 job the cancel carries no refund fields (refundAmount, refundAmountDisplay, refundInputAmount, refundCurrencyCode, fxRateUsdToLocal): the refund comes in its own refund.processed event, staged in the same transaction. Legacy (V1) deliveries still send them here.",
                     "properties": {
                         "trackingId": { "type": "string" },
                         "deliveryId": { "type": "string" },
@@ -162,6 +172,7 @@
         },
         "DeliveryAwaitingCollection": {
             "type": "object",
+            "description": "Legacy (V1) deliveries only. V2 jobs do not send delivery.awaiting.collection: follow the V2 delivery.stop.arrived event, or go straight from delivery.request.accepted to delivery.collected.",
             "required": ["event", "data"],
             "properties": {
                 "event": { "const": "delivery.awaiting.collection" },
