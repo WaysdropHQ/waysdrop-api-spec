@@ -65,6 +65,11 @@
    - *Why:* least privilege for the account's personal app bookings, while one account's keys see one set of API deliveries. A lost key is revoked, not fenced.
    - *Migrate:* to read an app booking, use the app. If you run several integrations on one account and filter by key, filter the list on your own `externalReference`. Idempotency is unchanged: `Idempotency-Key` stays scoped to the key that sent it.
 
+13. **`GET /api/deliveries?search=` matches the start of the tracking code, not any substring** (case-insensitive, as before). `search=WSP12` finds `WSP1234567ABCD`; `search=4567` no longer does.
+   - *Why:* a substring search scans every delivery of the account; a prefix uses an index.
+   - *Migrate:* search from the start of the code, or look a delivery up by `externalReference`.
+14. **Revoking an API key keeps its deliveries readable.** A revoked key stops authenticating at once, but the deliveries it created stay in `GET /api/deliveries`, `GET /api/deliveries/{deliveryId}` and cancel for your other keys (they used to vanish when the key was deleted). Its legacy webhook endpoint stops; v2 webhook endpoints are per account and keep sending.
+
 ### Additive
 
 1. **Webhooks v2** (`PARTNER_WEBHOOKS_V2`).

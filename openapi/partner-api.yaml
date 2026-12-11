@@ -1263,7 +1263,8 @@ paths:
             summary: List your account's Partner API deliveries
             description: |
                 Deliveries your account created through the Partner API, with any of its API keys (`apiKeyId` set),
-                not soft-deleted, newest first. Deliveries booked in the app are never listed. `search` matches `trackingId` (case-insensitive substring).
+                not soft-deleted, newest first. Deliveries booked in the app are never listed; those made with a key you
+                have since revoked stay listed. `search` matches the start of `trackingId` (case-insensitive).
 
                 Note the double nesting: the page is at `data.data`, the counts at `data.meta`.
 
@@ -1298,7 +1299,7 @@ paths:
                 - name: search
                   in: query
                   required: false
-                  description: Case-insensitive substring of `trackingId`.
+                  description: The start of `trackingId`, case-insensitive (e.g. `WSP12`). Not a substring search.
                   schema:
                       type: string
                 - name: page
