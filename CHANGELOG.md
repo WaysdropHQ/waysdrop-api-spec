@@ -1,5 +1,13 @@
 # Changelog
 
+## Webhook replay scope (2026-12-13, server `v2-srv-webhook-replay-119`)
+
+- **Who:** anyone replaying webhook events. Additive: leave `scope` out and replay behaves as before.
+
+1. **`POST /v2/webhooks/endpoints/{id}/replay` takes an optional `scope`:** `all` (default), `undelivered` (events the endpoint never accepted) or `failed` (only its failed and cancelled deliveries).
+2. **Resending after a switch from `legacy` to `v2`** now sends the v2 envelope. It used to repeat the stored legacy body under v2 headers.
+3. **Corrections to this document, no server change:** `attempts` restarts at 0 on resend or replay, and `errorCode` can also be `MAX_ATTEMPTS` or `DEADLINE_EXCEEDED`.
+
 ## Partner API review fixes (2026-12-11, server `v2-srv-api-findings`)
 
 - **Who:** API-key integrations reading legacy webhooks, and OAuth clients. No request or response shape breaks.

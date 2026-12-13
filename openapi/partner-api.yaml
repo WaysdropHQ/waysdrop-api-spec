@@ -2315,7 +2315,7 @@ paths:
             x-error-codes: [BAD_REQUEST, CSRF_REJECTED, FEATURE_DISABLED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, VALIDATION_FAILED, WEBHOOK_ENDPOINT_DISABLED, WEBHOOK_ENDPOINT_NOT_FOUND, WEBHOOK_EVENT_TYPE_UNKNOWN, WEBHOOK_REPLAY_RANGE_INVALID]
             summary: Replay past events to an endpoint
             description: |-
-                Re-queues the account's events created in `[from, to)` (oldest first) for this endpoint: missing deliveries are created (including events from before the endpoint existed), finished ones (`succeeded`, `failed`, `cancelled`) are reset to `pending` with a fresh 3-day deadline, pending and in-flight ones are left alone. v2 endpoints get the events they are subscribed to (narrowed by `types`); legacy endpoints get the legacy events caused through their API key (`types` is ignored). `ping` is never replayed. At most 500 events are examined per call; when `nextFrom` is non-null, call again with `from = nextFrom` and the same `to`. A legacy endpoint with no API key answers `{queued: 0, nextFrom: null}`. Range and `types` are checked before the endpoint is looked up, so a 422 can precede a 404.
+                Re-queues the account's events created in `[from, to)` (oldest first) for this endpoint: missing deliveries are created (including events from before the endpoint existed), finished ones (`succeeded`, `failed`, `cancelled`) are reset to `pending` with a fresh 3-day deadline, pending and in-flight ones are left alone. `scope` narrows this to what the endpoint has not accepted: `undelivered` skips its `succeeded` deliveries, `failed` re-sends only its `failed` and `cancelled` ones and creates none. Every re-sent event keeps its original `id`. v2 endpoints get the events they are subscribed to (narrowed by `types`); legacy endpoints get the legacy events caused through their API key (`types` is ignored). `ping` is never replayed. At most 500 events are examined per call (with a `scope`, only events in that scope count); when `nextFrom` is non-null, call again with `from = nextFrom` and the same `to`. A legacy endpoint with no API key answers `{queued: 0, nextFrom: null}`. Range and `types` are checked before the endpoint is looked up, so a 422 can precede a 404.
 
                 Auth: secret API key (`api-key: wsp_live_…` / `wsp_staging_…`), a first-party Bearer JWT, or the api-dashboard web session cookie with the CSRF header. Public keys and third-party OAuth tokens are refused.
                 Rate limit: 10 requests per 60 s.
@@ -6157,6 +6157,14 @@ components:
                     items:
                         $ref: "#/components/schemas/WebhookEndpointEnabledEvent"
                     description: "@IsOptional @IsArray @ArrayMaxSize(40), each @IsString @MaxLength(64). Narrows a v2 endpoint's replay to these types (still intersected with its subscription). Omitted, `[]` or `[\"*\"]`: every subscribed type. Ignored for legacy endpoints."
+                scope:
+                    type: string
+                    enum:
+                        - all
+                        - undelivered
+                        - failed
+                    default: all
+                    description: "Which events in the range to send. `all`: every one, including those the endpoint already accepted. `undelivered`: those it never accepted (failed, cancelled, or never sent to it, e.g. while it was disabled). `failed`: only its failed or cancelled deliveries."
             description: Unknown properties are silently dropped.
         WebhookEndpointReplayResult:
             type: object
@@ -6205,7 +6213,9 @@ components:
                 - NOT_A_V2_EVENT
                 - INTERNAL_ERROR
                 - ENDPOINT_DISABLED
-            description: "Values the server writes to `WebhookDeliveryView.errorCode` today. Treat as an open set (tolerate unknown values). `HTTP_STATUS`: a non-2xx, non-3xx response (see `responseStatus`; 410 also disables the endpoint). `URL_REFUSED`, `API_KEY_INACTIVE`, `NOT_A_LEGACY_EVENT`, `NOT_A_V2_EVENT`: final at once. `INTERNAL_ERROR`: the request could not be built on our side (retried). `ENDPOINT_DISABLED`: cancelled because the endpoint was disabled or deleted. There is no `DEADLINE_EXCEEDED`: a delivery that runs out of time keeps its last attempt's code. SDKs: open set (generate constants, keep the raw string)."
+                - MAX_ATTEMPTS
+                - DEADLINE_EXCEEDED
+            description: "Values the server writes to `WebhookDeliveryView.errorCode` today. Treat as an open set (tolerate unknown values). `HTTP_STATUS`: a non-2xx, non-3xx response (see `responseStatus`; 410 also disables the endpoint). `URL_REFUSED`, `API_KEY_INACTIVE`, `NOT_A_LEGACY_EVENT`, `NOT_A_V2_EVENT`: final at once. `INTERNAL_ERROR`: the request could not be built on our side (retried). `ENDPOINT_DISABLED`: cancelled because the endpoint was disabled or deleted. A delivery that runs out of time normally keeps its last attempt's code; `MAX_ATTEMPTS` (40 made) and `DEADLINE_EXCEEDED` appear only when the last attempt's own result was never recorded. SDKs: open set (generate constants, keep the raw string)."
         WebhookDeliveryView:
             type: object
             required:
@@ -6242,7 +6252,7 @@ components:
                 attempts:
                     type: integer
                     minimum: 0
-                    description: Attempts made so far (never reset by resend or replay).
+                    description: Attempts made in the current series. A resend or replay starts a new series at 0.
                 nextAttemptAt:
                     type:
                         - string
