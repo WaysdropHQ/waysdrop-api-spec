@@ -1,5 +1,9 @@
 # Changelog
 
+## Widget: pending request removed (2026-12-14, server `v2-srv-unused-delivery-lists`)
+
+- **Who:** nobody known. `GET /widget/request/pending` had no caller in the widget page or package.
+
 ## Image upload needs a key (2026-12-14, server `v2-srv-upload-close`)
 
 - **Who:** anyone calling `POST /file/bulk-upload`. The operation is now in this document (`uploadImages`).
