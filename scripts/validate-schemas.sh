@@ -59,7 +59,6 @@ required_widget_paths=(
   "/widget/cost/fleets"
   "/widget/cost"
   "/widget/request"
-  "/widget/request/pending"
   "/widget/request/verify-otp"
   "/widget/deliveries/otp"
   "/widget/deliveries/verify-otp"

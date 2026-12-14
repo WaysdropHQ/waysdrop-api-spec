@@ -345,24 +345,6 @@ paths:
                     $ref: "#/components/responses/Error"
                 "403":
                     $ref: "#/components/responses/Error"
-    /widget/request/pending:
-        get:
-            tags: [Widget courier]
-            operationId: getWidgetPendingRequest
-            summary: Single stop, the request waiting for its code (Courier only)
-            parameters:
-                - $ref: "#/components/parameters/WidgetProfile"
-                - $ref: "#/components/parameters/WidgetParent"
-                - $ref: "#/components/parameters/WidgetSessionRequired"
-            responses:
-                "200":
-                    $ref: "#/components/responses/LegacySuccess"
-                "400":
-                    $ref: "#/components/responses/Error"
-                "401":
-                    $ref: "#/components/responses/Error"
-                "403":
-                    $ref: "#/components/responses/Error"
     /widget/request/verify-otp:
         post:
             tags: [Widget courier]
