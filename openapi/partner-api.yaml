@@ -810,6 +810,91 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+    /file/bulk-upload:
+        post:
+            tags: [API]
+            operationId: uploadImages
+            x-billable: true
+            x-rate-limit:
+                limit: 30
+                windowSeconds: 60
+                scope: Per route, keyed on the client IP.
+            summary: Upload up to 7 images
+            description: |
+                Stores images and returns their URLs. Use a URL as the `image` of a package: package images must be
+                on `cdn.waysdrop.com`.
+
+                Send the files under one field name, for example `files`. At most 7 files of 9 MB each: jpg, png, gif,
+                webp, avif, heic or heif, recognised by content. Images are re-encoded and lose their metadata; gif and
+                avif are stored as webp (first frame only).
+
+                `urls` keeps the order of the files. A file that could not be stored is `{ "error": "UPLOAD_FAILED" }`
+                in its place.
+
+                **Billing:** billable (each 2xx is metered). Secret key only.
+
+                **Errors:**
+                - 400 `No file(s) uploaded.` or more than 7 files. 413 a file too large. 415 a file that is not an
+                  accepted image, or cannot be read. Nothing is stored in any of these cases.
+                - Auth: as `createOrUpdatePackage`.
+            security:
+                - ApiKeyAuth: []
+            requestBody:
+                required: true
+                content:
+                    multipart/form-data:
+                        schema:
+                            type: object
+                            required: [files]
+                            properties:
+                                files:
+                                    type: array
+                                    minItems: 1
+                                    maxItems: 7
+                                    items:
+                                        type: string
+                                        format: binary
+            responses:
+                "200":
+                    description: Files uploaded.
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/ApiSuccessResponse"
+                                    - type: object
+                                      required: [data]
+                                      properties:
+                                          data:
+                                              type: object
+                                              required: [urls]
+                                              properties:
+                                                  urls:
+                                                      type: array
+                                                      items:
+                                                          oneOf:
+                                                              - type: string
+                                                                format: uri
+                                                              - type: object
+                                                                required: [error]
+                                                                properties:
+                                                                    error:
+                                                                        type: string
+                                                                        const: UPLOAD_FAILED
+                "400":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "401":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "402":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "403":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "413":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "415":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "429":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/package/{packageId}:
         delete:
             tags: [API]
