@@ -1,5 +1,14 @@
 # Changelog
 
+## Private delivery photos (2026-12-14, server `v2-srv-private-photos`)
+
+- **Who:** anyone who reads or stores `image` of a package or of `proofs[]`, or `proofImage` of the `delivery.reassignment.collected` webhook. **Breaking if you store those addresses.**
+
+1. **The addresses now expire.** Photos of packages and handovers are private. `image` and `proofImage` are signed addresses (`/v2/photos/...?t=...`) that work for 15 to 30 minutes, then answer 403 `PHOTO_LINK_EXPIRED`. Read the delivery again for a new one; to keep a photo, download it. The part before `?` stays the same for one photo, so use that as your cache key.
+2. **`POST /file/bulk-upload?use=delivery`** stores package photos privately. Send the URL it returns as `image` within 24 hours. Without `use` nothing changes: the file you uploaded is public, and the package gets a private copy.
+3. **Images on your own domain** are kept and returned as you sent them.
+4. **New error 422 `PHOTO_NOT_USABLE`** on `image`: an address of ours that you may not use or that is too old.
+
 ## Widget: tracking link for the booker (2026-12-14, server `v2-srv-p2p-one`)
 
 - **Who:** courier widgets. Additive.
