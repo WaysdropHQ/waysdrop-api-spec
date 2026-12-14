@@ -821,8 +821,12 @@ paths:
                 scope: Per route, keyed on the client IP.
             summary: Upload up to 7 images
             description: |
-                Stores images and returns their URLs. Use a URL as the `image` of a package: package images must be
-                on `cdn.waysdrop.com`.
+                Stores images and returns their URLs.
+
+                For photos of packages add `?use=delivery`: they are kept private. Each URL returned is then a signed
+                address, good for 15 to 30 minutes to open, and for 24 hours to send as the `image` of a package.
+                Without it the image is public; used as a package's `image`, a private copy is kept and shown
+                instead, and the public file stays.
 
                 Send the files under one field name, for example `files`. At most 7 files of 9 MB each: jpg, png, gif,
                 webp, avif, heic or heif, recognised by content. Images are re-encoded and lose their metadata; gif and
@@ -837,6 +841,14 @@ paths:
                 - 400 `No file(s) uploaded.` or more than 7 files. 413 a file too large. 415 a file that is not an
                   accepted image, or cannot be read. Nothing is stored in any of these cases.
                 - Auth: as `createOrUpdatePackage`.
+            parameters:
+                - name: use
+                  in: query
+                  required: false
+                  description: What the images are for. `delivery` keeps them private.
+                  schema:
+                      type: string
+                      enum: [delivery]
             security:
                 - ApiKeyAuth: []
             requestBody:
@@ -3405,7 +3417,9 @@ components:
                 image:
                     type: string
                     format: uri
-                    description: Any URL accepted by class-validator `IsUrl()` (http, https or ftp, with a TLD).
+                    description: |
+                        A URL from `uploadImages`, or your own (http, https or ftp, with a TLD). An image of ours that
+                        you may not use, or whose signed address is over 24 hours old, is 422 `PHOTO_NOT_USABLE`.
         ApiCreatePaymentCheckout:
             # REPLACES existing: adds externalReference / inputCurrency; amount is exclusive-minimum 0 in 3.1 form
             # (src/api/api.dto.ts:510-573).
@@ -4988,6 +5002,10 @@ components:
                     type: string
                 image:
                     type: [string, "null"]
+                    description: |
+                        A signed address of a private photo, good for 15 to 30 minutes
+                        (403 `PHOTO_LINK_EXPIRED` after that). Read this resource again for a new one; do not store it.
+                        Pictures you gave as a URL of your own come back unchanged.
                 description:
                     type: [string, "null"]
                 quantity:
@@ -5242,6 +5260,10 @@ components:
                         is no code for you to give.
                 image:
                     type: [string, "null"]
+                    description: |
+                        A signed address of a private photo, good for 15 to 30 minutes
+                        (403 `PHOTO_LINK_EXPIRED` after that). Read this resource again for a new one; do not store it.
+                        Pictures you gave as a URL of your own come back unchanged.
                 ipAddress:
                     type: [string, "null"]
                     description: IP address recorded when the proof was validated (personal data).
