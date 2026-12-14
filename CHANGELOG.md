@@ -1,5 +1,11 @@
 # Changelog
 
+## Image upload needs a key (2026-12-14, server `v2-srv-upload-close`)
+
+- **Who:** anyone calling `POST /file/bulk-upload`. The operation is now in this document (`uploadImages`).
+
+1. **A call without credentials is refused** with 401 `UPLOAD_TICKET_REQUIRED`. Send your secret key in `api-key`, as the docs already showed. Requests and responses keep their shape.
+
 ## Webhook replay scope (2026-12-13, server `v2-srv-webhook-replay-119`)
 
 - **Who:** anyone replaying webhook events. Additive: leave `scope` out and replay behaves as before.
