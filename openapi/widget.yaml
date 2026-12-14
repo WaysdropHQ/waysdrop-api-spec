@@ -599,6 +599,74 @@ paths:
                     $ref: "#/components/responses/Error"
                 "429":
                     $ref: "#/components/responses/Error"
+    /widget/deliveries/track-link:
+        post:
+            tags: [Widget courier]
+            operationId: createWidgetTrackLink
+            summary: Tracking page of a drop-off just booked (Courier only)
+            description: |
+                For the booker, after `POST /widget/request/verify-otp` or `POST /widget/deliveries`: send
+                the `auth.widgetToken` that call returned. The token names its delivery, so no id is taken here.
+                Make it when the booker taps "Track", not before: the link opens the page without signing in,
+                for 24 hours or until the drop-off ends, and a drop-off holds at most 10 live ones. Never store
+                or log it. Once the token has expired (15 minutes), the booker follows the delivery from their
+                messages or in the Waysdrop app.
+            x-error-codes: [DELIVERY_NOT_FOUND, SHARE_LINK_LIMIT_REACHED, SHARE_LINK_UNAVAILABLE, STOP_NOT_FOUND, WIDGET_TOKEN_INVALID]
+            x-rate-limit:
+                limit: 10
+                windowSeconds: 60
+                scope: Per client IP.
+            parameters:
+                - $ref: "#/components/parameters/WidgetProfile"
+                - $ref: "#/components/parameters/WidgetParent"
+                - $ref: "#/components/parameters/WidgetSessionRequired"
+                - $ref: "#/components/parameters/WidgetToken"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            additionalProperties: false
+                            properties:
+                                dropoff:
+                                    type: integer
+                                    minimum: 1
+                                    maximum: 20
+                                    default: 1
+                                    description: Which drop-off, counted from 1 in the order they were booked.
+            responses:
+                "201":
+                    description: Tracking link created successfully (`Cache-Control` `no-store`)
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/Envelope"
+                                    - type: object
+                                      properties:
+                                          data:
+                                              type: object
+                                              required: [url, expiresAt]
+                                              properties:
+                                                  url:
+                                                      type: string
+                                                      format: uri
+                                                  expiresAt:
+                                                      type: string
+                                                      format: date-time
+                "400":
+                    $ref: "#/components/responses/Error"
+                "401":
+                    $ref: "#/components/responses/Error"
+                "403":
+                    $ref: "#/components/responses/Error"
+                "404":
+                    $ref: "#/components/responses/Error"
+                "409":
+                    $ref: "#/components/responses/Error"
+                "429":
+                    $ref: "#/components/responses/Error"
     /widget/cart:
         get:
             tags: [Widget store]

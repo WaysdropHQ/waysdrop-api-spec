@@ -1,5 +1,12 @@
 # Changelog
 
+## Widget: tracking link for the booker (2026-12-14, server `v2-srv-p2p-one`)
+
+- **Who:** courier widgets. Additive.
+
+1. **`POST /widget/deliveries/track-link`** gives the person who just booked the tracking page of one drop-off (`dropoff`, counted from 1). Send the `x-widget-token` the booking returned. Make the link on tap; do not store it. The website does not find these deliveries by tracking ID.
+2. **`payment.statusReference` of `POST /widget/request/verify-otp`** is now `null` when the recipient pays the whole fee. It could be the reference of an earlier payment.
+
 ## Widget: pending request removed (2026-12-14, server `v2-srv-unused-delivery-lists`)
 
 - **Who:** nobody known. `GET /widget/request/pending` had no caller in the widget page or package.
