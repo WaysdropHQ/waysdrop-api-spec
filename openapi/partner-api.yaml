@@ -1842,7 +1842,7 @@ paths:
             tags: [Storefront]
             operationId: getStorefrontStore
             x-billable: false
-            x-error-codes: [STORE_NOT_FOUND]
+            x-error-codes: [STORE_NOT_FOUND, STORE_NOT_TRADING]
             x-rate-limit:
                 limit: 240
                 windowSeconds: 60
@@ -1853,7 +1853,7 @@ paths:
                 own `currency`. `takingOrders` is false while Waysdrop has suspended the store or it is switched off or
                 set to "Unavailable".
 
-                **Errors:** 400 `Validation failed (uuid is expected)`; 404 `STORE_NOT_FOUND` (not a main store of your
+                **Errors:** 403 `STORE_NOT_TRADING` (the store is suspended by Waysdrop or switched off); 400 `Validation failed (uuid is expected)`; 404 `STORE_NOT_FOUND` (not a main store of your
                 account); auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
@@ -1889,7 +1889,7 @@ paths:
             tags: [Storefront]
             operationId: listStorefrontBranches
             x-billable: false
-            x-error-codes: [INVALID_CURSOR, STORE_NOT_FOUND]
+            x-error-codes: [INVALID_CURSOR, STORE_NOT_FOUND, STORE_NOT_TRADING]
             x-rate-limit:
                 limit: 240
                 windowSeconds: 60
@@ -1900,7 +1900,7 @@ paths:
                 `pickup` (a buyer can collect here: the place is trading and Waysdrop does not fulfil its orders).
                 A store without branches has one entry, itself; use its id as `branchId` on the stock routes.
 
-                **Errors:** 404 `STORE_NOT_FOUND`; 400 `INVALID_CURSOR`; auth as `createOrUpdatePackage`.
+                **Errors:** 403 `STORE_NOT_TRADING` (the store is suspended by Waysdrop or switched off); 404 `STORE_NOT_FOUND`; 400 `INVALID_CURSOR`; auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
             parameters:
@@ -1937,7 +1937,7 @@ paths:
             tags: [Storefront]
             operationId: listStorefrontProducts
             x-billable: false
-            x-error-codes: [CURRENCY_UNAVAILABLE, INVALID_CURSOR, STORE_NOT_FOUND]
+            x-error-codes: [CURRENCY_UNAVAILABLE, INVALID_CURSOR, STORE_NOT_FOUND, STORE_NOT_TRADING]
             x-rate-limit:
                 limit: 240
                 windowSeconds: 60
@@ -1960,7 +1960,7 @@ paths:
                 **Changes.** `updatedSince` finds products that were edited; stock and offers change without an edit, so
                 follow `inventory.updated` and `offer.updated` (webhooks) for those.
 
-                **Errors:** 400 for an unknown query field, a bad `tag` (`key=value`, at most 5), more than 50 `ids` or a
+                **Errors:** 403 `STORE_NOT_TRADING` (the store is suspended by Waysdrop or switched off); 400 for an unknown query field, a bad `tag` (`key=value`, at most 5), more than 50 `ids` or a
                 malformed date; 422 `CURRENCY_UNAVAILABLE`; 404 `STORE_NOT_FOUND`; auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
@@ -2046,7 +2046,7 @@ paths:
             tags: [Storefront]
             operationId: getStorefrontProduct
             x-billable: false
-            x-error-codes: [CURRENCY_UNAVAILABLE, PRODUCT_NOT_FOUND, STORE_NOT_FOUND]
+            x-error-codes: [CURRENCY_UNAVAILABLE, PRODUCT_NOT_FOUND, STORE_NOT_FOUND, STORE_NOT_TRADING]
             x-rate-limit:
                 limit: 240
                 windowSeconds: 60
@@ -2056,7 +2056,7 @@ paths:
                 The same `StorefrontProduct` as the list. `slug` is a readable name plus a short id; an old slug keeps
                 working after a rename. Prices and errors as `listStorefrontProducts`.
 
-                **Errors:** 404 `PRODUCT_NOT_FOUND` (unknown, unpublished, deleted, or another store's), `STORE_NOT_FOUND`;
+                **Errors:** 403 `STORE_NOT_TRADING` (the store is suspended by Waysdrop or switched off); 404 `PRODUCT_NOT_FOUND` (unknown, unpublished, deleted, or another store's), `STORE_NOT_FOUND`;
                 422 `CURRENCY_UNAVAILABLE`; auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
@@ -2101,7 +2101,7 @@ paths:
             tags: [Storefront]
             operationId: listStorefrontOffers
             x-billable: false
-            x-error-codes: [CURRENCY_UNAVAILABLE, INVALID_CURSOR, STORE_NOT_FOUND]
+            x-error-codes: [CURRENCY_UNAVAILABLE, INVALID_CURSOR, STORE_NOT_FOUND, STORE_NOT_TRADING]
             x-rate-limit:
                 limit: 240
                 windowSeconds: 60
@@ -2114,7 +2114,7 @@ paths:
                 buyer with a delivered order from the store. Amounts are in `currency` (default the store's) and follow
                 the same rule as product prices (422 `CURRENCY_UNAVAILABLE`).
 
-                **Errors:** 404 `STORE_NOT_FOUND`; 422 `CURRENCY_UNAVAILABLE`; 400 `INVALID_CURSOR`; auth as `createOrUpdatePackage`.
+                **Errors:** 403 `STORE_NOT_TRADING` (the store is suspended by Waysdrop or switched off); 404 `STORE_NOT_FOUND`; 422 `CURRENCY_UNAVAILABLE`; 400 `INVALID_CURSOR`; auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
             parameters:
@@ -2154,7 +2154,7 @@ paths:
             tags: [Storefront]
             operationId: listStorefrontBranchStock
             x-billable: false
-            x-error-codes: [BRANCH_NOT_FOUND, INVALID_CURSOR, STORE_NOT_FOUND]
+            x-error-codes: [BRANCH_NOT_FOUND, INVALID_CURSOR, STORE_NOT_FOUND, STORE_NOT_TRADING]
             x-rate-limit:
                 limit: 240
                 windowSeconds: 60
@@ -2168,7 +2168,7 @@ paths:
 
                 Read `available` here before you push counts with `expected` (`setStorefrontBranchStock`).
 
-                **Errors:** 404 `STORE_NOT_FOUND`, `BRANCH_NOT_FOUND`; 400 `INVALID_CURSOR`; auth as `createOrUpdatePackage`.
+                **Errors:** 403 `STORE_NOT_TRADING` (the store is suspended by Waysdrop or switched off); 404 `STORE_NOT_FOUND`, `BRANCH_NOT_FOUND`; 400 `INVALID_CURSOR`; auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
             parameters:
@@ -2205,7 +2205,7 @@ paths:
             tags: [Storefront]
             operationId: setStorefrontBranchStock
             x-billable: false
-            x-error-codes: [BRANCH_NOT_FOUND, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, STORE_NOT_FOUND]
+            x-error-codes: [BRANCH_NOT_FOUND, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, STORE_NOT_FOUND, STORE_NOT_TRADING]
             x-rate-limit:
                 limit: 30
                 windowSeconds: 60
@@ -2232,7 +2232,7 @@ paths:
                 (`Idempotent-Replayed: true`). Use a new key for new counts.
 
                 **Errors** (whole request): 400 validation (more than 500 rows, a count outside 0-1000000, unknown field),
-                the idempotency codes (see the Idempotency section); 404 `STORE_NOT_FOUND`, `BRANCH_NOT_FOUND`; auth as
+                the idempotency codes (see the Idempotency section); 403 `STORE_NOT_TRADING` (the store is suspended by Waysdrop or switched off); 404 `STORE_NOT_FOUND`, `BRANCH_NOT_FOUND`; auth as
                 `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
@@ -2281,7 +2281,7 @@ paths:
             tags: [Storefront]
             operationId: syncStorefrontProducts
             x-billable: false
-            x-error-codes: [BRANCH_NOT_FOUND, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, STORE_NOT_FOUND]
+            x-error-codes: [BRANCH_NOT_FOUND, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, STORE_NOT_FOUND, STORE_NOT_TRADING]
             x-rate-limit:
                 limit: 30
                 windowSeconds: 60
@@ -2314,7 +2314,7 @@ paths:
                 **Idempotency (required):** as `setStorefrontBranchStock`.
 
                 **Errors** (whole request): 400 validation (more than 100 products, unknown field, a price that is not a
-                whole number above 0 as text), the idempotency codes; 404 `STORE_NOT_FOUND`, `BRANCH_NOT_FOUND`; auth as
+                whole number above 0 as text), the idempotency codes; 403 `STORE_NOT_TRADING` (the store is suspended by Waysdrop or switched off); 404 `STORE_NOT_FOUND`, `BRANCH_NOT_FOUND`; auth as
                 `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
@@ -9484,7 +9484,7 @@ components:
                 SHOPPER_TOKEN_INVALID: "401: Storefront: the X-Shopper-Token is missing, expired, for another key or store, or its account can no longer sign in."
                 STOPS_INVALID_INPUT: "400: A cross-field rule of the multi-stop request is broken (details.field)."
                 STORE_NOT_FOUND: "404: Storefront: not a main store of your account."
-                STORE_NOT_TRADING: "403: Storefront: the store is suspended or switched off, so it cannot sign shoppers in, quote or take orders. Reads keep working."
+                STORE_NOT_TRADING: "403: Storefront: the store is suspended or switched off, so its catalogue, stock and product-sync routes, shopper sign-in, quotes and orders are all refused. The store list stays open."
                 TIME_WINDOW_INFEASIBLE: "422: The stops cannot be visited inside their time windows."
                 TOO_MANY_STOPS: "422: More than 10 pickups, 20 drop-offs or 21 stops (details.max)."
                 TOTAL_CHANGED: "409: Storefront order: the total is no longer the quoted one (details.total); nothing was placed."
