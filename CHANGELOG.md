@@ -1,5 +1,14 @@
 # Changelog
 
+## Storefront API (2026-12-21, server releases 67-70, API 3.1.0)
+
+- **Who:** shops that sell their own Waysdrop store on their own website. Additive: nothing existing changes.
+
+1. **18 new operations under `/api/stores`** (tag `Storefront`, secret key only): stores, branches, products, offers, branch stock (read and push with `expected` compare-and-set), product sync by SKU, bag quote, shopper sign-in by code (`X-Shopper-Token`, new scheme `ShopperToken`), orders with a hosted payment page, order reads, and returns the store pays for. An unknown body or query field is 400 on these routes (other `/api/*` routes still strip it).
+2. **New error codes** in `ErrorCode` (`STORE_NOT_FOUND`, `STORE_NOT_TRADING`, `SHOPPER_TOKEN_INVALID`, `TOTAL_CHANGED`, `RETURN_FEE_DUE` and others), plus the idempotency codes that were described but missing from the enum. Row results of stock pushes and product syncs have their own codes (`StorefrontStockRowErrorCode`: `STOCK_CHANGED`, `DUPLICATE_ROW`, ...; `StorefrontSyncRowErrorCode`). Refused bag codes say why (`StorefrontCodeRefusal`, e.g. `STORE_FUNDED_ONLY`).
+3. **Five new webhook v2 types:** `product.updated`, `product.deleted`, `inventory.updated`, `offer.updated`, `store.updated` (objects `product`, `inventory`, `offer`, `store`). An event says what changed; read the rest from the API. `store.updated` with `reload` names lists to read again, and is also sent to endpoints that subscribe to the product or inventory events. Schemas, fixtures and catalogue entries added.
+4. **`order.ready` is now sent** (it was listed as reserved).
+
 ## Private delivery photos (2026-12-14, server `v2-srv-private-photos`)
 
 - **Who:** anyone who reads or stores `image` of a package or of `proofs[]`, or `proofImage` of the `delivery.reassignment.collected` webhook. **Breaking if you store those addresses.**
