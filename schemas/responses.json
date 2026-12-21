@@ -111,6 +111,43 @@
                 "charge_currency",
                 "charge_amount"
             ]
+        },
+        "CustomerOfferFeeLines": {
+            "description": "The fee lines the sender sees beside an offer on a first-party app route (not a partner route; couriers never see fees). Carried by every offer of `GET /v2/deliveries/{id}/negotiation` (`broadcast`, `threads[].latest`) and `GET /v2/requests/{id}/offers`, in `amount.currency`. Both are integer minor units as decimal strings. `serviceFeeMinor` + `hubCommissionMinor` is the whole fee charged on top of the offer `amount`.",
+            "type": "object",
+            "properties": {
+                "serviceFeeMinor": {
+                    "description": "The platform service fee at this price. Without a hub this is the whole fee; with one it no longer includes the hub's commission.",
+                    "type": "string",
+                    "pattern": "^[0-9]{1,30}$"
+                },
+                "hubCommissionMinor": {
+                    "description": "The hub's own commission line. Absent (not \"0\") when the sender has no hub; show it as its own line, never inside the service fee.",
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,29}$"
+                }
+            },
+            "required": ["serviceFeeMinor"]
+        },
+        "OfferFeePreview": {
+            "description": "Answer of `GET /v2/deliveries/{id}/negotiation/fee?priceMinor=`: the fee on a price the sender is about to propose. A first-party app route (not a partner route). 422 `OFFER_OUT_OF_BOUNDS` when the price is outside the job's range. Amounts are integer minor units as decimal strings in `currency`.",
+            "type": "object",
+            "properties": {
+                "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+                "priceMinor": { "type": "string", "pattern": "^[0-9]{1,30}$" },
+                "serviceFeeMinor": {
+                    "$ref": "#/$defs/CustomerOfferFeeLines/properties/serviceFeeMinor"
+                },
+                "hubCommissionMinor": {
+                    "$ref": "#/$defs/CustomerOfferFeeLines/properties/hubCommissionMinor"
+                },
+                "totalMinor": {
+                    "description": "`priceMinor` + `serviceFeeMinor` + `hubCommissionMinor`.",
+                    "type": "string",
+                    "pattern": "^[0-9]{1,30}$"
+                }
+            },
+            "required": ["currency", "priceMinor", "serviceFeeMinor", "totalMinor"]
         }
     }
 }

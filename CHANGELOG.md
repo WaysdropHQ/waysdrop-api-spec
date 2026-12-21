@@ -1,5 +1,12 @@
 # Changelog
 
+## Offer fee lines and sign-up country error (2026-12-21, server #1390 and `origin/v2`)
+
+- **Who:** first-party clients (app, web). Additive; no partner route changes. Listed here so every client reads one shape.
+
+1. **`hubCommissionMinor`** (`CustomerOfferFeeLines`, `OfferFeePreview` in `schemas/responses.json`): on each offer the sender sees (`GET /v2/deliveries/{id}/negotiation`, `GET /v2/requests/{id}/offers`) and in `GET /v2/deliveries/{id}/negotiation/fee`. An integer-minor-units string, in the offer's currency, **absent when the sender has no hub**. `serviceFeeMinor` no longer includes it, so `serviceFeeMinor + hubCommissionMinor` is the whole fee. Show them as two lines; treat a missing `hubCommissionMinor` as zero.
+2. **`SIGNUP_COUNTRY_UNAVAILABLE`** (`SignupCountryErrorCode` in `schemas/enums.json`, error shape `SignupCountryUnavailableError` in `schemas/common.json`): 400 on `POST /auth/user/signup`, `POST /auth/user/verify-otp`, and a first Google or Apple sign-in (`/auth/user/google/mobile`, `/auth/user/apple/mobile`) for a country that is not active. `details.countryCode` is the refused country; `message` is shown as is. It is the only `SIGNUP_COUNTRY_*` code: the onboarding step uses a separate 400 `COUNTRY_UNAVAILABLE`.
+
 ## Private delivery photos (2026-12-14, server `v2-srv-private-photos`)
 
 - **Who:** anyone who reads or stores `image` of a package or of `proofs[]`, or `proofImage` of the `delivery.reassignment.collected` webhook. **Breaking if you store those addresses.**

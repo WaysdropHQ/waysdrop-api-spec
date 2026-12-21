@@ -63,6 +63,11 @@
                 "NEEDS_SUPPORT"
             ]
         },
+        "SignupCountryErrorCode": {
+            "description": "`details.code` of a 400 on first-party sign-up when the home country is not one Waysdrop operates in yet: `POST /auth/user/signup`, `POST /auth/user/verify-otp`, and the first Google or Apple sign-in (`POST /auth/user/google/mobile`, `POST /auth/user/apple/mobile`) that would create a new account. Not a partner route. `details.countryCode` is the ISO 3166-1 alpha-2 country that was refused (the number's own country when it differs from the one sent); the top-level `message` is shown to the person as is (\"Waysdrop isn't available in <country> yet.\"). The check runs before an OTP is sent. `SIGNUP_COUNTRY_UNAVAILABLE` is the only member. A malformed or inactive `countryCode` on `PUT /auth/user/onboarding` is a separate 400 `COUNTRY_UNAVAILABLE`. Treat an unknown value as a plain 400.",
+            "type": "string",
+            "enum": ["SIGNUP_COUNTRY_UNAVAILABLE"]
+        },
         "RouteType": {
             "type": "string",
             "enum": ["INTRA_CITY", "INTER_CITY", "INTER_STATE", "INTER_COUNTRY"]
