@@ -2520,7 +2520,8 @@ paths:
                 with 403 `PASSWORD_LOGIN_REQUIRED`: that shopper orders in the Waysdrop app.
 
                 **Errors:** 400 `LOGIN_CODE_INVALID`, `CONTACT_REQUIRED`, `code must be 6 digits`; 403 `STORE_NOT_TRADING`,
-                `PASSWORD_LOGIN_REQUIRED`; 404 `STORE_NOT_FOUND`; 429 `LOGIN_RATE_LIMITED`; auth as `createOrUpdatePackage`.
+                `PASSWORD_LOGIN_REQUIRED` (also `ACCOUNT_BANNED` or `ACCOUNT_UNAVAILABLE` for an account Waysdrop refuses);
+                404 `STORE_NOT_FOUND`; 429 `LOGIN_RATE_LIMITED`; auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
             parameters:
@@ -2610,7 +2611,7 @@ paths:
         post:
             tags: [Storefront]
             operationId: createStorefrontOrder
-            x-billable: false
+            x-billable: true
             x-error-codes: [ADDRESS_PIN_MISMATCH, ADDRESS_REQUIRED, DELIVERY_OPTIONS_INVALID, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_STOCK, ITEM_REQUIRED, PAYMENT_START_FAILED, PAYMENT_UNAVAILABLE, PHONE_REQUIRED, PICKUP_BRANCH_MISMATCH, POD_UNAVAILABLE, PRODUCT_NOT_FOUND, PROMO_RATE_LIMITED, RETURN_URL_NOT_ALLOWED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, TOTAL_CHANGED]
             x-rate-limit:
                 limit: 60
@@ -2642,9 +2643,14 @@ paths:
                 together. **Coming back to `returnUrl` is not proof of payment**: read the order, or wait for `checkout.paid`.
 
                 **Errors:** the quote's errors, and: 401 `SHOPPER_TOKEN_INVALID`; 403 `PHONE_REQUIRED`, `STORE_NOT_TRADING`;
-                409 `TOTAL_CHANGED` and the idempotency codes; 422 `ADDRESS_REQUIRED`, `RETURN_URL_NOT_ALLOWED`,
-                `POD_UNAVAILABLE`, `INSUFFICIENT_STOCK`, `PAYMENT_UNAVAILABLE` and the checkout's other refusals; 503
-                `PAYMENT_START_FAILED`; auth as `createOrUpdatePackage`.
+                409 `TOTAL_CHANGED`, `INSUFFICIENT_STOCK` (`details.stores` names the short lines), the checkout's other
+                409 refusals when an item stopped being sellable since the quote (`PRODUCT_UNAVAILABLE`,
+                `STORE_UNAVAILABLE`), `POD_UNAVAILABLE` when pay on delivery was switched off since the quote, and the
+                idempotency codes; 422 `ADDRESS_REQUIRED`, `RETURN_URL_NOT_ALLOWED`, `POD_UNAVAILABLE`,
+                `PAYMENT_UNAVAILABLE` and the checkout's other refusals; 503 `PAYMENT_START_FAILED`; auth as
+                `createOrUpdatePackage`.
+
+                **Billing:** billable (each 2xx is metered).
             security:
                 - ApiKeyAuth: []
                   ShopperToken: []
@@ -2802,7 +2808,7 @@ paths:
         post:
             tags: [Storefront]
             operationId: bookStorefrontReturn
-            x-billable: false
+            x-billable: true
             x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_FUNDS, ORDER_NOT_FOUND, PHONE_REQUIRED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, RETURN_FEE_DUE, RETURN_IN_APP, RETURN_NOT_ELIGIBLE, RETURN_TERMS_CHANGED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND]
             x-rate-limit:
                 limit: 30
@@ -2825,6 +2831,8 @@ paths:
                 403 `PHONE_REQUIRED`; 404 `ORDER_NOT_FOUND`, `QUOTE_NOT_FOUND`, `STORE_NOT_FOUND`; 409 `RETURN_FEE_DUE`,
                 `RETURN_IN_APP`, `RETURN_NOT_ELIGIBLE` (`details.reason`), `RETURN_TERMS_CHANGED` (quote again) and the
                 idempotency codes; 410 `QUOTE_EXPIRED`; auth as `createOrUpdatePackage`.
+
+                **Billing:** billable (each 2xx is metered).
             security:
                 - ApiKeyAuth: []
                   ShopperToken: []
@@ -9437,7 +9445,7 @@ components:
                 IDEMPOTENCY_REQUEST_IN_PROGRESS: "409: The first request with this Idempotency-Key is still running (Retry-After: 2)."
                 IDEMPOTENCY_RESPONSE_UNAVAILABLE: "409: The request already succeeded but its stored answer was too large to keep; read the result instead."
                 INSUFFICIENT_FUNDS: "402: The merchant wallet cannot cover the delivery (details.walletCurrency); nothing was charged."
-                INSUFFICIENT_STOCK: "422: Storefront order: an item no longer has enough stock (details name the line)."
+                INSUFFICIENT_STOCK: "409: Storefront order: an item no longer has enough stock since the quote (details.stores names the lines)."
                 INTERNAL_ERROR: "500: unexpected server error."
                 INVALID_CURSOR: "400: The page cursor is malformed, tampered or from another listing."
                 ITEM_REQUIRED: "422: Storefront bag: an item has neither variantId nor productId (details.item)."
