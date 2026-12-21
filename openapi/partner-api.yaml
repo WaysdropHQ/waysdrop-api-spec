@@ -2108,10 +2108,12 @@ paths:
                 scope: Per route, keyed on the client IP for API-key callers.
             summary: Live offers that checkout applies by itself, ending soonest first
             description: |
-                Only offers that apply in the bag by themselves. **Discount codes are never listed** (a store cannot mark
-                a code as public, so any code may be private). Offers that work only in the Waysdrop app are left out, so
-                a page can be shorter than `limit`; keep paging while `nextCursor` is set. `audience: PAST_BUYERS` needs a
-                buyer with a delivered order from the store. Amounts are in `currency` (default the store's) and follow
+                Only offers that apply in the bag by themselves, and **only offers your store pays for**: Waysdrop-funded
+                offers never apply on your site, so they are never listed. **Discount codes are never listed** (a store
+                cannot mark a code as public, so any code may be private). Only the audiences `EVERYONE` and `PAST_BUYERS`
+                are listed: offers for one shopper, for new customers or for the Waysdrop app only are left out, so a page
+                can be shorter than `limit`; keep paging while `nextCursor` is set. `audience: PAST_BUYERS` needs a buyer
+                with a delivered order from the store. Amounts are in `currency` (default the store's) and follow
                 the same rule as product prices (422 `CURRENCY_UNAVAILABLE`).
 
                 **Errors:** 403 `STORE_NOT_TRADING` (the store is suspended by Waysdrop or switched off); 404 `STORE_NOT_FOUND`; 422 `CURRENCY_UNAVAILABLE`; 400 `INVALID_CURSOR`; auth as `createOrUpdatePackage`.
@@ -2220,10 +2222,12 @@ paths:
                 you last read it; a count your shop made before those sales would put them back and could oversell.
 
                 **Compare-and-set with `expected`.** Send `expected`, the `available` you last read (`listStorefrontBranchStock`).
-                The row is set only if the count is still that, checked under the same lock checkout takes. Otherwise the
-                row is `CONFLICT` with `error.code` `STOCK_CHANGED`, nothing is written, and `available` is the count this
-                push found: take off what was sold since, then send again with that figure as `expected`. A row already at
-                its figure is `UNCHANGED`, whatever `expected` says.
+                The row is set only if the `available` Waysdrop lists is still that, read under the same lock checkout
+                takes. `expected` is compared with the listed `available`, not the row's own count: for a variant capped by
+                its product that is min(product, variant). Otherwise the row is `CONFLICT` with `error.code`
+                `STOCK_CHANGED`, nothing is written, and `available` is the current `available` read under that lock: take
+                off what was sold since, then send again with that figure as `expected`. A row already at its figure is
+                `UNCHANGED`, whatever `expected` says.
 
                 **Row by row.** The answer is 200 even when rows fail. Each row is `UPDATED`, `UNCHANGED`, `CONFLICT` or
                 `FAILED` with `error.code` (`StorefrontStockRowErrorCode`); `index` is its place in your request.
@@ -7515,7 +7519,7 @@ components:
                 audience:
                     type: string
                     enum: [EVERYONE, PAST_BUYERS]
-                    description: "`PAST_BUYERS`: only buyers with a delivered order from this store."
+                    description: "Only these two are listed. `PAST_BUYERS`: only buyers with a delivered order from this store."
                 endsAt:
                     type: [string, "null"]
                     format: date-time
@@ -7564,7 +7568,7 @@ components:
                     type: integer
                     minimum: 0
                     maximum: 1000000
-                    description: The `available` you last read. Given, the row is set only if the count is still that (else `CONFLICT`, `STOCK_CHANGED`).
+                    description: The `available` you last read (as listed, so min(product, variant) for a variant capped by its product). Given, the row is set only if the listed `available` is still that, read under the lock (else `CONFLICT`, `STOCK_CHANGED`).
         StorefrontStockPushRequest:
             type: object
             additionalProperties: false
@@ -7590,7 +7594,7 @@ components:
             description: Why one stock row was not set (`items[].error.code`). Not an HTTP error code. New values can appear.
             enum: [STOCK_CHANGED, NOT_FOUND, AMBIGUOUS_SKU, VARIANT_REQUIRED, DUPLICATE_ROW, ONE_IDENTIFIER, TRY_AGAIN, REFUSED]
             x-enum-descriptions:
-                STOCK_CHANGED: "CONFLICT row: the count is no longer `expected`; nothing was written and `available` is the count found."
+                STOCK_CHANGED: "CONFLICT row: the listed `available` is no longer `expected`; nothing was written and `available` is the current listed figure, read under the lock."
                 NOT_FOUND: "The branch has no such product or variant."
                 AMBIGUOUS_SKU: "Two items have this SKU: send `variantId`."
                 VARIANT_REQUIRED: "The product is counted per variant: send the variant's SKU or id."
@@ -7611,7 +7615,7 @@ components:
                     enum: [UPDATED, UNCHANGED, CONFLICT, FAILED]
                 available:
                     type: [integer, "null"]
-                    description: The count now; on a `CONFLICT`, the count this push found (null = not counted).
+                    description: The count now; on a `CONFLICT`, the current `available` as listed (min(product, variant) for a capped variant), read under the lock (null = not counted).
                 error:
                     anyOf:
                         - $ref: "#/components/schemas/StorefrontRowError"
