@@ -152,13 +152,8 @@
                 "method": { "type": "string" },
                 "timestamp": { "type": "string", "format": "date-time" },
                 "path": { "type": "string" },
-                "url": { "type": "string" },
                 "message": {},
-                "details": { "type": "object" },
-                "environment": { "type": "string" },
-                "ip": { "type": "string" },
-                "health": { "type": "string" },
-                "quota": { "type": "object" }
+                "details": { "type": "object" }
             },
             "required": ["statusCode", "message"]
         },

@@ -4,7 +4,6 @@
     "method": "POST",
     "timestamp": "2026-11-17T09:30:00.000Z",
     "path": "/api/request",
-    "url": "https://api.waysdrop.com/api/request",
     "message": "The pin is far from the address you entered. Please confirm the pin on the map.",
     "details": {
         "code": "ADDRESS_PIN_MISMATCH",
@@ -15,8 +14,5 @@
             "lng": 3.47,
             "formattedAddress": "45 Admiralty Way, Lekki Phase 1, Lagos, Nigeria"
         }
-    },
-    "environment": "live",
-    "ip": "203.0.113.10",
-    "health": "https://api.waysdrop.com/health/status"
+    }
 }

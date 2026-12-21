@@ -1,5 +1,16 @@
 # Changelog
 
+## Spec brought back in line with the server (2026-12-21, server `origin/main` abc3755)
+
+- **Who:** partners and SDK authors. No server change: the spec now says what the server already does.
+
+1. **`POST /api/request` takes an optional `Idempotency-Key`.** A retry with the same key (per API key and route, any non-empty text, trimmed and hashed) returns the first delivery and charges nothing again. Unlike the required key it never answers 409 `IDEMPOTENCY_KEY_REUSED` or `IDEMPOTENCY_KEY_INVALID`, sends no `Idempotent-Replayed` header, and has no 24-hour limit. Without it every call creates. The intro table no longer says `/api` writes are not idempotent: `POST /api/deliveries` and the Storefront writes (stock `PUT`, `products/sync`, place order, book return) require the key.
+2. **Webhook v2 catalogue.** `delivery.partially_delivered`, `delivery.failed`, `delivery.stop.arrived|completed|failed` and `delivery.plan.changed` are sent today (status `emitted`). `payment.failed` is reserved: subscribable but not sent today. The v2 README no longer says all six SDKs expose `verifyWebhook`: SDK helpers verify the legacy `x-waysdrop-signature` only, and v2 verification comes in SDK 2.3.0 (the manual steps stay).
+3. **Webhook routes:** the `x-feature-flag: PARTNER_WEBHOOKS_V2` markers and every `404 FEATURE_DISABLED` line are gone (the flag was removed); `FEATURE_DISABLED` leaves `ErrorCode`.
+4. **`ApiErrorResponse`** is exactly what the server sends: `statusCode`, `correlationId`, `method`, `timestamp`, `path` (no query string), `message`, `details`. `url`, `environment`, `ip` and `health` are removed (they stopped in AS-9 and row 323 B13), and so are the top-level `quota` in `schemas/common.json` and `details.statusCode` / `details.message` (the quota sits in `details.quota`). The two error fixtures follow.
+5. **Enums.** `DeliveryType` is `P2P`, `ORDER`, `ERRAND` (it listed `STORE` and `PERSONAL`). `RouteType` is `INTER_CITY`, `INTER_STATE`, `INTER_REGION` (deprecated), `INTER_COUNTRY`, `INTER_CONTINENT`; there is no `INTRA_CITY`. `ErrorCode` gains `API_KEY_ROUTE_NOT_ALLOWED` (403: a key calling a route outside the Partner API).
+6. **`POST /api/request/{deliveryId}/cancel`:** the `LEGACY` branch is described as a delivery created before B115, not as a legacy engine.
+
 ## Team members: owner accounts only, branch scope codes (2026-12-21, server #1485, #1487, #1490, #1471, #1473)
 
 - **Who:** first-party app (store owners, branch and team members). Additive; no partner route changes.
