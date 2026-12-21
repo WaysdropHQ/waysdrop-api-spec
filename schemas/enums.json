@@ -104,6 +104,15 @@
                 "checkout.paid"
             ],
             "description": "Legacy webhook event names ({event, data} format, x-waysdrop-signature). v2 event types are in schemas/webhooks/v2/catalogue.json."
+        },
+        "StoreOnboardingErrorCode": {
+            "description": "`details.code` of a 409 on `PUT /auth/user/onboarding` with `type: \"Store\"` (first-party app, not a partner route), multi-store phase 3 (server #1469). The step only writes a store still `ONBOARDING`, never one that finished onboarding. `STORE_NOT_ONBOARDING`: the `profileId` sent names one of the caller's stores that is already set up. `STORE_ONBOARDING_NONE`: no `profileId` and every store of the caller is already set up. Clients treat both as \"already done\" and move on (a repeat of the step). `STORE_ONBOARDING_AMBIGUOUS`: no `profileId` and the caller has several stores still `ONBOARDING`; send `profileId`. A `profileId` that is not one of the caller's own live MAIN stores is a plain 404 `Store not found`. A caller with no store yet gets one created, as before. Treat an unknown value as a plain 409.",
+            "type": "string",
+            "enum": [
+                "STORE_NOT_ONBOARDING",
+                "STORE_ONBOARDING_NONE",
+                "STORE_ONBOARDING_AMBIGUOUS"
+            ]
         }
     }
 }
