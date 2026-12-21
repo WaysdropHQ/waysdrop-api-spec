@@ -155,10 +155,12 @@
             "additionalProperties": false,
             "properties": {
                 "mainProfileId": { "type": "string", "format": "uuid" },
-                "branches": { "type": "array", "items": { "$ref": "#/$defs/AdminStoreStructureBranch" } },
-                "team": { "type": "array", "items": { "$ref": "#/$defs/AdminStoreStructureTeamMember" } }
+                "branches": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/AdminStoreStructureBranch" } },
+                "branchesTruncated": { "description": "The store has more than 200 branches in the member's countries: only the first 200 (oldest first) are listed.", "type": "boolean" },
+                "team": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/AdminStoreStructureTeamMember" } },
+                "teamTruncated": { "description": "More than 200 active team entries: only the first 200 are listed.", "type": "boolean" }
             },
-            "required": ["mainProfileId", "branches", "team"]
+            "required": ["mainProfileId", "branches", "branchesTruncated", "team", "teamTruncated"]
         },
         "AdminStoreStructureBranch": {
             "description": "One live branch of the store, oldest first.",
@@ -184,12 +186,15 @@
                 },
                 "sameHoursAsMain": { "description": "The branch uses the main store's opening hours.", "type": "boolean" },
                 "allowBranchPriceEdit": { "description": "Branch staff may change prices of linked products here.", "type": "boolean" },
-                "payeeWalletProfileId": {
-                    "description": "The profile whose wallet gets this branch's order money: the branch itself when the owner switched its payouts to the branch, else the main store.",
-                    "type": ["string", "null"],
-                    "format": "uuid"
-                },
-                "payeeWalletName": { "description": "That profile's name.", "type": ["string", "null"] }
+                "branchPaymentSetting": {
+                    "description": "The owner's payout setting for this branch, not the payee of any order: each order's payee is fixed per order when it is placed. Read an order for where its money went.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "paysBranchWallet": { "description": "The owner chose to pay this branch's orders into the branch's own wallet (else the main store's).", "type": "boolean" }
+                    },
+                    "required": ["paysBranchWallet"]
+                }
             },
             "required": [
                 "profileId",
@@ -199,8 +204,7 @@
                 "linkedProductCount",
                 "sameHoursAsMain",
                 "allowBranchPriceEdit",
-                "payeeWalletProfileId",
-                "payeeWalletName"
+                "branchPaymentSetting"
             ]
         },
         "AdminStoreStructureTeamMember": {
