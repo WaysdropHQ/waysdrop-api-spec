@@ -10,7 +10,7 @@ Licensed under the [MIT License](LICENSE).
 
 | Path                          | Description                                                |
 | ----------------------------- | ---------------------------------------------------------- |
-| `openapi/partner-api.yaml`    | Partner API — `/api/*` (22 ops), `/v2/webhooks` (12); OpenAPI 3.1. No shopping routes (403 for API keys) |
+| `openapi/partner-api.yaml`    | Partner API — `/api/*` (22 ops), Storefront `/api/stores` (18 ops), `/v2/webhooks` (12); OpenAPI 3.1. No other shopping routes (403 for API keys) |
 | `openapi/oauth-protocol.yaml` | OAuth / OIDC protocol — discovery, token, userinfo, revoke |
 | `openapi/widget.yaml`         | Widget API — every `/widget/*` route the embeddable widget calls (public key), and the widget.js events |
 | `schemas/common.json`         | Shared types (`DisplayMoney`, envelopes, errors)           |
@@ -18,7 +18,7 @@ Licensed under the [MIT License](LICENSE).
 | `schemas/responses.json`      | Response DTO shapes                                        |
 | `schemas/oauth/`              | OAuth discovery, token, userinfo, error schemas            |
 | `schemas/webhooks/`           | Legacy `{event, data}` webhook envelope + event payloads   |
-| `schemas/webhooks/v2/`        | Webhooks v2: envelope, catalogue, 24 per-type schemas, signature docs (`README.md`) |
+| `schemas/webhooks/v2/`        | Webhooks v2: envelope, catalogue, 29 per-type schemas, signature docs (`README.md`) |
 | `schemas/fixtures/`           | Schemas of the shared test-vector files                    |
 | `fixtures/`                   | Shared test vectors (signatures, OAuth, envelopes, errors, webhook v2 events); `manifest.json` maps each to its schema |
 | `scripts/`                    | Zero-dependency validation (`selftest`, `lint-openapi`, `validate-fixtures`, signature vectors) and export helpers |

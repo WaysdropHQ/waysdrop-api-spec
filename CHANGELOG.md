@@ -1,5 +1,22 @@
 # Changelog
 
+## `wallet:spend` is switched in the API dashboard (2026-12-21, server `v2-srv-374-wallet-spend`)
+
+- **Who:** partners who pay with `WALLET`. Wording only; no request or answer of the Partner API changes.
+
+1. **Where it is turned on.** The account owner switches `wallet:spend` per secret key in the API dashboard (API keys, the key, Security, *Wallet payments*). On asks for the password or a 6-digit code first; off does not, and the next request that pays with `WALLET` is refused with 403 `API_KEY_SCOPE_REQUIRED`. Public keys never have it. Each change is emailed to the owner and listed on the key. Waysdrop support can also change it on request, with the same email.
+2. **Nothing changes for existing keys.** A key that has the scope keeps it; new keys start without it, as before.
+
+## Storefront API (2026-12-21, server releases 67-70, API 3.1.0)
+
+- **Who:** shops that sell their own Waysdrop store on their own website. Additive: nothing existing changes.
+
+1. **18 new operations under `/api/stores`** (tag `Storefront`, secret key only): stores, branches, products, offers, branch stock (read and push with `expected` compare-and-set), product sync by SKU, bag quote, shopper sign-in by code (`X-Shopper-Token`, new scheme `ShopperToken`), orders with a hosted payment page, order reads, and returns the store pays for. An unknown body or query field is 400 on these routes (other `/api/*` routes still strip it).
+2. **New error codes** in `ErrorCode` (`STORE_NOT_FOUND`, `STORE_NOT_TRADING`, `SHOPPER_TOKEN_INVALID`, `TOTAL_CHANGED`, `RETURN_FEE_DUE` and others), plus the idempotency codes that were described but missing from the enum. Row results of stock pushes and product syncs have their own codes (`StorefrontStockRowErrorCode`: `STOCK_CHANGED`, `DUPLICATE_ROW`, ...; `StorefrontSyncRowErrorCode`). Refused bag codes say why (`StorefrontCodeRefusal`, e.g. `STORE_FUNDED_ONLY`).
+3. **Five new webhook v2 types:** `product.updated`, `product.deleted`, `inventory.updated`, `offer.updated`, `store.updated` (objects `product`, `inventory`, `offer`, `store`). An event says what changed; read the rest from the API. `store.updated` with `reload` names lists to read again, and is also sent to endpoints that subscribe to the product or inventory events. Schemas, fixtures and catalogue entries added.
+4. **`order.ready` is now sent** (it was listed as reserved).
+5. **Billing:** placing an order (`createStorefrontOrder`) and booking a return (`bookStorefrontReturn`) are billable (each 2xx is metered); every other Storefront call is not. A sold-out item at placement is 409 `INSUFFICIENT_STOCK`.
+
 ## Offer fee lines and sign-up country error (2026-12-21, server #1390 and `origin/v2`)
 
 - **Who:** first-party clients (app, web). Additive; no partner route changes. Listed here so every client reads one shape.

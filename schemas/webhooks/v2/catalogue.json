@@ -146,8 +146,8 @@
       "type": "order.ready",
       "object": "order",
       "description": "The order is ready for pickup.",
-      "emittedWhen": "Ready for pickup.",
-      "status": "reserved",
+      "emittedWhen": "The store marks the order ready for the courier or for collection.",
+      "status": "emitted",
       "schema": "order.ready.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/order.ready.json"
     },
@@ -222,6 +222,51 @@
       "status": "emitted",
       "schema": "ping.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/ping.json"
+    },
+    {
+      "type": "product.updated",
+      "object": "product",
+      "description": "A product of your store is new, changed, or no longer on sale.",
+      "emittedWhen": "Within about 10 s of a product being created, edited, published or unpublished (one event per product per look, at most 200 a look per store, else store.updated reload products).",
+      "status": "emitted",
+      "schema": "product.updated.v1.json",
+      "fixture": "../../../fixtures/webhooks/v2/product.updated.json"
+    },
+    {
+      "type": "product.deleted",
+      "object": "product",
+      "description": "A product of your store was deleted.",
+      "emittedWhen": "Within about 10 s of a product being deleted.",
+      "status": "emitted",
+      "schema": "product.deleted.v1.json",
+      "fixture": "../../../fixtures/webhooks/v2/product.deleted.json"
+    },
+    {
+      "type": "inventory.updated",
+      "object": "inventory",
+      "description": "What a branch can sell of one product or variant changed.",
+      "emittedWhen": "Within about 10 s of what a branch can sell of an item changing (at most 200 a look per store, else store.updated reload inventory).",
+      "status": "emitted",
+      "schema": "inventory.updated.v1.json",
+      "fixture": "../../../fixtures/webhooks/v2/inventory.updated.json"
+    },
+    {
+      "type": "offer.updated",
+      "object": "offer",
+      "description": "An offer started, changed or ended.",
+      "emittedWhen": "Within about 10 s of an offer starting, changing or ending.",
+      "status": "emitted",
+      "schema": "offer.updated.v1.json",
+      "fixture": "../../../fixtures/webhooks/v2/offer.updated.json"
+    },
+    {
+      "type": "store.updated",
+      "object": "store",
+      "description": "The store or a branch changed, or a list must be read again (`reload`). Also sent to endpoints for the product and inventory events.",
+      "emittedWhen": "The store or a branch changed; a list overflowed; or an endpoint for these events was created, enabled or subscribed to more of them (reload all three).",
+      "status": "emitted",
+      "schema": "store.updated.v1.json",
+      "fixture": "../../../fixtures/webhooks/v2/store.updated.json"
     }
   ]
 }
