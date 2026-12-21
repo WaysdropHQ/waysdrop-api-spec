@@ -496,6 +496,216 @@
             "required": [
                 "type"
             ]
+        },
+        "BorderMoney": {
+            "description": "Row 114 (T5) money on the first-party border allowance routes (not partner routes): integer minor units as a decimal string in `currency`. Parse with a big-integer type, never a float. Same shape as the server's `MoneyWire`.",
+            "type": "object",
+            "properties": {
+                "amountMinor": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,30}$"
+                },
+                "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                }
+            },
+            "required": ["amountMinor", "currency"]
+        },
+        "BorderPhotoLink": {
+            "description": "A receipt photo behind a signed link. `path` is relative to the API base (`/border-receipts/photos/{id}?t=...`), needs no session and works for anyone who holds it until `expiresAt` (5 minutes), then 403. Read the allowance again for a fresh link; never store, log or share it.",
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "path": {
+                    "type": "string",
+                    "pattern": "^/border-receipts/photos/"
+                },
+                "expiresAt": {
+                    "type": "string",
+                    "format": "date-time"
+                }
+            },
+            "required": ["id", "path", "expiresAt"]
+        },
+        "BorderClaim": {
+            "description": "One courier's claim on a border allowance, with its receipt. Staff decide every claim; there is no automatic approval.",
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "enums.json#/definitions/BorderClaimStatus"
+                },
+                "receipt": {
+                    "description": "What the receipt shows, in its own currency.",
+                    "$ref": "#/$defs/BorderMoney"
+                },
+                "amount": {
+                    "description": "What is asked for, in the allowance's currency: the receipt at the rate when it was sent (rounded down), and never more than was left then.",
+                    "$ref": "#/$defs/BorderMoney"
+                },
+                "approved": {
+                    "description": "APPROVED only: what staff approved and paid, at most `amount`. Null otherwise.",
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/BorderMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "note": {
+                    "description": "The courier's note.",
+                    "type": ["string", "null"],
+                    "maxLength": 300
+                },
+                "rejectionNote": {
+                    "description": "REJECTED only: staff's reason, shown to the courier and the sender.",
+                    "type": ["string", "null"]
+                },
+                "photos": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/BorderPhotoLink"
+                    },
+                    "minItems": 1,
+                    "maxItems": 3
+                },
+                "createdAt": {
+                    "type": "string",
+                    "format": "date-time"
+                }
+            },
+            "required": ["id", "status", "receipt", "amount", "approved", "note", "rejectionNote", "photos", "createdAt"]
+        },
+        "BorderAllowance": {
+            "description": "Answer of `GET`/`POST /v2/deliveries/{id}/border-allowance` (the sender: every claim), `GET /v2/courier/jobs/{id}/border-allowance` and `POST /v2/courier/jobs/{id}/border-allowance/claims` (a courier: only their own claims). First-party app routes, not partner routes. The totals always count every claim. `amount` = `paidOut` + `refunded` + what is still held; a SETTLED allowance holds nothing.",
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "deliveryId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "enums.json#/definitions/BorderAllowanceStatus"
+                },
+                "amount": {
+                    "description": "What the sender paid in, in the delivery's currency.",
+                    "$ref": "#/$defs/BorderMoney"
+                },
+                "paidOut": {
+                    "description": "Approved claims, paid to couriers' wallets.",
+                    "$ref": "#/$defs/BorderMoney"
+                },
+                "refunded": {
+                    "description": "Given back to the sender's wallet when it settled.",
+                    "$ref": "#/$defs/BorderMoney"
+                },
+                "available": {
+                    "description": "What a courier can still claim: not paid out and not waiting for staff. 0 once SETTLED.",
+                    "$ref": "#/$defs/BorderMoney"
+                },
+                "claimsCloseAt": {
+                    "description": "Set when the delivery ended after collection (48 hours later). Claims close then; the rest goes back once no claim waits. Null while the delivery runs, and when it ended before collection (refunded at once).",
+                    "type": ["string", "null"],
+                    "format": "date-time"
+                },
+                "claims": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/BorderClaim"
+                    },
+                    "maxItems": 10
+                }
+            },
+            "required": ["id", "deliveryId", "status", "amount", "paidOut", "refunded", "available", "claimsCloseAt", "claims"]
+        },
+        "BorderAllowanceLimit": {
+            "description": "Answer of `GET /v2/deliveries/{id}/border-allowance/limit`: the most the sender may pay in on this delivery now, in its currency. Staff set it per currency (USD's, converted at the current rate, for currencies without their own).",
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "$ref": "#/$defs/BorderMoney"
+                }
+            },
+            "required": ["limit"]
+        },
+        "AdminBorderClaim": {
+            "description": "Staff view of a claim: items of `GET /v2/admin/border-claims` (PENDING only, oldest first, cursor pages, within the member's countries) and the answer of `POST /v2/admin/border-claims/{claimId}/review`. Permission `Tracking.ErrandReceipts.Approve` on both.",
+            "allOf": [
+                {
+                    "$ref": "#/$defs/BorderClaim"
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "deliveryId": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "trackingId": {
+                            "type": ["string", "null"]
+                        },
+                        "courierProfileId": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "payeeProfileId": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "courier": {
+                            "description": "Who sent the claim.",
+                            "$ref": "#/$defs/BorderProfileName"
+                        },
+                        "payee": {
+                            "description": "Whose wallet an approval pays: the same courier, or their courier company.",
+                            "$ref": "#/$defs/BorderProfileName"
+                        },
+                        "fxRate": {
+                            "description": "Allowance units per 1 receipt unit, saved when the claim was sent (decimal string).",
+                            "type": "string"
+                        },
+                        "allowance": {
+                            "description": "What the sender paid in.",
+                            "$ref": "#/$defs/BorderMoney"
+                        },
+                        "available": {
+                            "description": "What is left on the allowance besides waiting claims.",
+                            "$ref": "#/$defs/BorderMoney"
+                        },
+                        "reviewedAt": {
+                            "type": ["string", "null"],
+                            "format": "date-time"
+                        }
+                    },
+                    "required": ["deliveryId", "trackingId", "courier", "payee", "fxRate", "allowance", "available", "reviewedAt"]
+                }
+            ]
+        },
+        "BorderProfileName": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "name": {
+                    "type": ["string", "null"]
+                }
+            },
+            "required": ["id", "name"]
         }
     }
 }
