@@ -441,6 +441,28 @@
                 "toName",
                 "creditReference"
             ]
+        },
+        "UserOnboardingStoreFields": {
+            "description": "The store fields of the body of `PUT /auth/user/onboarding` (first-party app, user JWT; not a partner route) added by multi-store phase 3 (server #1469). Only the fields this change adds are listed; the rest of the body is unchanged. With `type: \"Store\"`, the step writes the store `profileId` names, which must be one of the caller's own MAIN stores still `ONBOARDING`; without it, the caller's one store still `ONBOARDING`. Errors: `StoreOnboardingErrorCode` (enums.json, 409) and 404 `Store not found`. Creation and this step take the same per-user lock, so two at once never make two stores.",
+            "type": "object",
+            "properties": {
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "Store",
+                        "Courier",
+                        "Personal"
+                    ]
+                },
+                "profileId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Store only: which of the caller's ONBOARDING MAIN stores to set up (the `profile.id` from `POST /profile`). Optional when the caller has exactly one."
+                }
+            },
+            "required": [
+                "type"
+            ]
         }
     }
 }

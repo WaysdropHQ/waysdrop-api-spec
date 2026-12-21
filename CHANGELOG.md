@@ -1,5 +1,12 @@
 # Changelog
 
+## Several stores per owner: onboarding a new store (2026-12-21, server #1469, multi-store phase 3)
+
+- **Who:** first-party app (store owners). Additive; no partner route changes.
+
+1. **`PUT /auth/user/onboarding`** takes an optional **`profileId`** (`UserOnboardingStoreFields` in `schemas/responses.json`): with `type: "Store"`, which of the caller's MAIN stores still `ONBOARDING` to set up. The step never rewrites a store that finished onboarding.
+2. New 409 codes (`StoreOnboardingErrorCode` in `schemas/enums.json`): `STORE_NOT_ONBOARDING`, `STORE_ONBOARDING_NONE` (both mean "already done" to the app) and `STORE_ONBOARDING_AMBIGUOUS` (send `profileId`).
+
 ## Owner transfers between own store wallets (2026-12-21, server `v2-srv-ms-owner-transfer`, multi-store phase 4)
 
 - **Who:** first-party app (store owners) and staff tools (admin). Additive; no partner route changes.
