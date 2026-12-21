@@ -69,7 +69,8 @@ function verify(rawBody, header, secrets, toleranceSec, nowSec) {
     if (!header) return "MISSING_HEADER";
     const usable = secrets.filter((s) => typeof s === "string" && s.length > 0);
     if (!usable.length) return "NO_SECRETS";
-    if (header.length > 1024) return "MALFORMED_HEADER";
+    // ASCII only, and at most 1024 bytes (not characters).
+    if (/[^\x00-\x7f]/.test(header) || Buffer.byteLength(header, "utf8") > 1024) return "MALFORMED_HEADER";
     let t = null;
     const sigs = [];
     for (const part of header.split(",")) {
@@ -191,6 +192,18 @@ function verify(rawBody, header, secrets, toleranceSec, nowSec) {
         {
             name: "header-over-1024-characters",
             header: `${h1},${"x".repeat(1024)}`,
+            secrets: ["whsec_test_secret_1"],
+            now: T,
+        },
+        {
+            name: "non-ascii-header-byte",
+            header: `${h1},x=\u00e9`,
+            secrets: ["whsec_test_secret_1"],
+            now: T,
+        },
+        {
+            name: "header-over-1024-bytes",
+            header: `${h1},x=${"\u00e9".repeat(300)}`,
             secrets: ["whsec_test_secret_1"],
             now: T,
         },
