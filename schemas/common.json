@@ -177,6 +177,28 @@
                 }
             ]
         },
+        "DiscoveryFiltersUnavailableError": {
+            "description": "The 503 of a first-party product list or filter panel while the product filter index is being built. See `DiscoveryFiltersErrorCode` in enums.json for the routes. Sent with a `Retry-After` header of the same seconds.",
+            "allOf": [
+                { "$ref": "#/definitions/ApiErrorResponse" },
+                {
+                    "type": "object",
+                    "properties": {
+                        "statusCode": { "const": 503 },
+                        "code": { "const": "DISCOVERY_FILTERS_UNAVAILABLE" },
+                        "details": {
+                            "type": "object",
+                            "properties": {
+                                "code": { "const": "DISCOVERY_FILTERS_UNAVAILABLE" },
+                                "retryAfterSec": { "type": "integer", "minimum": 1 }
+                            },
+                            "required": ["code", "retryAfterSec"]
+                        }
+                    },
+                    "required": ["details"]
+                }
+            ]
+        },
         "SignupCountryUnavailableError": {
             "description": "The 400 of a first-party sign-up for a country Waysdrop is not in yet. `message` is meant to be shown as is. See `SignupCountryErrorCode` in enums.json for the routes.",
             "allOf": [

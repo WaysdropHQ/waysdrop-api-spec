@@ -1,5 +1,12 @@
 # Changelog
 
+## Discovery filters unavailable while the index is built (2026-12-21, server #1455)
+
+- **Who:** first-party clients (app, web). Additive; no partner route changes.
+
+1. **`DISCOVERY_FILTERS_UNAVAILABLE`** (`DiscoveryFiltersErrorCode` in `schemas/enums.json`, error shape `DiscoveryFiltersUnavailableError` in `schemas/common.json`): 503 on `GET /v2/discovery/feed` and `GET /v2/discovery/search` when the list asks for a filter the server cannot apply exactly before its filter index is built (until now such a filter was quietly dropped and the list came back wider than asked), and on `GET /v2/discovery/facets` and `/facets/{group}` for any query until then (they used to answer an empty panel with `total: 0`). Unfiltered and sort-only lists never get it, and nothing answers it once the index is built.
+2. **When to ask again:** `details.retryAfterSec` (integer seconds, 60 today) and the same `Retry-After` header. Keep the chosen filters, show a calm retry state, retry on your own after that delay and offer a retry button.
+
 ## `wallet:spend` is switched in the API dashboard (2026-12-21, server `v2-srv-374-wallet-spend`)
 
 - **Who:** partners who pay with `WALLET`. Wording only; no request or answer of the Partner API changes.
