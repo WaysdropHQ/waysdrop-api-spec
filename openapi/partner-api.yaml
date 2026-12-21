@@ -7144,7 +7144,7 @@ components:
             enum: [STORE, CUSTOMER, SPLIT]
         StorefrontStore:
             type: object
-            required: [id, name, tag, tagline, logo, description, currency, support, returnPolicy, openNow, takingOrders, opensAt, timezone, openingHours, updatedAt]
+            required: [id, name, tag, tagline, logo, description, currency, support, returnPolicy, openNow, takingOrders, opensAt, closedUntil, timezone, openingHours, updatedAt]
             properties:
                 id:
                     type: string
@@ -7201,10 +7201,14 @@ components:
                     description: null when the store set no hours (it counts as open).
                 takingOrders:
                     type: boolean
-                    description: Switched on, trading and not closed for good. False while suspended, switched off or "Unavailable".
+                    description: Switched on, trading and not closed for good. False while suspended, switched off or "Unavailable", and during a holiday the store planned.
                 opensAt:
                     type: [string, "null"]
                     format: date-time
+                closedUntil:
+                    type: [string, "null"]
+                    format: date-time
+                    description: During a holiday the store planned, when it opens again (or the holiday ends, when no hours follow within a week). Null otherwise.
                 timezone:
                     type: string
                     example: Africa/Lagos
@@ -7218,7 +7222,7 @@ components:
                     description: The newest change of anything this object shows.
         StorefrontBranch:
             type: object
-            required: [id, name, main, address, location, pickup, openNow, takingOrders, opensAt, timezone, openingHours, updatedAt]
+            required: [id, name, main, address, location, pickup, openNow, takingOrders, opensAt, closedUntil, timezone, openingHours, updatedAt]
             properties:
                 id:
                     type: string
@@ -7269,6 +7273,10 @@ components:
                 opensAt:
                     type: [string, "null"]
                     format: date-time
+                closedUntil:
+                    type: [string, "null"]
+                    format: date-time
+                    description: During a holiday the branch planned, when it opens again; null otherwise.
                 timezone:
                     type: string
                 openingHours:
@@ -8106,7 +8114,7 @@ components:
                 opening:
                     type: object
                     description: While the seller is closed, the order is placed and goes to it at `opensAt`.
-                    required: [isOpenNow, opensAt, opensLabel]
+                    required: [isOpenNow, opensAt, opensLabel, closedUntil, closedUntilLabel]
                     properties:
                         isOpenNow:
                             type: [boolean, "null"]
@@ -8115,6 +8123,13 @@ components:
                             format: date-time
                         opensLabel:
                             type: [string, "null"]
+                        closedUntil:
+                            type: [string, "null"]
+                            format: date-time
+                            description: During a holiday the seller planned, when it is back. A seller on holiday takes no orders.
+                        closedUntilLabel:
+                            type: [string, "null"]
+                            description: The same in the seller's time, for display, e.g. "Sun 27 Dec, 8:00 AM".
                 pickup:
                     type: object
                     required: [available, location]

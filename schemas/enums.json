@@ -311,6 +311,28 @@
                 "price_offer.cancelled.v1",
                 "price_offer.used.v1"
             ]
+        },
+        "StoreHolidayErrorCode": {
+            "description": "`code` of an error on the store holiday routes (first-party app, not a partner route). 422 `STORE_HOLIDAY_INVALID` (`details.reason`: `START_INVALID`, `END_INVALID`, `END_NOT_AFTER_START`, `ENDS_IN_PAST`, `TOO_FAR_AHEAD`, `TOO_LONG`), 409 `STORE_HOLIDAY_OVERLAPS` (`details.holidayId`: the one it clashes with), 409 `STORE_HOLIDAY_LIMIT` (20 upcoming), 409 `STORE_HOLIDAY_ENDED` (an ended holiday can't be edited), 404 `STORE_HOLIDAY_NOT_FOUND`, 403 `STORE_PROFILE_REQUIRED`.",
+            "type": "string",
+            "enum": [
+                "STORE_HOLIDAY_INVALID",
+                "STORE_HOLIDAY_OVERLAPS",
+                "STORE_HOLIDAY_LIMIT",
+                "STORE_HOLIDAY_ENDED",
+                "STORE_HOLIDAY_NOT_FOUND",
+                "STORE_PROFILE_REQUIRED"
+            ]
+        },
+        "StoreCourierPickErrorCode": {
+            "description": "`code` of an error on `POST /v2/store/{profileId}/orders/{orderId}/courier-pick` (first-party app, not a partner route). 409 `STORE_PICK_NOT_POSSIBLE` (`details.reason`: a `StoreCourierPickState.refusal` value), 422 `STORE_PICK_COURIER_NOT_ELIGIBLE` (`details.reason`: `NOT_A_COURIER`, `RESTRICTED`, `SELF`, `REFUSED`, `NO_POD`, `NO_LOCATION`), 404 `STORE_ORDER_NOT_FOUND` (not an order of this store), 403 `STORE_PROFILE_REQUIRED`.",
+            "type": "string",
+            "enum": [
+                "STORE_PICK_NOT_POSSIBLE",
+                "STORE_PICK_COURIER_NOT_ELIGIBLE",
+                "STORE_ORDER_NOT_FOUND",
+                "STORE_PROFILE_REQUIRED"
+            ]
         }
     }
 }
