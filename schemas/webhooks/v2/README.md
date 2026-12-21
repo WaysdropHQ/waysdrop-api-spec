@@ -1,6 +1,6 @@
 # Waysdrop webhooks v2 (apiVersion `2026-11-25`)
 
-Normative for the six SDKs and `waysdrop-docs`. Server source: `src/modules/partner-webhooks` (branch `v2-webhooks`), contract `.v2-review/v2/contracts/webhooks.md` v0.2. Dark behind the server flag `PARTNER_WEBHOOKS_V2`, evaluated per partner account.
+Normative for the six SDKs and `waysdrop-docs`. Server source: `src/modules/partner-webhooks`. Always on: there is no flag, and every partner account can create `v2` endpoints.
 
 | File | What it is |
 | --- | --- |
@@ -47,6 +47,7 @@ The legacy `{ event, data }` format (`../envelope.json`, `../events.json`) stays
 - `data.object` is the full snapshot at the time of the event; `data.previous` holds only the changed fields, when known.
 - **Money** is always `{ "amountMinor": "150000", "currency": "NGN" }`: integer minor units **as a decimal string** (it can exceed 2^53). Parse it with a big-integer or decimal type, never a float.
 - **Addresses** are a fixed 17-field projection (`$defs/Address`): `city` (from the stored `lgaOrCity`) and `lon` (the longitude, as the server sends it; the spec said `lng` until 3.0.0's multi-stop pass). They are not the `PartnerAddress` shape of the REST API and legacy webhooks.
+- **Storefront events** (`product.*`, `inventory.updated`, `offer.updated`, `store.updated`) say what changed, not the new price: read the rest from `/api/stores`. They are looked for about every 10 s; several changes to one item between two looks are one event. `inventory` ids are `<branchId>:<item id>`, not UUIDs. `store.updated` with `reload` names lists to read again (too many changes at once, or a new listener) and also goes to endpoints that subscribe to `product.updated`, `product.deleted` or `inventory.updated`.
 - Payloads never contain proof, collection or delivery codes, proof images, IP addresses, courier contact details, or personal data beyond the contact fields the partner itself supplied.
 
 ## Signature
@@ -66,7 +67,20 @@ Verification, in this order (each failure has a stable code; see `signature.json
 5. Compute the HMAC over the **raw body bytes** for every configured secret and compare against every `v1` in constant time, without stopping at the first match. None match → `SIGNATURE_MISMATCH`.
 6. Parse the body as JSON → else `INVALID_JSON`.
 
-Never verify a re-serialised body: frameworks that parse JSON first must expose the raw bytes. SDK surface (identical in all six): `verifyWebhook(rawBody, signatureHeader, secrets[], toleranceSec = 300, now?) → Event`, raising a typed error carrying one of the six codes.
+Never verify a re-serialised body: frameworks that parse JSON first must expose the raw bytes.
+
+**SDK helpers.** Available from SDK 2.3.0, in all six. Each has a verify function (returns nothing, raises or returns an error carrying one of the six codes) and a construct function (verifies, then returns the parsed event). The legacy `x-waysdrop-signature` helpers are unchanged. Before 2.3.0, verify a v2 delivery with the steps above (`signature.json` has the test vectors).
+
+| SDK | Verify | Construct | Error |
+| --- | --- | --- | --- |
+| Node | `verifyWebhookV2` | `constructWebhookEventV2` | `WebhookSignatureError` (`reason`), `isWebhookSignatureError` |
+| Python | `verify_webhook_v2` | `construct_webhook_event_v2` | `WebhookSignatureError` (`reason`), `is_webhook_signature_error` |
+| Go | `VerifyWebhookV2` | `ConstructWebhookEventV2` | `WebhookSignatureError` (`Reason`), `IsWebhookSignatureError` |
+| PHP | `Webhooks::verifyWebhookV2` | `Webhooks::constructWebhookEventV2` | `WebhookSignatureException` (`reason`) |
+| Rust | `verify_webhook_v2` | `construct_webhook_event_v2` | `WebhookSignatureError` (`WebhookSignatureErrorReason`) |
+| Dart (Flutter) | `verifyWebhookV2` | `constructWebhookEventV2` | `WebhookSignatureError` (`WebhookSignatureErrorReason`) |
+
+Each takes the raw body bytes, the `Waysdrop-Signature` header, one secret or a list, and an optional tolerance (default 300 s) and clock (unix seconds).
 
 **Secrets.** Format `whsec_` + 43 base64url characters. Shown once, on create, on rotate, and when a legacy endpoint is switched to `v2`. A rotation keeps the previous secret signing for `expiresInSeconds` (default 86400, max 604800, `0` stops it at once), so configure both secrets during the window.
 

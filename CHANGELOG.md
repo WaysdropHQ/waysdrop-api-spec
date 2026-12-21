@@ -1,5 +1,108 @@
 # Changelog
 
+## Store holidays and "ask this courier first" (2026-12-21)
+
+- **Who:** partners using the Storefront API (additive fields) and the first-party store app (new routes). Nothing removed.
+
+1. **Storefront `StorefrontStore` and `StorefrontBranch` gain `closedUntil`** (date-time or null): while a holiday the store planned runs, when it opens again. `takingOrders` is false during it. The quote's per-seller `opening` gains `closedUntil` and `closedUntilLabel`. The `store.updated` webhook does not fire when a holiday starts or ends (time-driven, like `openNow`).
+2. **Store holidays** (first-party): `GET|POST /v2/store/{profileId}/holidays`, `PATCH|DELETE /v2/store/{profileId}/holidays/{holidayId}`. `StoreHoliday`, `StoreHolidayList` (responses.json), `StoreHolidayErrorCode` (enums.json).
+3. **Ask one courier first** (first-party): `GET /v2/store/{profileId}/orders/{orderId}/courier-pick`, `GET .../courier-pick/couriers`, `POST .../courier-pick`. `StoreCourierPick`, `StoreCourierPickState`, `StoreCourierPickCouriers` (responses.json), `StoreCourierPickErrorCode` (enums.json).
+
+## Price offers on products (2026-12-21, server #1504, #1505, #1506, #1510, #1511, #1513, #1517)
+
+- **Who:** first-party clients (app, web store and customer sites, admin). Additive; no partner, widget or storefront route changes. Schemas in `schemas/responses.json`, codes in `schemas/enums.json`, examples in `fixtures/price-offers.json`. Money is `PriceOfferMoney` (`amountMinor` string, `currency`, `scale`): integer minor units, never floats. Every write needs an `Idempotency-Key`; a retry with the same key replays the first answer.
+
+1. **The buyer** (personal profile; signed in): `GET /v2/price-offers/bounds?productId&variantId?&quantity` (`PriceOfferBounds`: list, min and max unit price, step, when the store would have to answer). `POST /v2/price-offers` (`MakePriceOfferRequest`: the item as Add to cart takes it, plus `unitPriceMinor`, the unit price commission included). `GET /v2/me/price-offers?status?&limit?&cursor?` (`PriceOfferPage` of `CustomerPriceOffer`), `GET /v2/price-offers/{offerId}`, `POST .../accept`, `POST .../counter` (`{ unitPriceMinor }`), `POST .../decline` (`{ reason?: PRICE_TOO_HIGH | OTHER, note? }`), `POST .../withdraw`. Each answers `CustomerPriceOffer`. Buyer prices only: never what the store gets, its lowest price or its decline note. Another person's offer is 404.
+2. **The store** (store profile; an owner acts as the store, a member as their branch): `GET /v2/store/price-offers?status?&limit?&cursor?` and `GET .../{offerId}` (an order read key), `POST .../accept`, `POST .../counter` (`{ youGetMinor }`: what the store gets per unit), `POST .../decline` (`{ reason?: PRICE_TOO_LOW | OUT_OF_STOCK | NOT_AVAILABLE | OTHER, note? }`, the note at most 200 characters, staff only) (`Orders.Respond`). Each answers `StorePriceOffer`, with `youGet` beside every price and `lowestPrice` only for `Products.Manage`. Switches (`Products.Manage`): `GET`/`PUT /v2/store/price-offer-settings` (`{ enabled }`) and `GET`/`PUT /v2/store/products/{productId}/price-offer-settings` (`ProductPriceOfferSettings`: `acceptsOffers`, `autoAnswer`, `lowestPriceMinor` and per-variant `lowestPriceMinor`, null clears). With "answer for me", an offer at or above the lowest price is accepted and one below declined. A branch can't change the switches (403). Another store's offer is 404.
+3. **The negotiation:** at most 3 rounds (offer, the store's counter, the buyer's last price); then accept or decline. `actions[]` says what the caller can do now; `counterRange` the prices they may counter with; `replyBy` the deadline (store 12 h, buyer 12 h by default). An accepted price is held for 24 h (`holdUntil`). `history[]` lists each round, then how it ended (`PriceOfferHistoryAction`). Commission is charged on the agreed price by default (`PriceOfferCommissionMode`), frozen on the offer when it is made.
+4. **Product page:** `product.acceptsOffers` on `GET /v2/discovery/products/{id}` (`ProductPageAcceptsOffers`) shows "Make an offer" (store and product take offers, no deal or flash round open, not the store's own team). A display hint: making an offer checks it all again.
+5. **Cart and checkout:** `priceOfferId` (`AppCartItemPriceOfferFields`) on `POST /v2/cart/lines` and the BUY_NOW `items[]` of `POST /v2/checkout-sessions` (app bodies only) links an ACCEPTED offer. Each cart and checkout line carries `priceOffer` (`LinePriceOffer`: APPLIED with `saving`, NOT_NEEDED when today's price is lower, or MISSED with `reason` and `message`) and `agreedQuantity`. Changing a linked line's quantity unlinks the offer. Each checkout line now carries **`cartLineId`** (`CheckoutLinePriceOfferFields`; null for buy-now and gift lines): on QUANTITY_CHANGED, offer "Set back to `agreedQuantity`" with `PATCH /v2/cart/lines/{cartLineId}`, then start checkout again. One checkout holds an offer at a time (409 `PRICE_OFFER_IN_USE`); a paid order marks it USED. Promotions never stack on an APPLIED line.
+6. **Staff** (global admins): `GET /v2/admin/price-offers?storeProfileId?&buyerUserId?&status?` (`AdminPriceOffer`), `GET .../summary` (`AdminPriceOfferSummary`), `GET .../{offerId}` (`AdminPriceOfferDetail`: rounds, events, checkout claims) with `Users.Stores.View`. `GET .../settings` and `GET .../settings/history` (`AdminPriceOfferSettings`, `PriceOfferSettingChange`) with `System.Commissions.View`. `PATCH .../settings` (`UpdatePriceOfferSettingsRequest`, `reason` required) with `System.Commissions.Configure`: new offers only.
+7. **Codes:** `PriceOfferErrorCode` (`PRICE_OFFER_NOT_FOUND`, `_CHANGED`, `_REFUSED`, `_LIMIT`, `_UNAVAILABLE`, `_IN_USE`), with `details.reason` from `PriceOfferRefusalReason`, `PriceOfferUnavailableReason` or `PriceOfferMissReason`, and `details.limit` from `PriceOfferLimitCode`. Treat an unknown value as a plain refusal and show `message`.
+8. **Realtime and pushes** (`PriceOfferEventType`; not partner webhooks): after each move, a Socket.IO event to the buyer's `user:` room and the store's and branch's `profile:` rooms with `{ offerId, status, round }`. Pushes carry `metadata: { kind: "price_offer", event, offerId }`: to the buyer on the store's counter, acceptance or decline and on an expiry, lapse or cancel; to the store owner on a new offer and on the buyer's counter or acceptance. Read the offer again on each.
+
+## Border allowance (2026-12-21, server #1189, #1215 and `v2-srv-r114-border-finish`)
+
+- **Who:** first-party clients (app, admin). Additive; no partner route changes. Listed here so every client reads one shape.
+
+1. **The sender** (`GET`, `POST /v2/deliveries/{id}/border-allowance`; `GET .../border-allowance/limit`): pays an allowance for border and customs charges from their wallet, in the delivery's own currency, before the courier collects the package, on a route that crosses a state or country line. One per delivery; `POST` needs an `Idempotency-Key`, and the same amount again returns the first. Answers `BorderAllowance` and `BorderAllowanceLimit` (`schemas/responses.json`).
+2. **The courier** (`GET /v2/courier/jobs/{id}/border-allowance`; `POST .../border-allowance/claims`, multipart: `amountMinor`, `currency`, `note?`, 1 to 3 `photos`, `Idempotency-Key` required): claims a charge they paid, after collection and until 48 hours after the delivery ends. A receipt in another currency is converted at that moment's rate, rounded down; one for more than is left is claimed for what is left. A courier sees only their own claims.
+3. **Staff** (`GET /v2/admin/border-claims`, `POST /v2/admin/border-claims/{claimId}/review` with `decision`, `amountMinor?`, `note`; permission `Tracking.ErrandReceipts.Approve`): approve all or less, or reject with a reason. The review `POST` needs an `Idempotency-Key` (a retry with the same key and body replays the first answer). Approving pays the payee's wallet at once. `AdminBorderClaim` carries `courier` and `payee` (`{ id, name }`).
+4. **Refusals:** a low or held wallet balance on pay-in is `402 INSUFFICIENT_FUNDS` (held: `details.availableMinor`, what can be used now); a currency with more than 2 decimals is `NOT_ELIGIBLE`; a courier who handed the job over before collection is `NOT_COLLECTED`; rejected claims don't count toward the 10-claim cap.
+5. **The end:** canceled before collection, refunded in full; otherwise what nobody claimed goes back to the sender's wallet once claims close and no claim waits.
+6. **Codes and statuses** in `schemas/enums.json`: `BorderAllowanceStatus`, `BorderClaimStatus`, `BorderAllowanceErrorCode`, `BorderAllowanceUnavailableReason` (`details.reason`), and the two push types `BorderPushType` (`V2_BORDER_CLAIM_REVIEWED` to the courier who sent the claim, `V2_BORDER_ALLOWANCE_SETTLED` to the sender). Receipt photo links (`BorderPhotoLink`) last 5 minutes and need no session: never store or share them.
+
+## Spec brought back in line with the server (2026-12-21, server `origin/main` abc3755)
+
+- **Who:** partners and SDK authors. No server change: the spec now says what the server already does.
+
+1. **`POST /api/request` takes an optional `Idempotency-Key`.** A retry with the same key (per API key and route, any non-empty text, trimmed and hashed) returns the first delivery and charges nothing again. Unlike the required key it never answers 409 `IDEMPOTENCY_KEY_REUSED` or `IDEMPOTENCY_KEY_INVALID`, sends no `Idempotent-Replayed` header, and has no 24-hour limit. Without it every call creates. The intro table no longer says `/api` writes are not idempotent: `POST /api/deliveries` and the Storefront writes (stock `PUT`, `products/sync`, place order, book return) require the key.
+2. **Webhook v2 catalogue.** `delivery.partially_delivered`, `delivery.failed`, `delivery.stop.arrived|completed|failed` and `delivery.plan.changed` are sent today (status `emitted`). `payment.failed` is reserved: subscribable but not sent today. The v2 README no longer says all six SDKs expose `verifyWebhook`: SDK helpers verify the legacy `x-waysdrop-signature` only, and v2 verification comes in SDK 2.3.0 (the manual steps stay).
+3. **Webhook routes:** the `x-feature-flag: PARTNER_WEBHOOKS_V2` markers and every `404 FEATURE_DISABLED` line are gone (the flag was removed); `FEATURE_DISABLED` leaves `ErrorCode`.
+4. **`ApiErrorResponse`** is exactly what the server sends: `statusCode`, `correlationId`, `method`, `timestamp`, `path` (no query string), `message`, `details`. `url`, `environment`, `ip` and `health` are removed (they stopped in AS-9 and row 323 B13), and so are the top-level `quota` in `schemas/common.json` and `details.statusCode` / `details.message` (the quota sits in `details.quota`). The two error fixtures follow.
+5. **Enums.** `DeliveryType` is `P2P`, `ORDER`, `ERRAND` (it listed `STORE` and `PERSONAL`). `RouteType` is `INTER_CITY`, `INTER_STATE`, `INTER_REGION` (deprecated), `INTER_COUNTRY`, `INTER_CONTINENT`; there is no `INTRA_CITY`. `ErrorCode` gains `API_KEY_ROUTE_NOT_ALLOWED` (403: a key calling a route outside the Partner API).
+6. **`POST /api/request/{deliveryId}/cancel`:** the `LEGACY` branch is described as a delivery created before B115, not as a legacy engine.
+
+## Team members: owner accounts only, branch scope codes (2026-12-21, server #1485, #1487, #1490, #1471, #1473)
+
+- **Who:** first-party app (store owners, branch and team members). Additive; no partner route changes.
+
+1. **`GET /payout/accounts/for-withdrawal`** (`WithdrawalAccounts` in `schemas/responses.json`): the saved accounts the caller may withdraw to from `profileId`'s wallet: `{ canAddAccount, accounts: [{ id, bankName, accountName, accountNumberLast4, default, currencyCode }] }`. A team member sees the owner's accounts, masked, with `canAddAccount: false`.
+2. **`profileId`** (optional, `PayoutProfileQuery`) on `GET /payout/limits`: a team member gets the limits of the wallet owner's payout country.
+3. New error codes. `TeamMemberMoneyErrorCode` (`schemas/enums.json`): 403 `MEMBER_WITHDRAW_OWNER_ACCOUNT_ONLY` on `/payout/withdraw` and `/payout/withdraw/prepare` (team members withdraw only to the owner's saved accounts), 403 `MEMBER_SEND_OWNER_ONLY` on the WaysPay transfer, transfer by code and both prepare routes (team members send only to the owner's own accounts). `BranchTeamErrorCode`: 403 `BRANCH_PRODUCT_SCOPE` (`POST products` and the spreadsheet bulk routes: a branch member writes products at their own branch only), 403 `BRANCH_PRICE_EDIT_NOT_ALLOWED`, 403 `TEAM_SCOPE_OWNER_ONLY` and 400 `TEAM_SCOPE_STORE_ONLY`.
+
+## Several stores per owner: onboarding a new store (2026-12-21, server #1469, multi-store phase 3)
+
+- **Who:** first-party app (store owners). Additive; no partner route changes.
+
+1. **`PUT /auth/user/onboarding`** takes an optional **`profileId`** (`UserOnboardingStoreFields` in `schemas/responses.json`): with `type: "Store"`, which of the caller's MAIN stores still `ONBOARDING` to set up. The step never rewrites a store that finished onboarding.
+2. New 409 codes (`StoreOnboardingErrorCode` in `schemas/enums.json`): `STORE_NOT_ONBOARDING`, `STORE_ONBOARDING_NONE` (both mean "already done" to the app) and `STORE_ONBOARDING_AMBIGUOUS` (send `profileId`).
+
+## Owner transfers between own store wallets (2026-12-21, server `v2-srv-ms-owner-transfer`, multi-store phase 4)
+
+- **Who:** first-party app (store owners) and staff tools (admin). Additive; no partner route changes.
+
+1. **`GET /wallets/store-transfers/stores`** (`OwnedStoreWallets`): the stores the signed-in person owns (MAIN and branches, of every store they own) with their PRIMARY wallets, balances in minor units. Team access never counts.
+2. **`POST /wallets/store-transfers/prepare`** and **`POST /wallets/store-transfers`** (`StoreWalletTransferRequest`, answer `StoreWalletTransfer`): move money between two of the owner's own store wallets, same currency only, integer minor units. Owner only: a team member is 404 whatever keys they hold (`Wallet.execute` included). `Idempotency-Key` required (pays at most once, for good) and the secure screen (`X-Money-Confirmation`, kind `STORE_WALLET_TRANSFER`) as every money-out; payout cool-down applies. Errors: `StoreTransferErrorCode` in `schemas/enums.json`, plus the source store's withdrawal holds (409 `WITHDRAWAL_HELD_RECEIVABLE`, 409 `WITHDRAWAL_HELD_RETURN`). Held card money moves with the money and stays held. The source store is notified as for a WaysPay send.
+3. **`storeTransfer`** (`AdminTransactionStoreTransfer`) on every row of `GET /admin/transactions/records` and on `GET /admin/transactions/records/{id}`: `{ fromProfileId, fromName, toProfileId, toName, creditReference }` on both rows of such a move, null on every other row. A store outside the staff member's countries is named "Another store". Both rows are left out of the admin withdrawals list and export.
+
+## Staff read of a store's branches and team (2026-12-21, server `v2-srv-admin-store-structure`)
+
+- **Who:** staff tools (admin). Additive; no partner or app route changes.
+
+1. **`GET /v2/admin/users/profile/{profileId}/store-structure`** (`AdminStoreStructure` in `schemas/responses.json`): the store's `mainProfileId`, its live `branches` (status, catalogue mode, linked product count, same hours as main, branch price edits, and the owner's payout setting `branchPaymentSetting.paysBranchWallet`, which is a setting and not an order's payee: each order's payee is fixed when it is placed) and its active `team` (name, role, scope, which profile), at most 200 of each, with `branchesTruncated` and `teamTruncated` saying when a list was cut. A branch id answers for its main store. Staff key `Users.Stores.View` and the staff member's countries, as the profile settings route: 404 outside them, 403 without the key or for a profile that is not a store. Team entries never carry an email or a phone.
+
+## Discovery filters unavailable while the index is built (2026-12-21, server #1455)
+
+- **Who:** first-party clients (app, web). Additive; no partner route changes.
+
+1. **`DISCOVERY_FILTERS_UNAVAILABLE`** (`DiscoveryFiltersErrorCode` in `schemas/enums.json`, error shape `DiscoveryFiltersUnavailableError` in `schemas/common.json`): 503 on `GET /v2/discovery/feed` and `GET /v2/discovery/search` when the list asks for a filter the server cannot apply exactly before its filter index is built (until now such a filter was quietly dropped and the list came back wider than asked), and on `GET /v2/discovery/facets` and `/facets/{group}` for any query until then (they used to answer an empty panel with `total: 0`). Unfiltered and sort-only lists never get it, and nothing answers it once the index is built.
+2. **When to ask again:** `details.retryAfterSec` (integer seconds, 60 today) and the same `Retry-After` header. Keep the chosen filters, show a calm retry state, retry on your own after that delay and offer a retry button.
+
+## `wallet:spend` is switched in the API dashboard (2026-12-21, server `v2-srv-374-wallet-spend`)
+
+- **Who:** partners who pay with `WALLET`. Wording only; no request or answer of the Partner API changes.
+
+1. **Where it is turned on.** The account owner switches `wallet:spend` per secret key in the API dashboard (API keys, the key, Security, *Wallet payments*). On asks for the password or a 6-digit code first; off does not, and the next request that pays with `WALLET` is refused with 403 `API_KEY_SCOPE_REQUIRED`. Public keys never have it. Each change is emailed to the owner and listed on the key. Waysdrop support can also change it on request, with the same email.
+2. **Nothing changes for existing keys.** A key that has the scope keeps it; new keys start without it, as before.
+
+## Storefront API (2026-12-21, server releases 67-70, API 3.1.0)
+
+- **Who:** shops that sell their own Waysdrop store on their own website. Additive: nothing existing changes.
+
+1. **18 new operations under `/api/stores`** (tag `Storefront`, secret key only): stores, branches, products, offers, branch stock (read and push with `expected` compare-and-set), product sync by SKU, bag quote, shopper sign-in by code (`X-Shopper-Token`, new scheme `ShopperToken`), orders with a hosted payment page, order reads, and returns the store pays for. An unknown body or query field is 400 on these routes (other `/api/*` routes still strip it).
+2. **New error codes** in `ErrorCode` (`STORE_NOT_FOUND`, `STORE_NOT_TRADING`, `SHOPPER_TOKEN_INVALID`, `TOTAL_CHANGED`, `RETURN_FEE_DUE` and others), plus the idempotency codes that were described but missing from the enum. Row results of stock pushes and product syncs have their own codes (`StorefrontStockRowErrorCode`: `STOCK_CHANGED`, `DUPLICATE_ROW`, ...; `StorefrontSyncRowErrorCode`). Refused bag codes say why (`StorefrontCodeRefusal`, e.g. `STORE_FUNDED_ONLY`).
+3. **Five new webhook v2 types:** `product.updated`, `product.deleted`, `inventory.updated`, `offer.updated`, `store.updated` (objects `product`, `inventory`, `offer`, `store`). An event says what changed; read the rest from the API. `store.updated` with `reload` names lists to read again, and is also sent to endpoints that subscribe to the product or inventory events. Schemas, fixtures and catalogue entries added.
+4. **`order.ready` is now sent** (it was listed as reserved).
+5. **Billing:** placing an order (`createStorefrontOrder`) and booking a return (`bookStorefrontReturn`) are billable (each 2xx is metered); every other Storefront call is not. A sold-out item at placement is 409 `INSUFFICIENT_STOCK`.
+
+## Offer fee lines and sign-up country error (2026-12-21, server #1390 and `origin/v2`)
+
+- **Who:** first-party clients (app, web). Additive; no partner route changes. Listed here so every client reads one shape.
+
+1. **`hubCommissionMinor`** (`CustomerOfferFeeLines`, `OfferFeePreview` in `schemas/responses.json`): on each offer the sender sees (`GET /v2/deliveries/{id}/negotiation`, `GET /v2/requests/{id}/offers`) and in `GET /v2/deliveries/{id}/negotiation/fee`. An integer-minor-units string, in the offer's currency, **absent when the sender has no hub**. `serviceFeeMinor` no longer includes it, so `serviceFeeMinor + hubCommissionMinor` is the whole fee. Show them as two lines; treat a missing `hubCommissionMinor` as zero.
+2. **`SIGNUP_COUNTRY_UNAVAILABLE`** (`SignupCountryErrorCode` in `schemas/enums.json`, error shape `SignupCountryUnavailableError` in `schemas/common.json`): 400 on `POST /auth/user/signup`, `POST /auth/user/verify-otp`, and a first Google or Apple sign-in (`/auth/user/google/mobile`, `/auth/user/apple/mobile`) for a country that is not active. `details.countryCode` is the refused country; `message` is shown as is. It is the only `SIGNUP_COUNTRY_*` code: the onboarding step uses a separate 400 `COUNTRY_UNAVAILABLE`.
+
 ## Private delivery photos (2026-12-14, server `v2-srv-private-photos`)
 
 - **Who:** anyone who reads or stores `image` of a package or of `proofs[]`, or `proofImage` of the `delivery.reassignment.collected` webhook. **Breaking if you store those addresses.**

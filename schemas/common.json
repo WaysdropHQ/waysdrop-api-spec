@@ -152,13 +152,8 @@
                 "method": { "type": "string" },
                 "timestamp": { "type": "string", "format": "date-time" },
                 "path": { "type": "string" },
-                "url": { "type": "string" },
                 "message": {},
-                "details": { "type": "object" },
-                "environment": { "type": "string" },
-                "ip": { "type": "string" },
-                "health": { "type": "string" },
-                "quota": { "type": "object" }
+                "details": { "type": "object" }
             },
             "required": ["statusCode", "message"]
         },
@@ -171,6 +166,52 @@
                         "statusCode": { "const": 422 },
                         "details": {
                             "$ref": "#/definitions/AddressPinMismatchDetails"
+                        }
+                    },
+                    "required": ["details"]
+                }
+            ]
+        },
+        "DiscoveryFiltersUnavailableError": {
+            "description": "The 503 of a first-party product list or filter panel while the product filter index is being built. See `DiscoveryFiltersErrorCode` in enums.json for the routes. Sent with a `Retry-After` header of the same seconds.",
+            "allOf": [
+                { "$ref": "#/definitions/ApiErrorResponse" },
+                {
+                    "type": "object",
+                    "properties": {
+                        "statusCode": { "const": 503 },
+                        "code": { "const": "DISCOVERY_FILTERS_UNAVAILABLE" },
+                        "details": {
+                            "type": "object",
+                            "properties": {
+                                "code": { "const": "DISCOVERY_FILTERS_UNAVAILABLE" },
+                                "retryAfterSec": { "type": "integer", "minimum": 1 }
+                            },
+                            "required": ["code", "retryAfterSec"]
+                        }
+                    },
+                    "required": ["details"]
+                }
+            ]
+        },
+        "SignupCountryUnavailableError": {
+            "description": "The 400 of a first-party sign-up for a country Waysdrop is not in yet. `message` is meant to be shown as is. See `SignupCountryErrorCode` in enums.json for the routes.",
+            "allOf": [
+                { "$ref": "#/definitions/ApiErrorResponse" },
+                {
+                    "type": "object",
+                    "properties": {
+                        "statusCode": { "const": 400 },
+                        "details": {
+                            "type": "object",
+                            "properties": {
+                                "code": { "const": "SIGNUP_COUNTRY_UNAVAILABLE" },
+                                "countryCode": {
+                                    "type": "string",
+                                    "pattern": "^[A-Z]{2}$"
+                                }
+                            },
+                            "required": ["code", "countryCode"]
                         }
                     },
                     "required": ["details"]

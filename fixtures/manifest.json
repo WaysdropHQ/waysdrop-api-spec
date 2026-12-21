@@ -2,6 +2,46 @@
   "$comment": "Fixture → schema map. scripts/validate-fixtures.js validates every entry and fails on any fixture not listed here. `at` = JSON pointer inside the fixture.",
   "fixtures": [
     {
+      "fixture": "fixtures/border-allowance.json",
+      "schema": "schemas/responses.json#/$defs/BorderAllowance",
+      "at": "/allowance"
+    },
+    {
+      "fixture": "fixtures/border-allowance.json",
+      "schema": "schemas/responses.json#/$defs/AdminBorderClaim",
+      "at": "/adminClaim"
+    },
+    {
+      "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/CustomerPriceOffer",
+      "at": "/customerOffer"
+    },
+    {
+      "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/StorePriceOffer",
+      "at": "/storeOffer"
+    },
+    {
+      "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/PriceOfferBounds",
+      "at": "/bounds"
+    },
+    {
+      "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/CheckoutLinePriceOfferFields",
+      "at": "/checkoutLine"
+    },
+    {
+      "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/LinePriceOffer",
+      "at": "/cartLineOffer"
+    },
+    {
+      "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/AdminPriceOfferDetail",
+      "at": "/adminDetail"
+    },
+    {
       "fixture": "fixtures/oauth-discovery.json",
       "schema": "schemas/oauth/discovery.json"
     },
@@ -249,6 +289,46 @@
     },
     {
       "fixture": "fixtures/webhooks/v2/ping.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/product.updated.json",
+      "schema": "schemas/webhooks/v2/product.updated.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/product.updated.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/product.deleted.json",
+      "schema": "schemas/webhooks/v2/product.deleted.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/product.deleted.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/inventory.updated.json",
+      "schema": "schemas/webhooks/v2/inventory.updated.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/inventory.updated.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/offer.updated.json",
+      "schema": "schemas/webhooks/v2/offer.updated.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/offer.updated.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/store.updated.json",
+      "schema": "schemas/webhooks/v2/store.updated.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/store.updated.json",
       "schema": "schemas/webhooks/v2/envelope.json"
     },
     {
