@@ -1,0 +1,382 @@
+{
+  "customerOffer": {
+    "id": "0193f0a0-0000-7000-8000-0000000000e1",
+    "status": "AWAITING_CUSTOMER",
+    "round": 2,
+    "item": {
+      "productId": "0193f0a0-0000-7000-8000-0000000000b1",
+      "name": "Linen shirt",
+      "image": null,
+      "variantId": "0193f0a0-0000-7000-8000-0000000000b2",
+      "variantNames": [
+        "Blue",
+        "M"
+      ],
+      "selectedOptions": [],
+      "quantity": 2
+    },
+    "store": {
+      "id": "0193f0a0-0000-7000-8000-0000000000a1",
+      "name": "StyleHub"
+    },
+    "listUnitPrice": {
+      "amountMinor": "1000000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "yourLastPrice": {
+      "amountMinor": "900000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "storeLastPrice": {
+      "amountMinor": "950000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "agreedUnitPrice": null,
+    "replyBy": "2026-12-22T00:00:00.000Z",
+    "holdUntil": null,
+    "acceptedBy": null,
+    "declineReason": null,
+    "counterRange": {
+      "min": {
+        "amountMinor": "900100",
+        "currency": "NGN",
+        "scale": 2
+      },
+      "max": {
+        "amountMinor": "949900",
+        "currency": "NGN",
+        "scale": 2
+      }
+    },
+    "actions": [
+      "ACCEPT",
+      "COUNTER",
+      "DECLINE",
+      "WITHDRAW"
+    ],
+    "history": [
+      {
+        "by": "CUSTOMER",
+        "action": "OFFER",
+        "unitPrice": {
+          "amountMinor": "900000",
+          "currency": "NGN",
+          "scale": 2
+        },
+        "at": "2026-12-21T10:00:00.000Z"
+      },
+      {
+        "by": "STORE",
+        "action": "COUNTER",
+        "unitPrice": {
+          "amountMinor": "950000",
+          "currency": "NGN",
+          "scale": 2
+        },
+        "at": "2026-12-21T12:00:00.000Z"
+      }
+    ],
+    "createdAt": "2026-12-21T10:00:00.000Z"
+  },
+  "storeOffer": {
+    "id": "0193f0a0-0000-7000-8000-0000000000e1",
+    "status": "ACCEPTED",
+    "round": 2,
+    "item": {
+      "productId": "0193f0a0-0000-7000-8000-0000000000b1",
+      "name": "Linen shirt",
+      "image": null,
+      "variantId": "0193f0a0-0000-7000-8000-0000000000b2",
+      "variantNames": [
+        "Blue",
+        "M"
+      ],
+      "selectedOptions": [],
+      "quantity": 2
+    },
+    "listUnitPrice": {
+      "amountMinor": "1000000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "listUnitStore": {
+      "amountMinor": "950000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "customerLastPrice": {
+      "amountMinor": "900000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "customerLastYouGet": {
+      "amountMinor": "855000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "yourLastPrice": {
+      "amountMinor": "950000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "yourLastYouGet": {
+      "amountMinor": "902500",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "agreedUnitPrice": {
+      "amountMinor": "950000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "agreedYouGet": {
+      "amountMinor": "902500",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "replyBy": null,
+    "holdUntil": "2026-12-22T13:00:00.000Z",
+    "acceptedBy": "CUSTOMER",
+    "declineReason": null,
+    "counterRange": null,
+    "actions": [],
+    "lowestPrice": {
+      "youGet": {
+        "amountMinor": "850000",
+        "currency": "NGN",
+        "scale": 2
+      },
+      "autoAnswer": false
+    },
+    "history": [
+      {
+        "by": "CUSTOMER",
+        "action": "OFFER",
+        "unitPrice": {
+          "amountMinor": "900000",
+          "currency": "NGN",
+          "scale": 2
+        },
+        "youGet": {
+          "amountMinor": "855000",
+          "currency": "NGN",
+          "scale": 2
+        },
+        "at": "2026-12-21T10:00:00.000Z"
+      },
+      {
+        "by": "STORE",
+        "action": "COUNTER",
+        "unitPrice": {
+          "amountMinor": "950000",
+          "currency": "NGN",
+          "scale": 2
+        },
+        "youGet": {
+          "amountMinor": "902500",
+          "currency": "NGN",
+          "scale": 2
+        },
+        "at": "2026-12-21T12:00:00.000Z"
+      },
+      {
+        "by": "CUSTOMER",
+        "action": "ACCEPT",
+        "unitPrice": {
+          "amountMinor": "950000",
+          "currency": "NGN",
+          "scale": 2
+        },
+        "youGet": {
+          "amountMinor": "902500",
+          "currency": "NGN",
+          "scale": 2
+        },
+        "at": "2026-12-21T13:00:00.000Z"
+      }
+    ],
+    "createdAt": "2026-12-21T10:00:00.000Z"
+  },
+  "bounds": {
+    "productId": "0193f0a0-0000-7000-8000-0000000000b1",
+    "variantId": "0193f0a0-0000-7000-8000-0000000000b2",
+    "quantity": 2,
+    "listUnitPrice": {
+      "amountMinor": "1000000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "minUnitPrice": {
+      "amountMinor": "500000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "maxUnitPrice": {
+      "amountMinor": "999900",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "step": {
+      "amountMinor": "10000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "floorRatioBps": 5000,
+    "replyBy": "2026-12-21T22:00:00.000Z",
+    "storeReplyHours": 12,
+    "holdHours": 24
+  },
+  "checkoutLine": {
+    "cartLineId": "0193f0a0-0000-7000-8000-0000000000c9",
+    "priceOffer": {
+      "id": "0193f0a0-0000-7000-8000-0000000000e1",
+      "kind": "MISSED",
+      "reason": "QUANTITY_CHANGED",
+      "message": "Your agreed price is for a different quantity.",
+      "holdUntil": null,
+      "agreedQuantity": 2,
+      "regularUnitPrice": null,
+      "saving": null
+    }
+  },
+  "cartLineOffer": {
+    "id": "0193f0a0-0000-7000-8000-0000000000e1",
+    "kind": "APPLIED",
+    "reason": null,
+    "message": null,
+    "holdUntil": "2026-12-22T13:00:00.000Z",
+    "agreedQuantity": 2,
+    "regularUnitPrice": {
+      "amountMinor": "1000000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "saving": {
+      "amountMinor": "100000",
+      "currency": "NGN",
+      "scale": 2
+    }
+  },
+  "adminDetail": {
+    "id": "0193f0a0-0000-7000-8000-0000000000e1",
+    "status": "ACCEPTED",
+    "round": 2,
+    "buyerUserId": "0193f0a0-0000-7000-8000-000000000001",
+    "buyerName": "Ada",
+    "storeProfileId": "0193f0a0-0000-7000-8000-0000000000a1",
+    "fulfilProfileId": "0193f0a0-0000-7000-8000-0000000000a1",
+    "productId": "0193f0a0-0000-7000-8000-0000000000b1",
+    "productName": "Linen shirt",
+    "variantId": "0193f0a0-0000-7000-8000-0000000000b2",
+    "quantity": 2,
+    "listUnitPrice": {
+      "amountMinor": "1000000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "listUnitStore": {
+      "amountMinor": "950000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "commission": {
+      "mode": "AGREED_PRICE",
+      "rateBps": 500,
+      "ruleId": "rule_default"
+    },
+    "lastCustomerPrice": {
+      "amountMinor": "900000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "lastStorePrice": {
+      "amountMinor": "950000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "agreed": {
+      "unitPrice": {
+        "amountMinor": "950000",
+        "currency": "NGN",
+        "scale": 2
+      },
+      "unitStore": {
+        "amountMinor": "902500",
+        "currency": "NGN",
+        "scale": 2
+      },
+      "unitCommission": {
+        "amountMinor": "47500",
+        "currency": "NGN",
+        "scale": 2
+      },
+      "acceptedBy": "CUSTOMER",
+      "acceptedAt": "2026-12-21T13:00:00.000Z",
+      "holdUntil": "2026-12-22T13:00:00.000Z"
+    },
+    "replyBy": null,
+    "declineReason": null,
+    "closeReason": null,
+    "createdAt": "2026-12-21T10:00:00.000Z",
+    "closedAt": null,
+    "rounds": [
+      {
+        "round": 1,
+        "fromParty": "CUSTOMER",
+        "unitPrice": {
+          "amountMinor": "900000",
+          "currency": "NGN",
+          "scale": 2
+        },
+        "unitStore": {
+          "amountMinor": "855000",
+          "currency": "NGN",
+          "scale": 2
+        },
+        "at": "2026-12-21T10:00:00.000Z"
+      },
+      {
+        "round": 2,
+        "fromParty": "STORE",
+        "unitPrice": {
+          "amountMinor": "950000",
+          "currency": "NGN",
+          "scale": 2
+        },
+        "unitStore": {
+          "amountMinor": "902500",
+          "currency": "NGN",
+          "scale": 2
+        },
+        "at": "2026-12-21T12:00:00.000Z"
+      }
+    ],
+    "events": [
+      {
+        "type": "price_offer.created.v1",
+        "actor": "CUSTOMER",
+        "status": "AWAITING_STORE",
+        "round": 1,
+        "at": "2026-12-21T10:00:00.000Z"
+      },
+      {
+        "type": "price_offer.countered.v1",
+        "actor": "STORE",
+        "status": "AWAITING_CUSTOMER",
+        "round": 2,
+        "at": "2026-12-21T12:00:00.000Z"
+      },
+      {
+        "type": "price_offer.accepted.v1",
+        "actor": "CUSTOMER",
+        "status": "ACCEPTED",
+        "round": 2,
+        "at": "2026-12-21T13:00:00.000Z"
+      }
+    ],
+    "claims": []
+  }
+}

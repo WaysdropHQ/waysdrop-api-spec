@@ -168,6 +168,149 @@
                 "TEAM_SCOPE_OWNER_ONLY",
                 "TEAM_SCOPE_STORE_ONLY"
             ]
+        },
+        "PriceOfferStatus": {
+            "description": "Price offers: the offer's state. Live: AWAITING_STORE, AWAITING_CUSTOMER, ACCEPTED. Ended: USED (an order bought at the agreed price was paid), LAPSED (accepted, the hold ran out), DECLINED, WITHDRAWN, EXPIRED (nobody answered in time), CANCELLED (the product, variant or store went away). Treat an unknown value as ended.",
+            "type": "string",
+            "enum": [
+                "AWAITING_STORE",
+                "AWAITING_CUSTOMER",
+                "ACCEPTED",
+                "USED",
+                "LAPSED",
+                "DECLINED",
+                "WITHDRAWN",
+                "EXPIRED",
+                "CANCELLED"
+            ]
+        },
+        "PriceOfferParty": {
+            "description": "Price offers: who made a move. RULE: the store's \"answer for me\" rule (shown to the buyer as STORE). SYSTEM: a sweep (a window or hold ran out).",
+            "type": "string",
+            "enum": [
+                "CUSTOMER",
+                "STORE",
+                "RULE",
+                "SYSTEM"
+            ]
+        },
+        "PriceOfferHistoryAction": {
+            "description": "Price offers: one step of `history[]`. OFFER is round 1; COUNTER rounds 2 and 3; then how it ended.",
+            "type": "string",
+            "enum": [
+                "OFFER",
+                "COUNTER",
+                "ACCEPT",
+                "DECLINE",
+                "WITHDRAW",
+                "EXPIRE",
+                "LAPSE",
+                "CANCEL",
+                "USE"
+            ]
+        },
+        "PriceOfferDeclineReason": {
+            "description": "Price offers: `reason` on a decline. The store sends PRICE_TOO_LOW, OUT_OF_STOCK, NOT_AVAILABLE or OTHER (with an optional `note`, at most 200 characters, staff-only, never shown to the buyer); the buyer sends PRICE_TOO_HIGH or OTHER. Other values of the shared list can appear on old data: show them as OTHER.",
+            "type": "string",
+            "enum": [
+                "PRICE_TOO_LOW",
+                "OUT_OF_STOCK",
+                "NOT_AVAILABLE",
+                "PRICE_TOO_HIGH",
+                "OTHER"
+            ]
+        },
+        "PriceOfferCommissionMode": {
+            "description": "Price offers: how commission is charged on an agreed price, frozen on each offer. AGREED_PRICE (default): on the agreed price. LIST_PRICE_FLOOR: at least the list-price commission (the store absorbs the discount).",
+            "type": "string",
+            "enum": [
+                "AGREED_PRICE",
+                "LIST_PRICE_FLOOR"
+            ]
+        },
+        "PriceOfferMissReason": {
+            "description": "`priceOffer.reason` on a MISSED cart or checkout line, and `details.reason` of 409 `PRICE_OFFER_UNAVAILABLE` on add to cart. EXPIRED: the hold ended. QUANTITY_CHANGED: the line's quantity is not the agreed one (offer \"Set back to N\"). CURRENCY: the session is in another currency. IN_USE: another checkout holds it. PRODUCT_CHANGED: another item, variant or add-ons.",
+            "type": "string",
+            "enum": [
+                "EXPIRED",
+                "QUANTITY_CHANGED",
+                "CURRENCY",
+                "IN_USE",
+                "PRODUCT_CHANGED"
+            ]
+        },
+        "PriceOfferErrorCode": {
+            "description": "`code` of a refusal on the first-party price offer routes and on cart and checkout lines with a price offer. Not partner routes. 404 `PRICE_OFFER_NOT_FOUND`: no such offer for this caller (another person's or store's offer is 404 too). 409 `PRICE_OFFER_CHANGED`: someone moved the offer first; read it again. `PRICE_OFFER_REFUSED` (`details.reason`, `PriceOfferRefusalReason`): 409 for FINAL and REPLY_WINDOW_OVER, 400 for a malformed amount, decline reason or note, else 422; PRICE_OUT_OF_RANGE adds `details.currency`, `details.minUnitPriceMinor` and `details.maxUnitPriceMinor`. 429 `PRICE_OFFER_LIMIT` (`details.limit`, `PriceOfferLimitCode`). `PRICE_OFFER_UNAVAILABLE` (`details.reason`, `PriceOfferUnavailableReason` or `PriceOfferMissReason`): 409, or 403 for a store route called from the wrong profile or by a branch. 409 `PRICE_OFFER_IN_USE` (`details.offerId`): another checkout holds the offer. Every write also needs `Idempotency-Key` (400 `IDEMPOTENCY_KEY_REQUIRED`). Treat an unknown value as a plain refusal and show `message`.",
+            "type": "string",
+            "enum": [
+                "PRICE_OFFER_NOT_FOUND",
+                "PRICE_OFFER_CHANGED",
+                "PRICE_OFFER_REFUSED",
+                "PRICE_OFFER_LIMIT",
+                "PRICE_OFFER_UNAVAILABLE",
+                "PRICE_OFFER_IN_USE"
+            ]
+        },
+        "PriceOfferRefusalReason": {
+            "description": "`details.reason` of `PRICE_OFFER_REFUSED`. Moves: FINAL (the offer ended), NOT_YOUR_TURN, REPLY_WINDOW_OVER, NO_MORE_COUNTERS (accept or decline), PRICE_OUT_OF_RANGE, STORE_SHARE_NOT_POSITIVE (too low to sell at), IN_CHECKOUT, NOT_DUE, ALREADY_OPEN (a live offer on this item exists). Input (400): AMOUNT, DECLINE_REASON, DECLINE_NOTE, FLOOR_NOT_POSITIVE, FLOOR_AT_OR_ABOVE_PRICE (a lowest price must be above 0 and below the price).",
+            "type": "string",
+            "enum": [
+                "FINAL",
+                "NOT_YOUR_TURN",
+                "REPLY_WINDOW_OVER",
+                "NO_MORE_COUNTERS",
+                "PRICE_OUT_OF_RANGE",
+                "STORE_SHARE_NOT_POSITIVE",
+                "IN_CHECKOUT",
+                "NOT_DUE",
+                "ALREADY_OPEN",
+                "AMOUNT",
+                "DECLINE_REASON",
+                "DECLINE_NOTE",
+                "FLOOR_NOT_POSITIVE",
+                "FLOOR_AT_OR_ABOVE_PRICE"
+            ]
+        },
+        "PriceOfferLimitCode": {
+            "description": "`details.limit` of 429 `PRICE_OFFER_LIMIT`. Bounds are admin settings (`PriceOfferSettingValues`).",
+            "type": "string",
+            "enum": [
+                "TOO_MANY_LIVE",
+                "DAILY_LIMIT",
+                "PRODUCT_DAILY_LIMIT",
+                "STORE_DAILY_LIMIT",
+                "PRODUCT_COOLDOWN",
+                "STORE_BUSY"
+            ]
+        },
+        "PriceOfferUnavailableReason": {
+            "description": "`details.reason` of `PRICE_OFFER_UNAVAILABLE` on make and bounds. NO_PERSONAL_PROFILE, NOT_OFFERABLE (the product doesn't take offers), STORE_OFF, CURRENCY (offers aren't open in this currency), PRICE_UNAVAILABLE, PRICE_TOO_LOW_TO_OFFER, ON_DEAL (a deal or flash round is open), PRODUCT_CHANGED. A line problem of the item answers its own code here too (for example `VARIANT_UNAVAILABLE`, with `details.available`). Treat an unknown value as a plain refusal.",
+            "type": "string",
+            "enum": [
+                "NO_PERSONAL_PROFILE",
+                "NOT_OFFERABLE",
+                "STORE_OFF",
+                "CURRENCY",
+                "PRICE_UNAVAILABLE",
+                "PRICE_TOO_LOW_TO_OFFER",
+                "ON_DEAL",
+                "PRODUCT_CHANGED"
+            ]
+        },
+        "PriceOfferEventType": {
+            "description": "Price offers: the Socket.IO event names, sent after each move to `user:<buyer>` and to the store's and branch's `profile:<id>` rooms, with `{ offerId, status, round }`; and `metadata.event` of the push (`metadata.kind` = `price_offer`, with `offerId`). Payloads are ids and statuses only: read the offer again. Pushes: to the buyer on countered, accepted, declined, expired, lapsed and cancelled moves they didn't make; to the store owner on a new offer waiting for the store, and on the buyer's counter or acceptance. Not partner webhooks.",
+            "type": "string",
+            "enum": [
+                "price_offer.created.v1",
+                "price_offer.countered.v1",
+                "price_offer.accepted.v1",
+                "price_offer.declined.v1",
+                "price_offer.withdrawn.v1",
+                "price_offer.expired.v1",
+                "price_offer.lapsed.v1",
+                "price_offer.cancelled.v1",
+                "price_offer.used.v1"
+            ]
         }
     }
 }
