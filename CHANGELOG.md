@@ -1,5 +1,13 @@
 # Changelog
 
+## Store holidays and "ask this courier first" (2026-12-21)
+
+- **Who:** partners using the Storefront API (additive fields) and the first-party store app (new routes). Nothing removed.
+
+1. **Storefront `StorefrontStore` and `StorefrontBranch` gain `closedUntil`** (date-time or null): while a holiday the store planned runs, when it opens again. `takingOrders` is false during it. The quote's per-seller `opening` gains `closedUntil` and `closedUntilLabel`. The `store.updated` webhook does not fire when a holiday starts or ends (time-driven, like `openNow`).
+2. **Store holidays** (first-party): `GET|POST /v2/store/{profileId}/holidays`, `PATCH|DELETE /v2/store/{profileId}/holidays/{holidayId}`. `StoreHoliday`, `StoreHolidayList` (responses.json), `StoreHolidayErrorCode` (enums.json).
+3. **Ask one courier first** (first-party): `GET /v2/store/{profileId}/orders/{orderId}/courier-pick`, `GET .../courier-pick/couriers`, `POST .../courier-pick`. `StoreCourierPick`, `StoreCourierPickState`, `StoreCourierPickCouriers` (responses.json), `StoreCourierPickErrorCode` (enums.json).
+
 ## Spec brought back in line with the server (2026-12-21, server `origin/main` abc3755)
 
 - **Who:** partners and SDK authors. No server change: the spec now says what the server already does.
