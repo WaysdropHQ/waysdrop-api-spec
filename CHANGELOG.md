@@ -8,6 +8,12 @@
 2. **`POST /wallets/store-transfers/prepare`** and **`POST /wallets/store-transfers`** (`StoreWalletTransferRequest`, answer `StoreWalletTransfer`): move money between two of the owner's own store wallets, same currency only, integer minor units. Owner only: a team member is 404 whatever keys they hold (`Wallet.execute` included). `Idempotency-Key` required (pays at most once, for good) and the secure screen (`X-Money-Confirmation`, kind `STORE_WALLET_TRANSFER`) as every money-out; payout cool-down applies. Errors: `StoreTransferErrorCode` in `schemas/enums.json`, plus the source store's withdrawal holds (409 `WITHDRAWAL_HELD_RECEIVABLE`, 409 `WITHDRAWAL_HELD_RETURN`). Held card money moves with the money and stays held. The source store is notified as for a WaysPay send.
 3. **`storeTransfer`** (`AdminTransactionStoreTransfer`) on every row of `GET /admin/transactions/records` and on `GET /admin/transactions/records/{id}`: `{ fromProfileId, fromName, toProfileId, toName, creditReference }` on both rows of such a move, null on every other row. A store outside the staff member's countries is named "Another store". Both rows are left out of the admin withdrawals list and export.
 
+## Staff read of a store's branches and team (2026-12-21, server `v2-srv-admin-store-structure`)
+
+- **Who:** staff tools (admin). Additive; no partner or app route changes.
+
+1. **`GET /v2/admin/users/profile/{profileId}/store-structure`** (`AdminStoreStructure` in `schemas/responses.json`): the store's `mainProfileId`, its live `branches` (status, catalogue mode, linked product count, same hours as main, branch price edits, and the owner's payout setting `branchPaymentSetting.paysBranchWallet`, which is a setting and not an order's payee: each order's payee is fixed when it is placed) and its active `team` (name, role, scope, which profile), at most 200 of each, with `branchesTruncated` and `teamTruncated` saying when a list was cut. A branch id answers for its main store. Staff key `Users.Stores.View` and the staff member's countries, as the profile settings route: 404 outside them, 403 without the key or for a profile that is not a store. Team entries never carry an email or a phone.
+
 ## Discovery filters unavailable while the index is built (2026-12-21, server #1455)
 
 - **Who:** first-party clients (app, web). Additive; no partner route changes.
