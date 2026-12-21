@@ -77,12 +77,17 @@
                 "order",
                 "checkout_session",
                 "payment",
-                "ping"
+                "ping",
+                "product",
+                "inventory",
+                "offer",
+                "store"
               ]
             },
             "id": {
               "type": "string",
-              "format": "uuid"
+              "minLength": 1,
+              "description": "A UUID for every kind except `inventory`, whose id is `<branchId>:<variantId or productId>`. `sequence` counts per `object` + `id`."
             }
           }
         },
@@ -120,7 +125,12 @@
         "payment.succeeded",
         "payment.failed",
         "payment.refunded",
-        "ping"
+        "ping",
+        "product.updated",
+        "product.deleted",
+        "inventory.updated",
+        "offer.updated",
+        "store.updated"
       ]
     }
   }
