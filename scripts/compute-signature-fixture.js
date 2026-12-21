@@ -75,8 +75,9 @@ function verify(rawBody, header, secrets, toleranceSec, nowSec) {
     for (const part of header.split(",")) {
         const eq = part.indexOf("=");
         if (eq <= 0) continue;
-        const k = part.slice(0, eq).trim();
-        const v = part.slice(eq + 1).trim();
+        // No trimming: whitespace is not tolerated anywhere in the header.
+        const k = part.slice(0, eq);
+        const v = part.slice(eq + 1);
         if (k === "t") {
             if (!/^\d{1,12}$/.test(v)) return "MALFORMED_HEADER";
             t = Number(v);
@@ -174,6 +175,31 @@ function verify(rawBody, header, secrets, toleranceSec, nowSec) {
             header: `t=${T},v1=${h1.split("v1=")[1].toUpperCase()}`,
             secrets: ["whsec_test_secret_1"],
             now: T,
+        },
+        {
+            name: "trailing-newline-on-t",
+            header: `t=${T}\n,v1=${h1.split("v1=")[1]}`,
+            secrets: ["whsec_test_secret_1"],
+            now: T,
+        },
+        {
+            name: "trailing-newline-on-v1",
+            header: `${h1}\n`,
+            secrets: ["whsec_test_secret_1"],
+            now: T,
+        },
+        {
+            name: "header-over-1024-characters",
+            header: `${h1},${"x".repeat(1024)}`,
+            secrets: ["whsec_test_secret_1"],
+            now: T,
+        },
+        {
+            name: "bom-body-is-not-json",
+            header: v2Header(["whsec_test_secret_1"], T, "\uFEFF{}"),
+            secrets: ["whsec_test_secret_1"],
+            now: T,
+            rawBody: "\uFEFF{}",
         },
     ].map((c) => {
         const rawBody = c.rawBody ?? body;

@@ -69,7 +69,18 @@ Verification, in this order (each failure has a stable code; see `signature.json
 
 Never verify a re-serialised body: frameworks that parse JSON first must expose the raw bytes.
 
-**SDK helpers.** Today the SDK webhook helpers verify the legacy `x-waysdrop-signature` header only; none of the six verifies `Waysdrop-Signature` yet. Until a v2 helper ships, verify a v2 delivery with the steps above (`signature.json` has the test vectors). **v2 verification arrives in SDK 2.3.0**, in all six, with this surface: `verifyWebhook(rawBody, signatureHeader, secrets[], toleranceSec = 300, now?) → Event`, raising a typed error carrying one of the six codes.
+**SDK helpers.** Available from SDK 2.3.0, in all six. Each has a verify function (returns nothing, raises or returns an error carrying one of the six codes) and a construct function (verifies, then returns the parsed event). The legacy `x-waysdrop-signature` helpers are unchanged. Before 2.3.0, verify a v2 delivery with the steps above (`signature.json` has the test vectors).
+
+| SDK | Verify | Construct | Error |
+| --- | --- | --- | --- |
+| Node | `verifyWebhookV2` | `constructWebhookEventV2` | `WebhookSignatureError` (`reason`), `isWebhookSignatureError` |
+| Python | `verify_webhook_v2` | `construct_webhook_event_v2` | `WebhookSignatureError` (`reason`), `is_webhook_signature_error` |
+| Go | `VerifyWebhookV2` | `ConstructWebhookEventV2` | `WebhookSignatureError` (`Reason`), `IsWebhookSignatureError` |
+| PHP | `Webhooks::verifyWebhookV2` | `Webhooks::constructWebhookEventV2` | `WebhookSignatureException` (`reason`) |
+| Rust | `verify_webhook_v2` | `construct_webhook_event_v2` | `WebhookSignatureError` (`WebhookSignatureErrorReason`) |
+| Dart (Flutter) | `verifyWebhookV2` | `constructWebhookEventV2` | `WebhookSignatureError` (`WebhookSignatureErrorReason`) |
+
+Each takes the raw body bytes, the `Waysdrop-Signature` header, one secret or a list, and an optional tolerance (default 300 s) and clock (unix seconds).
 
 **Secrets.** Format `whsec_` + 43 base64url characters. Shown once, on create, on rotate, and when a legacy endpoint is switched to `v2`. A rotation keeps the previous secret signing for `expiresInSeconds` (default 86400, max 604800, `0` stops it at once), so configure both secrets during the window.
 
