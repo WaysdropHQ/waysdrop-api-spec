@@ -1,5 +1,12 @@
 # Changelog
 
+## `wallet:spend` is switched in the API dashboard (2026-12-21, server `v2-srv-374-wallet-spend`)
+
+- **Who:** partners who pay with `WALLET`. Wording only; no request or answer of the Partner API changes.
+
+1. **Where it is turned on.** The account owner switches `wallet:spend` per secret key in the API dashboard (API keys, the key, Security, *Wallet payments*). On asks for the password or a 6-digit code first; off does not, and the next request that pays with `WALLET` is refused with 403 `API_KEY_SCOPE_REQUIRED`. Public keys never have it. Each change is emailed to the owner and listed on the key. Waysdrop support can also change it on request, with the same email.
+2. **Nothing changes for existing keys.** A key that has the scope keeps it; new keys start without it, as before.
+
 ## Storefront API (2026-12-21, server releases 67-70, API 3.1.0)
 
 - **Who:** shops that sell their own Waysdrop store on their own website. Additive: nothing existing changes.

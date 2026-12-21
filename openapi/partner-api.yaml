@@ -1484,6 +1484,9 @@ paths:
 
                 **Payment.**
                 - `WALLET` needs the key's **`wallet:spend`** scope (403 `API_KEY_SCOPE_REQUIRED`, `details.scope` `wallet:spend`).
+                  It is off on a new key. The account owner turns it on per secret key in the API dashboard (API keys, the key,
+                  Security, *Wallet payments*) after confirming with their password or a code; turning it off needs no
+                  confirmation and holds from the next request. Every change is emailed to the owner.
                   Your merchant wallet is debited in full before the answer; `walletCurrency` pays from that currency's merchant
                   wallet (converted at the live rate), omitted pools your merchant wallets, the delivery's currency first. Not enough
                   money: 402 `INSUFFICIENT_FUNDS` (`details.walletCurrency`), nothing moved. No merchant wallet in the chosen
@@ -9419,7 +9422,7 @@ components:
                 ADDRESS_OUT_OF_SERVICE_AREA: "422: A stop address is outside the service area (details.field)."
                 ADDRESS_PIN_MISMATCH: "422: A GPS/GEOCODE pin is more than 5 km from its address text; confirm the pin (details.field, distanceM, suggested)."
                 ADDRESS_REQUIRED: "422: Storefront order: a DELIVERY order needs `delivery.address`."
-                API_KEY_SCOPE_REQUIRED: "403: The key lacks the scope the request needs (details.scope; wallet:spend for payment.method WALLET)."
+                API_KEY_SCOPE_REQUIRED: "403: The key lacks the scope the request needs (details.scope; wallet:spend for payment.method WALLET). The account owner turns wallet:spend on per secret key in the API dashboard."
                 BAD_GATEWAY: "502: Upstream failure."
                 BAD_REQUEST: "400: (no domain code). Delivery pricing could not route the address (for example"
                 BRANCH_NOT_FOUND: "404: Storefront: not a live branch of this store (nor the store's own id)."
