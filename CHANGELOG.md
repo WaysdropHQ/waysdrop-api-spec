@@ -1,5 +1,11 @@
 # Changelog
 
+## Staff read of a store's branches and team (2026-12-21, server `v2-srv-admin-store-structure`)
+
+- **Who:** staff tools (admin). Additive; no partner or app route changes.
+
+1. **`GET /v2/admin/users/profile/{profileId}/store-structure`** (`AdminStoreStructure` in `schemas/responses.json`): the store's `mainProfileId`, its live `branches` (status, catalogue mode, linked product count, same hours as main, branch price edits, and the owner's payout setting `branchPaymentSetting.paysBranchWallet`, which is a setting and not an order's payee: each order's payee is fixed when it is placed) and its active `team` (name, role, scope, which profile), at most 200 of each, with `branchesTruncated` and `teamTruncated` saying when a list was cut. A branch id answers for its main store. Staff key `Users.Stores.View` and the staff member's countries, as the profile settings route: 404 outside them, 403 without the key or for a profile that is not a store. Team entries never carry an email or a phone.
+
 ## Discovery filters unavailable while the index is built (2026-12-21, server #1455)
 
 - **Who:** first-party clients (app, web). Additive; no partner route changes.
