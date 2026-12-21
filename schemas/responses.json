@@ -497,6 +497,1898 @@
                 "type"
             ]
         },
+        "BorderMoney": {
+            "description": "Row 114 (T5) money on the first-party border allowance routes (not partner routes): integer minor units as a decimal string in `currency`. Parse with a big-integer type, never a float. Same shape as the server's `MoneyWire`.",
+            "type": "object",
+            "properties": {
+                "amountMinor": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,30}$"
+                },
+                "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                }
+            },
+            "required": ["amountMinor", "currency"]
+        },
+        "BorderPhotoLink": {
+            "description": "A receipt photo behind a signed link. `path` is relative to the API base (`/border-receipts/photos/{id}?t=...`), needs no session and works for anyone who holds it until `expiresAt` (5 minutes), then 403. Read the allowance again for a fresh link; never store, log or share it.",
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "path": {
+                    "type": "string",
+                    "pattern": "^/border-receipts/photos/"
+                },
+                "expiresAt": {
+                    "type": "string",
+                    "format": "date-time"
+                }
+            },
+            "required": ["id", "path", "expiresAt"]
+        },
+        "BorderClaim": {
+            "description": "One courier's claim on a border allowance, with its receipt. Staff decide every claim; there is no automatic approval.",
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "enums.json#/definitions/BorderClaimStatus"
+                },
+                "receipt": {
+                    "description": "What the receipt shows, in its own currency.",
+                    "$ref": "#/$defs/BorderMoney"
+                },
+                "amount": {
+                    "description": "What is asked for, in the allowance's currency: the receipt at the rate when it was sent (rounded down), and never more than was left then.",
+                    "$ref": "#/$defs/BorderMoney"
+                },
+                "approved": {
+                    "description": "APPROVED only: what staff approved and paid, at most `amount`. Null otherwise.",
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/BorderMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "note": {
+                    "description": "The courier's note.",
+                    "type": ["string", "null"],
+                    "maxLength": 300
+                },
+                "rejectionNote": {
+                    "description": "REJECTED only: staff's reason, shown to the courier and the sender.",
+                    "type": ["string", "null"]
+                },
+                "photos": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/BorderPhotoLink"
+                    },
+                    "minItems": 1,
+                    "maxItems": 3
+                },
+                "createdAt": {
+                    "type": "string",
+                    "format": "date-time"
+                }
+            },
+            "required": ["id", "status", "receipt", "amount", "approved", "note", "rejectionNote", "photos", "createdAt"]
+        },
+        "BorderAllowance": {
+            "description": "Answer of `GET`/`POST /v2/deliveries/{id}/border-allowance` (the sender: every claim), `GET /v2/courier/jobs/{id}/border-allowance` and `POST /v2/courier/jobs/{id}/border-allowance/claims` (a courier: only their own claims). First-party app routes, not partner routes. The totals always count every claim. `amount` = `paidOut` + `refunded` + what is still held; a SETTLED allowance holds nothing.",
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "deliveryId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "enums.json#/definitions/BorderAllowanceStatus"
+                },
+                "amount": {
+                    "description": "What the sender paid in, in the delivery's currency.",
+                    "$ref": "#/$defs/BorderMoney"
+                },
+                "paidOut": {
+                    "description": "Approved claims, paid to couriers' wallets.",
+                    "$ref": "#/$defs/BorderMoney"
+                },
+                "refunded": {
+                    "description": "Given back to the sender's wallet when it settled.",
+                    "$ref": "#/$defs/BorderMoney"
+                },
+                "available": {
+                    "description": "What a courier can still claim: not paid out and not waiting for staff. 0 once SETTLED.",
+                    "$ref": "#/$defs/BorderMoney"
+                },
+                "claimsCloseAt": {
+                    "description": "Set when the delivery ended after collection (48 hours later). Claims close then; the rest goes back once no claim waits. Null while the delivery runs, and when it ended before collection (refunded at once).",
+                    "type": ["string", "null"],
+                    "format": "date-time"
+                },
+                "claims": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/BorderClaim"
+                    },
+                    "maxItems": 10
+                }
+            },
+            "required": ["id", "deliveryId", "status", "amount", "paidOut", "refunded", "available", "claimsCloseAt", "claims"]
+        },
+        "BorderAllowanceLimit": {
+            "description": "Answer of `GET /v2/deliveries/{id}/border-allowance/limit`: the most the sender may pay in on this delivery now, in its currency. Staff set it per currency (USD's, converted at the current rate, for currencies without their own).",
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "$ref": "#/$defs/BorderMoney"
+                }
+            },
+            "required": ["limit"]
+        },
+        "AdminBorderClaim": {
+            "description": "Staff view of a claim: items of `GET /v2/admin/border-claims` (PENDING only, oldest first, cursor pages, within the member's countries) and the answer of `POST /v2/admin/border-claims/{claimId}/review`. Permission `Tracking.ErrandReceipts.Approve` on both.",
+            "allOf": [
+                {
+                    "$ref": "#/$defs/BorderClaim"
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "deliveryId": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "trackingId": {
+                            "type": ["string", "null"]
+                        },
+                        "courierProfileId": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "payeeProfileId": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "courier": {
+                            "description": "Who sent the claim.",
+                            "$ref": "#/$defs/BorderProfileName"
+                        },
+                        "payee": {
+                            "description": "Whose wallet an approval pays: the same courier, or their courier company.",
+                            "$ref": "#/$defs/BorderProfileName"
+                        },
+                        "fxRate": {
+                            "description": "Allowance units per 1 receipt unit, saved when the claim was sent (decimal string).",
+                            "type": "string"
+                        },
+                        "allowance": {
+                            "description": "What the sender paid in.",
+                            "$ref": "#/$defs/BorderMoney"
+                        },
+                        "available": {
+                            "description": "What is left on the allowance besides waiting claims.",
+                            "$ref": "#/$defs/BorderMoney"
+                        },
+                        "reviewedAt": {
+                            "type": ["string", "null"],
+                            "format": "date-time"
+                        }
+                    },
+                    "required": ["deliveryId", "trackingId", "courier", "payee", "fxRate", "allowance", "available", "reviewedAt"]
+                }
+            ]
+        },
+        "BorderProfileName": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "name": {
+                    "type": ["string", "null"]
+                }
+            },
+            "required": ["id", "name"]
+        },
+        "PriceOfferMoney": {
+            "description": "Price offers (first-party app and admin routes, not partner routes): integer minor units as a decimal string in `currency`, with `scale` (the currency's decimal places). Parse `amountMinor` with a big-integer type, never a float. Every amount of one offer is in the offer's currency.",
+            "type": "object",
+            "properties": {
+                "amountMinor": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,30}$"
+                },
+                "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                },
+                "scale": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4
+                }
+            },
+            "required": [
+                "amountMinor",
+                "currency",
+                "scale"
+            ]
+        },
+        "PriceOfferDisplayMoney": {
+            "description": "A cart or checkout amount: `PriceOfferMoney` in the session's money, plus `display` in the viewer's currency when the server has a rate. Display only: totals come from the server.",
+            "type": "object",
+            "properties": {
+                "amountMinor": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,30}$"
+                },
+                "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                },
+                "scale": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4
+                },
+                "display": {
+                    "type": "object",
+                    "properties": {
+                        "usd": {
+                            "type": "number"
+                        },
+                        "local": {
+                            "type": "object",
+                            "properties": {
+                                "currency": {
+                                    "type": "string"
+                                },
+                                "amount": {
+                                    "description": "Major units, display only.",
+                                    "type": "number"
+                                },
+                                "amountMinor": {
+                                    "type": "string"
+                                },
+                                "scale": {
+                                    "type": "integer"
+                                },
+                                "symbol": {
+                                    "type": "string"
+                                },
+                                "fromSnapshot": {
+                                    "type": "boolean"
+                                }
+                            },
+                            "required": [
+                                "currency",
+                                "amount",
+                                "amountMinor",
+                                "scale",
+                                "symbol",
+                                "fromSnapshot"
+                            ]
+                        }
+                    },
+                    "required": [
+                        "usd",
+                        "local"
+                    ]
+                }
+            },
+            "required": [
+                "amountMinor",
+                "currency",
+                "scale"
+            ]
+        },
+        "PriceOfferItem": {
+            "description": "The item an offer is for, exactly as Add to cart takes it, at one quantity.",
+            "type": "object",
+            "properties": {
+                "productId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "image": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "variantId": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "uuid"
+                },
+                "variantNames": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "selectedOptions": {
+                    "description": "The add-ons, as `options` on Add to cart: `[{ optionId, itemIds }]`.",
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "optionId": {
+                                "type": "string"
+                            },
+                            "itemIds": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "required": [
+                            "optionId",
+                            "itemIds"
+                        ]
+                    }
+                },
+                "quantity": {
+                    "type": "integer",
+                    "minimum": 1
+                }
+            },
+            "required": [
+                "productId",
+                "name",
+                "image",
+                "variantId",
+                "variantNames",
+                "selectedOptions",
+                "quantity"
+            ]
+        },
+        "CustomerPriceOfferHistoryEntry": {
+            "description": "One step of the negotiation, as the buyer sees it (the store's automatic answer reads as the store's). Oldest first.",
+            "type": "object",
+            "properties": {
+                "by": {
+                    "type": "string",
+                    "enum": [
+                        "CUSTOMER",
+                        "STORE",
+                        "SYSTEM"
+                    ]
+                },
+                "action": {
+                    "$ref": "enums.json#/definitions/PriceOfferHistoryAction"
+                },
+                "unitPrice": {
+                    "description": "The unit price of an OFFER, COUNTER or ACCEPT step; null for the others.",
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "at": {
+                    "type": "string",
+                    "format": "date-time"
+                }
+            },
+            "required": [
+                "by",
+                "action",
+                "unitPrice",
+                "at"
+            ]
+        },
+        "StorePriceOfferHistoryEntry": {
+            "description": "One step of the negotiation, as the store sees it: the price and what the store gets for it. Oldest first.",
+            "type": "object",
+            "properties": {
+                "by": {
+                    "$ref": "enums.json#/definitions/PriceOfferParty"
+                },
+                "action": {
+                    "$ref": "enums.json#/definitions/PriceOfferHistoryAction"
+                },
+                "unitPrice": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "youGet": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "at": {
+                    "type": "string",
+                    "format": "date-time"
+                }
+            },
+            "required": [
+                "by",
+                "action",
+                "unitPrice",
+                "youGet",
+                "at"
+            ]
+        },
+        "CustomerPriceOffer": {
+            "description": "Answer of the buyer's price offer routes: `POST /v2/price-offers`, `GET /v2/price-offers/{offerId}`, `POST /v2/price-offers/{offerId}/accept|counter|decline|withdraw`, and each item of `GET /v2/me/price-offers`. First-party app routes, not partner routes. Buyer prices only (commission included): never what the store gets, the store's lowest price or the store's decline note.",
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "enums.json#/definitions/PriceOfferStatus"
+                },
+                "round": {
+                    "description": "1 = the offer; 2 = the store's counter; 3 = the buyer's last price.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3
+                },
+                "item": {
+                    "$ref": "#/$defs/PriceOfferItem"
+                },
+                "store": {
+                    "description": "The selling store (\"Sent to StyleHub\").",
+                    "type": "object",
+                    "properties": {
+                        "id": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "name": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    "required": [
+                        "id",
+                        "name"
+                    ]
+                },
+                "listUnitPrice": {
+                    "$ref": "#/$defs/PriceOfferMoney"
+                },
+                "yourLastPrice": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "storeLastPrice": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "agreedUnitPrice": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "replyBy": {
+                    "description": "When the side whose turn it is must answer; null once it ended or was accepted.",
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "date-time"
+                },
+                "holdUntil": {
+                    "description": "ACCEPTED: buy at the agreed price before this.",
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "date-time"
+                },
+                "acceptedBy": {
+                    "anyOf": [
+                        {
+                            "$ref": "enums.json#/definitions/PriceOfferParty"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "declineReason": {
+                    "anyOf": [
+                        {
+                            "$ref": "enums.json#/definitions/PriceOfferDeclineReason"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "counterRange": {
+                    "description": "The unit prices the buyer may counter with now; null when they can't.",
+                    "anyOf": [
+                        {
+                            "type": "object",
+                            "properties": {
+                                "min": {
+                                    "$ref": "#/$defs/PriceOfferMoney"
+                                },
+                                "max": {
+                                    "$ref": "#/$defs/PriceOfferMoney"
+                                }
+                            },
+                            "required": [
+                                "min",
+                                "max"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "actions": {
+                    "description": "What the buyer can do now. Show only these.",
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "ACCEPT",
+                            "COUNTER",
+                            "DECLINE",
+                            "WITHDRAW",
+                            "ADD_TO_CART"
+                        ]
+                    }
+                },
+                "history": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                        "$ref": "#/$defs/CustomerPriceOfferHistoryEntry"
+                    }
+                },
+                "createdAt": {
+                    "type": "string",
+                    "format": "date-time"
+                }
+            },
+            "required": [
+                "id",
+                "status",
+                "round",
+                "item",
+                "store",
+                "listUnitPrice",
+                "yourLastPrice",
+                "storeLastPrice",
+                "agreedUnitPrice",
+                "replyBy",
+                "holdUntil",
+                "acceptedBy",
+                "declineReason",
+                "counterRange",
+                "actions",
+                "history",
+                "createdAt"
+            ]
+        },
+        "StorePriceOffer": {
+            "description": "Answer of the store's price offer routes: `GET /v2/store/price-offers/{offerId}`, `POST /v2/store/price-offers/{offerId}/accept|counter|decline`, and each item of `GET /v2/store/price-offers`. Each price comes with what the store gets for it (`youGet`: the price less the commission frozen on the offer). `lowestPrice` is present only for a caller with `Products.Manage`.",
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "enums.json#/definitions/PriceOfferStatus"
+                },
+                "round": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3
+                },
+                "item": {
+                    "$ref": "#/$defs/PriceOfferItem"
+                },
+                "listUnitPrice": {
+                    "$ref": "#/$defs/PriceOfferMoney"
+                },
+                "listUnitStore": {
+                    "$ref": "#/$defs/PriceOfferMoney"
+                },
+                "customerLastPrice": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "customerLastYouGet": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "yourLastPrice": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "yourLastYouGet": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "agreedUnitPrice": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "agreedYouGet": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "replyBy": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "date-time"
+                },
+                "holdUntil": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "date-time"
+                },
+                "acceptedBy": {
+                    "anyOf": [
+                        {
+                            "$ref": "enums.json#/definitions/PriceOfferParty"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "declineReason": {
+                    "anyOf": [
+                        {
+                            "$ref": "enums.json#/definitions/PriceOfferDeclineReason"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "counterRange": {
+                    "description": "A counter is sent as what the store gets (`youGetMinor`), inside this range.",
+                    "anyOf": [
+                        {
+                            "type": "object",
+                            "properties": {
+                                "minYouGet": {
+                                    "$ref": "#/$defs/PriceOfferMoney"
+                                },
+                                "maxYouGet": {
+                                    "$ref": "#/$defs/PriceOfferMoney"
+                                }
+                            },
+                            "required": [
+                                "minYouGet",
+                                "maxYouGet"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "actions": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "ACCEPT",
+                            "COUNTER",
+                            "DECLINE"
+                        ]
+                    }
+                },
+                "lowestPrice": {
+                    "anyOf": [
+                        {
+                            "type": "object",
+                            "properties": {
+                                "youGet": {
+                                    "$ref": "#/$defs/PriceOfferMoney"
+                                },
+                                "autoAnswer": {
+                                    "type": "boolean"
+                                }
+                            },
+                            "required": [
+                                "youGet",
+                                "autoAnswer"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "history": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                        "$ref": "#/$defs/StorePriceOfferHistoryEntry"
+                    }
+                },
+                "createdAt": {
+                    "type": "string",
+                    "format": "date-time"
+                }
+            },
+            "required": [
+                "id",
+                "status",
+                "round",
+                "item",
+                "listUnitPrice",
+                "listUnitStore",
+                "customerLastPrice",
+                "customerLastYouGet",
+                "yourLastPrice",
+                "yourLastYouGet",
+                "agreedUnitPrice",
+                "agreedYouGet",
+                "replyBy",
+                "holdUntil",
+                "acceptedBy",
+                "declineReason",
+                "counterRange",
+                "actions",
+                "history",
+                "createdAt"
+            ]
+        },
+        "PriceOfferPage": {
+            "description": "A keyset page of offers (`GET /v2/me/price-offers`, `GET /v2/store/price-offers`, `GET /v2/admin/price-offers`, `GET /v2/admin/price-offers/settings/history`): pass `page.nextCursor` back as `cursor`; null = the last page. `limit` 1 to 50.",
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array"
+                },
+                "page": {
+                    "type": "object",
+                    "properties": {
+                        "limit": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 50
+                        },
+                        "nextCursor": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    "required": [
+                        "limit",
+                        "nextCursor"
+                    ]
+                }
+            },
+            "required": [
+                "items",
+                "page"
+            ]
+        },
+        "MakePriceOfferRequest": {
+            "description": "Body of `POST /v2/price-offers` (`Idempotency-Key` required). The item exactly as Add to cart takes it, plus the unit price the buyer would pay, commission included, in minor units of their currency. Unknown fields are refused.",
+            "type": "object",
+            "properties": {
+                "productId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "variantId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "options": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "optionId": {
+                                "type": "string"
+                            },
+                            "itemIds": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "required": [
+                            "optionId",
+                            "itemIds"
+                        ]
+                    }
+                },
+                "quantity": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "unitPriceMinor": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,14}$"
+                }
+            },
+            "required": [
+                "productId",
+                "quantity",
+                "unitPriceMinor"
+            ],
+            "additionalProperties": false
+        },
+        "PriceOfferBounds": {
+            "description": "Answer of `GET /v2/price-offers/bounds?productId&variantId?&quantity` (the offer sheet, before an offer is made): the unit prices the buyer may offer and the step between them. `floorRatioBps` is a platform rule (the minimum's source); it never reveals the store's lowest price. Refusals as on make (`PRICE_OFFER_UNAVAILABLE`).",
+            "type": "object",
+            "properties": {
+                "productId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "variantId": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "uuid"
+                },
+                "quantity": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "listUnitPrice": {
+                    "$ref": "#/$defs/PriceOfferMoney"
+                },
+                "minUnitPrice": {
+                    "$ref": "#/$defs/PriceOfferMoney"
+                },
+                "maxUnitPrice": {
+                    "$ref": "#/$defs/PriceOfferMoney"
+                },
+                "step": {
+                    "$ref": "#/$defs/PriceOfferMoney"
+                },
+                "floorRatioBps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000
+                },
+                "replyBy": {
+                    "description": "When the store would have to answer an offer made now.",
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "storeReplyHours": {
+                    "type": "number"
+                },
+                "holdHours": {
+                    "type": "number"
+                }
+            },
+            "required": [
+                "productId",
+                "variantId",
+                "quantity",
+                "listUnitPrice",
+                "minUnitPrice",
+                "maxUnitPrice",
+                "step",
+                "floorRatioBps",
+                "replyBy",
+                "storeReplyHours",
+                "holdHours"
+            ]
+        },
+        "ProductPriceOfferSettings": {
+            "description": "Answer of `GET` and `PUT /v2/store/products/{productId}/price-offer-settings` (team key `Products.Manage`; `PUT` needs an `Idempotency-Key`). `lowestPrice` is a store price (what the store gets) in the currency the product's price was entered in; with `autoAnswer` an offer at or above it is accepted and one below it declined. A branch can't change these (403 `PRICE_OFFER_UNAVAILABLE`): its main store sets them.",
+            "type": "object",
+            "properties": {
+                "productId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "storeTakesOffers": {
+                    "description": "The store's own switch (`GET`/`PUT /v2/store/price-offer-settings`, `{ enabled }`).",
+                    "type": "boolean"
+                },
+                "acceptsOffers": {
+                    "type": "boolean"
+                },
+                "autoAnswer": {
+                    "type": "boolean"
+                },
+                "lowestPrice": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "variants": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "variantId": {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            "names": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "lowestPrice": {
+                                "anyOf": [
+                                    {
+                                        "$ref": "#/$defs/PriceOfferMoney"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            }
+                        },
+                        "required": [
+                            "variantId",
+                            "names",
+                            "lowestPrice"
+                        ]
+                    }
+                }
+            },
+            "required": [
+                "productId",
+                "storeTakesOffers",
+                "acceptsOffers",
+                "autoAnswer",
+                "lowestPrice",
+                "variants"
+            ]
+        },
+        "LinePriceOffer": {
+            "description": "`priceOffer` on each cart line (`GET /v2/cart`) and each checkout line (`/v2/checkout-sessions`): the accepted price offer the line was added with; null when none. APPLIED: the line is priced at the agreed price (`saving` = (regular - agreed unit price) x agreed quantity, \"You save\"). NOT_NEEDED: the regular price is lower today, so the line pays that. MISSED: the agreed price can't apply (`reason`, `message`); the line is at its regular price. With `QUANTITY_CHANGED`, offer \"Set back to `agreedQuantity`\" (`PATCH /v2/cart/lines/{cartLineId}`, then start checkout again). Promotions never stack on an APPLIED line.",
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "APPLIED",
+                        "NOT_NEEDED",
+                        "MISSED"
+                    ]
+                },
+                "reason": {
+                    "anyOf": [
+                        {
+                            "$ref": "enums.json#/definitions/PriceOfferMissReason"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "message": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "holdUntil": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "date-time"
+                },
+                "agreedQuantity": {
+                    "description": "The quantity the price was agreed for; null when unknown.",
+                    "type": [
+                        "integer",
+                        "null"
+                    ],
+                    "minimum": 1
+                },
+                "regularUnitPrice": {
+                    "description": "APPLIED only.",
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferDisplayMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "saving": {
+                    "description": "APPLIED only.",
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferDisplayMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "id",
+                "kind",
+                "reason",
+                "message",
+                "holdUntil",
+                "agreedQuantity",
+                "regularUnitPrice",
+                "saving"
+            ],
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
+                                "const": "MISSED"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "reason": {
+                                "type": "string"
+                            },
+                            "regularUnitPrice": {
+                                "type": "null"
+                            },
+                            "saving": {
+                                "type": "null"
+                            }
+                        }
+                    },
+                    "else": {
+                        "properties": {
+                            "reason": {
+                                "type": "null"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "CheckoutLinePriceOfferFields": {
+            "description": "Fields added to each line of `stores[].lines[]` in a checkout session (`POST`, `GET`, `PATCH /v2/checkout-sessions...`). Additive. `cartLineId`: the cart line this checkout line came from; null for buy-now and gift lines. The app uses it to set that cart line back (for example to `priceOffer.agreedQuantity`) and start checkout again.",
+            "type": "object",
+            "properties": {
+                "cartLineId": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "uuid"
+                },
+                "priceOffer": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/LinePriceOffer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "cartLineId",
+                "priceOffer"
+            ]
+        },
+        "AppCartItemPriceOfferFields": {
+            "description": "Optional field on the app's own item bodies, `POST /v2/cart/lines` and the BUY_NOW `items[]` of `POST /v2/checkout-sessions`: an ACCEPTED price offer of the caller for this exact item and quantity. Widget, partner and storefront bodies never take it. Changing a linked line's quantity unlinks the offer. Unknown or someone else's offer: 404 `PRICE_OFFER_NOT_FOUND`; one that can't apply: 409 `PRICE_OFFER_UNAVAILABLE` (`details.reason`, a `PriceOfferMissReason`).",
+            "type": "object",
+            "properties": {
+                "priceOfferId": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            },
+            "required": []
+        },
+        "ProductPageAcceptsOffers": {
+            "description": "Field added to `product` on `GET /v2/discovery/products/{id}`. True when the page shows \"Make an offer\": the store takes offers, the product does, no deal or flash round is open on it, and the viewer isn't the store's own owner or team. A display hint: making an offer checks it all again.",
+            "type": "object",
+            "properties": {
+                "acceptsOffers": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "acceptsOffers"
+            ]
+        },
+        "AdminPriceOffer": {
+            "description": "Each item of `GET /v2/admin/price-offers?storeProfileId?&buyerUserId?&status?&limit?&cursor?` (staff key `Users.Stores.View`, global admins only). Ids, amounts and statuses; the buyer's profile name and no contacts.",
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "enums.json#/definitions/PriceOfferStatus"
+                },
+                "round": {
+                    "type": "integer"
+                },
+                "buyerUserId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "buyerName": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "storeProfileId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "fulfilProfileId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "productId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "productName": {
+                    "type": "string"
+                },
+                "variantId": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "uuid"
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "listUnitPrice": {
+                    "$ref": "#/$defs/PriceOfferMoney"
+                },
+                "listUnitStore": {
+                    "$ref": "#/$defs/PriceOfferMoney"
+                },
+                "commission": {
+                    "description": "Frozen on the offer when it was made.",
+                    "type": "object",
+                    "properties": {
+                        "mode": {
+                            "$ref": "enums.json#/definitions/PriceOfferCommissionMode"
+                        },
+                        "rateBps": {
+                            "type": "integer"
+                        },
+                        "ruleId": {
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "mode",
+                        "rateBps",
+                        "ruleId"
+                    ]
+                },
+                "lastCustomerPrice": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "lastStorePrice": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "agreed": {
+                    "anyOf": [
+                        {
+                            "type": "object",
+                            "properties": {
+                                "unitPrice": {
+                                    "$ref": "#/$defs/PriceOfferMoney"
+                                },
+                                "unitStore": {
+                                    "$ref": "#/$defs/PriceOfferMoney"
+                                },
+                                "unitCommission": {
+                                    "$ref": "#/$defs/PriceOfferMoney"
+                                },
+                                "acceptedBy": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "enums.json#/definitions/PriceOfferParty"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                },
+                                "acceptedAt": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "format": "date-time"
+                                },
+                                "holdUntil": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "format": "date-time"
+                                }
+                            },
+                            "required": [
+                                "unitPrice",
+                                "unitStore",
+                                "unitCommission",
+                                "acceptedBy",
+                                "acceptedAt",
+                                "holdUntil"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "replyBy": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "date-time"
+                },
+                "declineReason": {
+                    "anyOf": [
+                        {
+                            "$ref": "enums.json#/definitions/PriceOfferDeclineReason"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "closeReason": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "createdAt": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "closedAt": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "date-time"
+                }
+            },
+            "required": [
+                "id",
+                "status",
+                "round",
+                "buyerUserId",
+                "buyerName",
+                "storeProfileId",
+                "fulfilProfileId",
+                "productId",
+                "productName",
+                "variantId",
+                "quantity",
+                "listUnitPrice",
+                "listUnitStore",
+                "commission",
+                "lastCustomerPrice",
+                "lastStorePrice",
+                "agreed",
+                "replyBy",
+                "declineReason",
+                "closeReason",
+                "createdAt",
+                "closedAt"
+            ]
+        },
+        "AdminPriceOfferDetail": {
+            "description": "Answer of `GET /v2/admin/price-offers/{offerId}`: `AdminPriceOffer` plus every round, event and checkout claim. `lowestPrice` only for staff who may edit store products.",
+            "allOf": [
+                {
+                    "$ref": "#/$defs/AdminPriceOffer"
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "rounds": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "round": {
+                                        "type": "integer"
+                                    },
+                                    "fromParty": {
+                                        "$ref": "enums.json#/definitions/PriceOfferParty"
+                                    },
+                                    "unitPrice": {
+                                        "$ref": "#/$defs/PriceOfferMoney"
+                                    },
+                                    "unitStore": {
+                                        "$ref": "#/$defs/PriceOfferMoney"
+                                    },
+                                    "at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    }
+                                },
+                                "required": [
+                                    "round",
+                                    "fromParty",
+                                    "unitPrice",
+                                    "unitStore",
+                                    "at"
+                                ]
+                            }
+                        },
+                        "events": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "type": {
+                                        "$ref": "enums.json#/definitions/PriceOfferEventType"
+                                    },
+                                    "actor": {
+                                        "$ref": "enums.json#/definitions/PriceOfferParty"
+                                    },
+                                    "status": {
+                                        "$ref": "enums.json#/definitions/PriceOfferStatus"
+                                    },
+                                    "round": {
+                                        "type": "integer"
+                                    },
+                                    "at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    }
+                                },
+                                "required": [
+                                    "type",
+                                    "actor",
+                                    "status",
+                                    "round",
+                                    "at"
+                                ]
+                            }
+                        },
+                        "claims": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "orderId": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "HELD",
+                                            "CONFIRMED",
+                                            "RELEASED"
+                                        ]
+                                    },
+                                    "at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    }
+                                },
+                                "required": [
+                                    "orderId",
+                                    "status",
+                                    "at"
+                                ]
+                            }
+                        },
+                        "lowestPrice": {
+                            "anyOf": [
+                                {
+                                    "$ref": "#/$defs/PriceOfferMoney"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ]
+                        }
+                    },
+                    "required": [
+                        "rounds",
+                        "events",
+                        "claims"
+                    ]
+                }
+            ]
+        },
+        "AdminPriceOfferSummary": {
+            "description": "Answer of `GET /v2/admin/price-offers/summary?storeProfileId?&buyerUserId?` (staff key `Users.Stores.View`).",
+            "type": "object",
+            "properties": {
+                "total": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "byStatus": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                },
+                "acceptanceBps": {
+                    "description": "Accepted or used over every answered offer (accepted + used + declined), in basis points; null with none answered.",
+                    "type": [
+                        "integer",
+                        "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 10000
+                }
+            },
+            "required": [
+                "total",
+                "byStatus",
+                "acceptanceBps"
+            ]
+        },
+        "PriceOfferSettingValues": {
+            "description": "The price offer settings (`commerce.price_offers`). Windows, steps, the floor and the commission mode are frozen on each offer when it is made; limits are read on each new offer.",
+            "type": "object",
+            "properties": {
+                "storeReplyHours": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 72
+                },
+                "customerReplyHours": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 72
+                },
+                "holdHours": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 168
+                },
+                "minStepBps": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2000
+                },
+                "minStepMajorUnits": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000
+                },
+                "platformFloorBps": {
+                    "type": "integer",
+                    "minimum": 1000,
+                    "maximum": 9900
+                },
+                "commissionMode": {
+                    "$ref": "enums.json#/definitions/PriceOfferCommissionMode"
+                },
+                "maxLiveOffers": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                },
+                "maxOffersPerDay": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                },
+                "maxOffersPerProductPerDay": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                },
+                "maxOffersPerStorePerDay": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                },
+                "declinesBeforeCooldown": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                },
+                "cooldownHours": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 168
+                },
+                "maxIncomingPerStorePerDay": {
+                    "type": "integer",
+                    "minimum": 10,
+                    "maximum": 100000
+                }
+            },
+            "required": [
+                "storeReplyHours",
+                "customerReplyHours",
+                "holdHours",
+                "minStepBps",
+                "minStepMajorUnits",
+                "platformFloorBps",
+                "commissionMode",
+                "maxLiveOffers",
+                "maxOffersPerDay",
+                "maxOffersPerProductPerDay",
+                "maxOffersPerStorePerDay",
+                "declinesBeforeCooldown",
+                "cooldownHours",
+                "maxIncomingPerStorePerDay"
+            ]
+        },
+        "AdminPriceOfferSettings": {
+            "description": "Answer of `GET /v2/admin/price-offers/settings` (staff key `System.Commissions.View`) and `PATCH` (`System.Commissions.Configure`, global admins only; the `PATCH` answer adds `propagation`). `fields` describes each setting (label, unit, bounds, group) for the form.",
+            "type": "object",
+            "properties": {
+                "key": {
+                    "const": "commerce.price_offers"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "values": {
+                    "$ref": "#/$defs/PriceOfferSettingValues"
+                },
+                "defaults": {
+                    "$ref": "#/$defs/PriceOfferSettingValues"
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "name"
+                        ]
+                    }
+                },
+                "customized": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "ignored": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "updatedAt": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "date-time"
+                },
+                "updatedBy": {
+                    "anyOf": [
+                        {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "cacheTtlSeconds": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "propagation": {
+                    "type": "string",
+                    "enum": [
+                        "immediate",
+                        "within_ttl"
+                    ]
+                }
+            },
+            "required": [
+                "key",
+                "label",
+                "values",
+                "defaults",
+                "fields",
+                "customized",
+                "ignored",
+                "updatedAt",
+                "updatedBy"
+            ]
+        },
+        "UpdatePriceOfferSettingsRequest": {
+            "description": "Body of `PATCH /v2/admin/price-offers/settings`. `reason` (3 to 500 characters) is kept in the history; fields left out keep their value. New offers only: live offers keep their frozen terms.",
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                },
+                "storeReplyHours": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 72
+                },
+                "customerReplyHours": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 72
+                },
+                "holdHours": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 168
+                },
+                "minStepBps": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2000
+                },
+                "minStepMajorUnits": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000
+                },
+                "platformFloorBps": {
+                    "type": "integer",
+                    "minimum": 1000,
+                    "maximum": 9900
+                },
+                "commissionMode": {
+                    "$ref": "enums.json#/definitions/PriceOfferCommissionMode"
+                },
+                "maxLiveOffers": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                },
+                "maxOffersPerDay": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                },
+                "maxOffersPerProductPerDay": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                },
+                "maxOffersPerStorePerDay": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                },
+                "declinesBeforeCooldown": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                },
+                "cooldownHours": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 168
+                },
+                "maxIncomingPerStorePerDay": {
+                    "type": "integer",
+                    "minimum": 10,
+                    "maximum": 100000
+                }
+            },
+            "required": [
+                "reason"
+            ],
+            "additionalProperties": false
+        },
+        "PriceOfferSettingChange": {
+            "description": "Each item of `GET /v2/admin/price-offers/settings/history` (staff key `System.Commissions.View`), newest first: who saved, why, and the values before and after.",
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "by": {
+                    "type": "object",
+                    "properties": {
+                        "id": {
+                            "type": "string"
+                        },
+                        "name": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    "required": [
+                        "id",
+                        "name"
+                    ]
+                },
+                "before": {},
+                "after": {}
+            },
+            "required": [
+                "id",
+                "at",
+                "reason",
+                "by",
+                "before",
+                "after"
+            ]
+        },
         "StoreHoliday": {
             "description": "One dated closure of a store (first-party app, user JWT; not a partner route). During it the store shows closed (`closedUntil`), takes no orders and checkout refuses its items; orders placed before it are unchanged.",
             "type": "object",
