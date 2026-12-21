@@ -1,6 +1,6 @@
 # Waysdrop webhooks v2 (apiVersion `2026-11-25`)
 
-Normative for the six SDKs and `waysdrop-docs`. Server source: `src/modules/partner-webhooks` (branch `v2-webhooks`), contract `.v2-review/v2/contracts/webhooks.md` v0.2. Dark behind the server flag `PARTNER_WEBHOOKS_V2`, evaluated per partner account.
+Normative for the six SDKs and `waysdrop-docs`. Server source: `src/modules/partner-webhooks`. Always on: there is no flag, and every partner account can create `v2` endpoints.
 
 | File | What it is |
 | --- | --- |
@@ -67,7 +67,9 @@ Verification, in this order (each failure has a stable code; see `signature.json
 5. Compute the HMAC over the **raw body bytes** for every configured secret and compare against every `v1` in constant time, without stopping at the first match. None match → `SIGNATURE_MISMATCH`.
 6. Parse the body as JSON → else `INVALID_JSON`.
 
-Never verify a re-serialised body: frameworks that parse JSON first must expose the raw bytes. SDK surface (identical in all six): `verifyWebhook(rawBody, signatureHeader, secrets[], toleranceSec = 300, now?) → Event`, raising a typed error carrying one of the six codes.
+Never verify a re-serialised body: frameworks that parse JSON first must expose the raw bytes.
+
+**SDK helpers.** Today the SDK webhook helpers verify the legacy `x-waysdrop-signature` header only; none of the six verifies `Waysdrop-Signature` yet. Until a v2 helper ships, verify a v2 delivery with the steps above (`signature.json` has the test vectors). **v2 verification arrives in SDK 2.3.0**, in all six, with this surface: `verifyWebhook(rawBody, signatureHeader, secrets[], toleranceSec = 300, now?) → Event`, raising a typed error carrying one of the six codes.
 
 **Secrets.** Format `whsec_` + 43 base64url characters. Shown once, on create, on rotate, and when a legacy endpoint is switched to `v2`. A rotation keeps the previous secret signing for `expiresInSeconds` (default 86400, max 604800, `0` stops it at once), so configure both secrets during the window.
 

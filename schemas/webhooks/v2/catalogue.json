@@ -1,5 +1,5 @@
 {
-  "$comment": "Machine-readable catalogue of Waysdrop webhook v2 event types. Source: waysdrop-server src/modules/partner-webhooks/catalogue.ts (branch v2-webhooks). status \"reserved\" = the payload builder and schema exist but the server has no emitter at launch; subscribe to it now, events arrive once the emitter ships.",
+  "$comment": "Machine-readable catalogue of Waysdrop webhook v2 event types. Source: waysdrop-server src/modules/partner-webhooks/catalogue.ts. status \"emitted\" = the server sends it today. status \"reserved\" = the payload builder and schema exist but the server has no emitter yet: subscribable but not sent today (only payment.failed); events arrive once the emitter ships.",
   "apiVersions": [
     "2026-11-25"
   ],
@@ -56,8 +56,8 @@
       "type": "delivery.partially_delivered",
       "object": "delivery",
       "description": "Some drop-offs of a multi-stop delivery are completed.",
-      "emittedWhen": "Some drop-offs of a multi-stop job are done (WS3).",
-      "status": "reserved",
+      "emittedWhen": "The job finished with some drop-offs completed and the rest failed, skipped or returned (sent in place of delivery.delivered).",
+      "status": "emitted",
       "schema": "delivery.partially_delivered.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/delivery.partially_delivered.json"
     },
@@ -74,8 +74,8 @@
       "type": "delivery.failed",
       "object": "delivery",
       "description": "The delivery failed and will not be completed.",
-      "emittedWhen": "The delivery fails terminally (WS3).",
-      "status": "reserved",
+      "emittedWhen": "The job finished with no drop-off completed (all failed, skipped or returned; sent in place of delivery.delivered).",
+      "status": "emitted",
       "schema": "delivery.failed.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/delivery.failed.json"
     },
@@ -83,8 +83,8 @@
       "type": "delivery.stop.arrived",
       "object": "delivery_stop",
       "description": "The courier arrived at a stop.",
-      "emittedWhen": "Courier arrived at a stop (WS3).",
-      "status": "reserved",
+      "emittedWhen": "The courier arrives at a pickup or drop-off (never a sorting centre).",
+      "status": "emitted",
       "schema": "delivery.stop.arrived.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/delivery.stop.arrived.json"
     },
@@ -92,8 +92,8 @@
       "type": "delivery.stop.completed",
       "object": "delivery_stop",
       "description": "A stop handover was completed.",
-      "emittedWhen": "Stop handover done (WS3).",
-      "status": "reserved",
+      "emittedWhen": "A pickup or drop-off handover is completed (never a sorting centre).",
+      "status": "emitted",
       "schema": "delivery.stop.completed.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/delivery.stop.completed.json"
     },
@@ -101,8 +101,8 @@
       "type": "delivery.stop.failed",
       "object": "delivery_stop",
       "description": "A stop could not be completed.",
-      "emittedWhen": "Stop failed (WS3).",
-      "status": "reserved",
+      "emittedWhen": "A pickup or drop-off could not be completed (never a sorting centre).",
+      "status": "emitted",
       "schema": "delivery.stop.failed.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/delivery.stop.failed.json"
     },
@@ -110,8 +110,8 @@
       "type": "delivery.plan.changed",
       "object": "delivery_plan",
       "description": "Stops were added, removed or re-ordered.",
-      "emittedWhen": "Stops added, removed or re-ordered (WS3).",
-      "status": "reserved",
+      "emittedWhen": "Stops are added, removed or re-ordered.",
+      "status": "emitted",
       "schema": "delivery.plan.changed.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/delivery.plan.changed.json"
     },
@@ -200,7 +200,7 @@
       "type": "payment.failed",
       "object": "payment",
       "description": "A payment failed.",
-      "emittedWhen": "A payment fails.",
+      "emittedWhen": "Not sent today: the server has no emitter for it yet. You can subscribe now; events arrive once it ships.",
       "status": "reserved",
       "schema": "payment.failed.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/payment.failed.json"

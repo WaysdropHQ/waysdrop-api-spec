@@ -48,7 +48,7 @@
         },
         "DeliveryType": {
             "type": "string",
-            "enum": ["P2P", "ERRAND", "STORE", "PERSONAL"]
+            "enum": ["P2P", "ORDER", "ERRAND"]
         },
         "ReturnIneligibleReason": {
             "description": "Why a buyer's order return can't be booked: `eligibility.reason` of `GET /v2/orders/{orderId}/return`, and `details.reason` of a 409 `RETURN_NOT_ELIGIBLE` from its quote and booking. A first-party app route (not a partner route), listed here so every client reads one list. `NEEDS_SUPPORT`: an earlier return of the order was cancelled after its pickup, so only support can book another; clients offer \"Contact support\" instead of booking (each support approval allows one rebook). Treat an unknown value as not bookable in the app.",
@@ -74,8 +74,9 @@
             "enum": ["SIGNUP_COUNTRY_UNAVAILABLE"]
         },
         "RouteType": {
+            "description": "`INTER_REGION` is deprecated and not produced by route resolution today. There is no intra-city value.",
             "type": "string",
-            "enum": ["INTRA_CITY", "INTER_CITY", "INTER_STATE", "INTER_COUNTRY"]
+            "enum": ["INTER_CITY", "INTER_STATE", "INTER_REGION", "INTER_COUNTRY", "INTER_CONTINENT"]
         },
         "WebhookEventName": {
             "type": "string",

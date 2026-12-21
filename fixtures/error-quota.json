@@ -4,7 +4,6 @@
     "method": "POST",
     "timestamp": "2026-11-17T09:30:00.000Z",
     "path": "/api/request",
-    "url": "https://api.waysdrop.com/api/request",
     "message": "API quota exceeded",
     "details": {
         "error": "Too Many Requests",
@@ -14,8 +13,5 @@
             "resetAt": "2026-12-01T00:00:00.000Z",
             "resetIn": 1261800
         }
-    },
-    "environment": "live",
-    "ip": "203.0.113.10",
-    "health": "https://api.waysdrop.com/health/status"
+    }
 }
