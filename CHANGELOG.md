@@ -1,5 +1,13 @@
 # Changelog
 
+## Owner transfers between own store wallets (2026-12-21, server `v2-srv-ms-owner-transfer`, multi-store phase 4)
+
+- **Who:** first-party app (store owners) and staff tools (admin). Additive; no partner route changes.
+
+1. **`GET /wallets/store-transfers/stores`** (`OwnedStoreWallets`): the stores the signed-in person owns (MAIN and branches, of every store they own) with their PRIMARY wallets, balances in minor units. Team access never counts.
+2. **`POST /wallets/store-transfers/prepare`** and **`POST /wallets/store-transfers`** (`StoreWalletTransferRequest`, answer `StoreWalletTransfer`): move money between two of the owner's own store wallets, same currency only, integer minor units. Owner only: a team member is 404 whatever keys they hold (`Wallet.execute` included). `Idempotency-Key` required (pays at most once, for good) and the secure screen (`X-Money-Confirmation`, kind `STORE_WALLET_TRANSFER`) as every money-out; payout cool-down applies. Errors: `StoreTransferErrorCode` in `schemas/enums.json`. Held card money moves with the money and stays held.
+3. **`storeTransfer`** (`AdminTransactionStoreTransfer`) on every row of `GET /admin/transactions/records` and on `GET /admin/transactions/records/{id}`: `{ fromProfileId, fromName, toProfileId, toName, creditReference }` on both rows of such a move, null on every other row.
+
 ## Discovery filters unavailable while the index is built (2026-12-21, server #1455)
 
 - **Who:** first-party clients (app, web). Additive; no partner route changes.

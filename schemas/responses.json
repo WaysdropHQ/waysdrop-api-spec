@@ -148,6 +148,223 @@
                 }
             },
             "required": ["currency", "priceMinor", "serviceFeeMinor", "totalMinor"]
+        },
+        "StoreWalletTransferRequest": {
+            "description": "Body of `POST /wallets/store-transfers` and `POST /wallets/store-transfers/prepare` (first-party app, user JWT, owner only; not a partner route). Moves money from one of the signed-in owner's store wallets (a MAIN store or a branch, of any of their stores) into another, in one currency. Both need the `Idempotency-Key` header (one per confirmed transfer, reused on every retry; a missing key is 400 `IDEMPOTENCY_KEY_REQUIRED`); the transfer also needs `X-Money-Confirmation` from a confirmed prepare (kind `STORE_WALLET_TRANSFER`, as the server's docs/client/money-confirmation.md). A key moves money at most once, for good; a retry gets the first answer with `Idempotent-Replayed: true`, and the key with another body is 409 `IDEMPOTENCY_KEY_REUSED`. Errors: `StoreTransferErrorCode` (enums.json), the money-confirmation codes, `PAYOUT_COOLDOWN`.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "fromProfileId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The store the money leaves."
+                },
+                "toProfileId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The store the money goes to."
+                },
+                "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$",
+                    "description": "Both stores must have a wallet in it."
+                },
+                "amountMinor": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,14}$",
+                    "description": "Integer minor units of `currency` (`\"250000\"` = NGN 2,500.00)."
+                }
+            },
+            "required": [
+                "fromProfileId",
+                "toProfileId",
+                "currency",
+                "amountMinor"
+            ]
+        },
+        "StoreWalletTransfer": {
+            "description": "`data` of a successful `POST /wallets/store-transfers` (200, `{ success, message: \"Transfer successful\", data }`). Both wallets moved in one transaction: a WITHDRAWAL row on the source (`reference`) and a DEPOSIT row on the destination (`creditReference`), both SUCCESS.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "reference": {
+                    "type": "string"
+                },
+                "creditReference": {
+                    "type": "string"
+                },
+                "fromProfileId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "toProfileId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                },
+                "amountMinor": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+$"
+                },
+                "from": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "walletId": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "balanceMinor": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+$",
+                            "description": "The wallet's balance right after this transfer, minor units."
+                        }
+                    },
+                    "required": [
+                        "walletId",
+                        "balanceMinor"
+                    ]
+                },
+                "to": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "walletId": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "balanceMinor": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+$",
+                            "description": "The wallet's balance right after this transfer, minor units."
+                        }
+                    },
+                    "required": [
+                        "walletId",
+                        "balanceMinor"
+                    ]
+                }
+            },
+            "required": [
+                "reference",
+                "creditReference",
+                "fromProfileId",
+                "toProfileId",
+                "currency",
+                "amountMinor",
+                "from",
+                "to"
+            ]
+        },
+        "OwnedStoreWallets": {
+            "description": "One item of `data` of `GET /wallets/store-transfers/stores` (first-party app, user JWT): a store the signed-in person owns (MAIN or BRANCH, oldest first) and its PRIMARY wallets. Empty for a person who owns no store; team access never counts.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "profileId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "hierarchy": {
+                    "type": "string",
+                    "enum": [
+                        "MAIN",
+                        "BRANCH"
+                    ]
+                },
+                "mainProfileId": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "uuid",
+                    "description": "The MAIN store of a branch; null for a MAIN store."
+                },
+                "wallets": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "currency": {
+                                "type": "string",
+                                "pattern": "^[A-Z]{3}$"
+                            },
+                            "balanceMinor": {
+                                "type": "string",
+                                "pattern": "^-?[0-9]+$"
+                            },
+                            "status": {
+                                "type": "string",
+                                "enum": [
+                                    "ACTIVE",
+                                    "INACTIVE",
+                                    "LOCKED"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "currency",
+                            "balanceMinor",
+                            "status"
+                        ]
+                    }
+                }
+            },
+            "required": [
+                "profileId",
+                "name",
+                "hierarchy",
+                "mainProfileId",
+                "wallets"
+            ]
+        },
+        "AdminTransactionStoreTransfer": {
+            "description": "`storeTransfer` on each row of `GET /admin/transactions/records` and on `GET /admin/transactions/records/{id}` (staff tools, not a partner route; guards unchanged): set on both rows of a move between an owner's own stores, null on every other row. Names are the store profiles' current names (null when the profile is gone).",
+            "type": [
+                "object",
+                "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+                "fromProfileId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "fromName": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "toProfileId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "toName": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "creditReference": {
+                    "type": "string",
+                    "description": "The DEPOSIT row on the destination."
+                }
+            },
+            "required": [
+                "fromProfileId",
+                "fromName",
+                "toProfileId",
+                "toName",
+                "creditReference"
+            ]
         }
     }
 }
