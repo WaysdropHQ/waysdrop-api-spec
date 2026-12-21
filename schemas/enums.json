@@ -105,6 +105,17 @@
             ],
             "description": "Legacy webhook event names ({event, data} format, x-waysdrop-signature). v2 event types are in schemas/webhooks/v2/catalogue.json."
         },
+        "StoreTransferErrorCode": {
+            "description": "`code` of a refused `POST /wallets/store-transfers` or `POST /wallets/store-transfers/prepare` (first-party app, not a partner route): an owner moving money between the wallets of their own stores. `STORE_TRANSFER_SAME_STORE` (400): from and to are the same store. `STORE_TRANSFER_STORE_NOT_FOUND` (404): either store is not one the signed-in person owns; team members (whatever keys they hold, `Wallet.execute` included), other people's stores and deleted stores all get it. `STORE_TRANSFER_CURRENCY_MISMATCH` (422, with `missingProfileId` and `currency`): a store has no wallet in that currency; nothing is ever converted. `STORE_TRANSFER_WALLET_UNAVAILABLE` (422): a wallet is locked or inactive, a store is suspended, or either was deleted (checked again under the wallet lock). `STORE_TRANSFER_INSUFFICIENT_FUNDS` (422): the source wallet holds less than the amount. Treat an unknown value as a plain failure of its status.",
+            "type": "string",
+            "enum": [
+                "STORE_TRANSFER_SAME_STORE",
+                "STORE_TRANSFER_STORE_NOT_FOUND",
+                "STORE_TRANSFER_CURRENCY_MISMATCH",
+                "STORE_TRANSFER_WALLET_UNAVAILABLE",
+                "STORE_TRANSFER_INSUFFICIENT_FUNDS"
+            ]
+        },
         "StoreOnboardingErrorCode": {
             "description": "`details.code` of a 409 on `PUT /auth/user/onboarding` with `type: \"Store\"` (first-party app, not a partner route), multi-store phase 3 (server #1469). The step only writes a store still `ONBOARDING`, never one that finished onboarding. `STORE_NOT_ONBOARDING`: the `profileId` sent names one of the caller's stores that is already set up. `STORE_ONBOARDING_NONE`: no `profileId` and every store of the caller is already set up. Clients treat both as \"already done\" and move on (a repeat of the step). `STORE_ONBOARDING_AMBIGUOUS`: no `profileId` and the caller has several stores still `ONBOARDING`; send `profileId`. A `profileId` that is not one of the caller's own live MAIN stores is a plain 404 `Store not found`. A caller with no store yet gets one created, as before. Treat an unknown value as a plain 409.",
             "type": "string",
