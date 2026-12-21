@@ -148,6 +148,78 @@
                 }
             },
             "required": ["currency", "priceMinor", "serviceFeeMinor", "totalMinor"]
+        },
+        "AdminStoreStructure": {
+            "description": "`data` of `GET /v2/admin/users/profile/{profileId}/store-structure`: one store's main profile, branches and active team, read-only, for staff tools (not a partner route). `profileId` may be the MAIN store or any of its branches; a branch resolves to its main store. Access as `GET /admin/users/profile/{profileId}/settings`: staff key `Users.Stores.View` and the staff member's countries. A store outside them (or a branch whose main store is outside them) is 404; a missing key, or a profile that is not a store, is 403. Branches outside the member's countries, deleted branches and their team are left out. Team entries carry a name and a role only, never an email or a phone. V2 envelope `{ success: true, data }`; errors are problem details.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "mainProfileId": { "type": "string", "format": "uuid" },
+                "branches": { "type": "array", "items": { "$ref": "#/$defs/AdminStoreStructureBranch" } },
+                "team": { "type": "array", "items": { "$ref": "#/$defs/AdminStoreStructureTeamMember" } }
+            },
+            "required": ["mainProfileId", "branches", "team"]
+        },
+        "AdminStoreStructureBranch": {
+            "description": "One live branch of the store, oldest first.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "profileId": { "type": "string", "format": "uuid" },
+                "name": { "type": ["string", "null"] },
+                "status": {
+                    "description": "The branch profile's status.",
+                    "type": "string",
+                    "enum": ["ACTIVE", "INACTIVE", "SUSPENDED", "ONBOARDING"]
+                },
+                "catalogueMode": {
+                    "description": "`LINKED` when the branch has products that follow the main store (multi-store phase 1), else `OWN`.",
+                    "type": "string",
+                    "enum": ["OWN", "LINKED"]
+                },
+                "linkedProductCount": {
+                    "description": "Live products at this branch that follow the main store.",
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "sameHoursAsMain": { "description": "The branch uses the main store's opening hours.", "type": "boolean" },
+                "allowBranchPriceEdit": { "description": "Branch staff may change prices of linked products here.", "type": "boolean" },
+                "payeeWalletProfileId": {
+                    "description": "The profile whose wallet gets this branch's order money: the branch itself when the owner switched its payouts to the branch, else the main store.",
+                    "type": ["string", "null"],
+                    "format": "uuid"
+                },
+                "payeeWalletName": { "description": "That profile's name.", "type": ["string", "null"] }
+            },
+            "required": [
+                "profileId",
+                "name",
+                "status",
+                "catalogueMode",
+                "linkedProductCount",
+                "sameHoursAsMain",
+                "allowBranchPriceEdit",
+                "payeeWalletProfileId",
+                "payeeWalletName"
+            ]
+        },
+        "AdminStoreStructureTeamMember": {
+            "description": "One active team membership on the main store or a listed branch. Name and role only.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "memberId": { "description": "The membership id (one per person per profile), not a user id.", "type": "string", "format": "uuid" },
+                "name": { "description": "The person's profile name, else their account name.", "type": ["string", "null"] },
+                "role": { "description": "The role label the owner gave, e.g. `Branch manager`.", "type": "string" },
+                "scope": {
+                    "description": "`ALL_BRANCHES`: a membership on the main store that acts on every branch (multi-store phase 2). `THIS_PROFILE`: on `profileId` only.",
+                    "type": "string",
+                    "enum": ["THIS_PROFILE", "ALL_BRANCHES"]
+                },
+                "profileId": { "description": "The main store or branch this membership is on.", "type": "string", "format": "uuid" },
+                "profileName": { "type": ["string", "null"] }
+            },
+            "required": ["memberId", "name", "role", "scope", "profileId", "profileName"]
         }
     }
 }
