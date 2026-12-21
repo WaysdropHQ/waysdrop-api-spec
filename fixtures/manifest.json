@@ -12,6 +12,36 @@
       "at": "/adminClaim"
     },
     {
+      "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/CustomerPriceOffer",
+      "at": "/customerOffer"
+    },
+    {
+      "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/StorePriceOffer",
+      "at": "/storeOffer"
+    },
+    {
+      "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/PriceOfferBounds",
+      "at": "/bounds"
+    },
+    {
+      "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/CheckoutLinePriceOfferFields",
+      "at": "/checkoutLine"
+    },
+    {
+      "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/LinePriceOffer",
+      "at": "/cartLineOffer"
+    },
+    {
+      "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/AdminPriceOfferDetail",
+      "at": "/adminDetail"
+    },
+    {
       "fixture": "fixtures/oauth-discovery.json",
       "schema": "schemas/oauth/discovery.json"
     },
