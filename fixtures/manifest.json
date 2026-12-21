@@ -252,6 +252,46 @@
       "schema": "schemas/webhooks/v2/envelope.json"
     },
     {
+      "fixture": "fixtures/webhooks/v2/product.updated.json",
+      "schema": "schemas/webhooks/v2/product.updated.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/product.updated.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/product.deleted.json",
+      "schema": "schemas/webhooks/v2/product.deleted.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/product.deleted.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/inventory.updated.json",
+      "schema": "schemas/webhooks/v2/inventory.updated.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/inventory.updated.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/offer.updated.json",
+      "schema": "schemas/webhooks/v2/offer.updated.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/offer.updated.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/store.updated.json",
+      "schema": "schemas/webhooks/v2/store.updated.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/store.updated.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
       "fixture": "fixtures/problem-idempotency-key-reused.json",
       "schema": "openapi/partner-api.yaml#/components/schemas/Problem"
     },
