@@ -1,5 +1,15 @@
 # Changelog
 
+## Border allowance (2026-12-21, server #1189, #1215 and `v2-srv-r114-border-finish`)
+
+- **Who:** first-party clients (app, admin). Additive; no partner route changes. Listed here so every client reads one shape.
+
+1. **The sender** (`GET`, `POST /v2/deliveries/{id}/border-allowance`; `GET .../border-allowance/limit`): pays an allowance for border and customs charges from their wallet, in the delivery's own currency, before the courier collects the package, on a route that crosses a state or country line. One per delivery; `POST` needs an `Idempotency-Key`, and the same amount again returns the first. Answers `BorderAllowance` and `BorderAllowanceLimit` (`schemas/responses.json`).
+2. **The courier** (`GET /v2/courier/jobs/{id}/border-allowance`; `POST .../border-allowance/claims`, multipart: `amountMinor`, `currency`, `note?`, 1 to 3 `photos`, `Idempotency-Key` required): claims a charge they paid, after collection and until 48 hours after the delivery ends. A receipt in another currency is converted at that moment's rate, rounded down; one for more than is left is claimed for what is left. A courier sees only their own claims.
+3. **Staff** (`GET /v2/admin/border-claims`, `POST /v2/admin/border-claims/{claimId}/review` with `decision`, `amountMinor?`, `note`; permission `Tracking.ErrandReceipts.Approve`): approve all or less, or reject with a reason. Approving pays the payee's wallet at once. `AdminBorderClaim` carries `courier` and `payee` (`{ id, name }`).
+4. **The end:** canceled before collection, refunded in full; otherwise what nobody claimed goes back to the sender's wallet once claims close and no claim waits.
+5. **Codes and statuses** in `schemas/enums.json`: `BorderAllowanceStatus`, `BorderClaimStatus`, `BorderAllowanceErrorCode`, `BorderAllowanceUnavailableReason` (`details.reason`), and the two push types `BorderPushType` (`V2_BORDER_CLAIM_REVIEWED` to the courier who sent the claim, `V2_BORDER_ALLOWANCE_SETTLED` to the sender). Receipt photo links (`BorderPhotoLink`) last 5 minutes and need no session: never store or share them.
+
 ## Discovery filters unavailable while the index is built (2026-12-21, server #1455)
 
 - **Who:** first-party clients (app, web). Additive; no partner route changes.

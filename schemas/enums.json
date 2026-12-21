@@ -73,6 +73,31 @@
             "type": "string",
             "enum": ["SIGNUP_COUNTRY_UNAVAILABLE"]
         },
+        "BorderAllowanceStatus": {
+            "description": "Row 114 (T5). OPEN: held, couriers may claim. SETTLED: every unit went to a courier or back to the sender. Treat an unknown value as \"updating\".",
+            "type": "string",
+            "enum": ["OPEN", "SETTLED"]
+        },
+        "BorderClaimStatus": {
+            "description": "Row 114 (T5). Staff decide every claim once: APPROVED (all of `amount` or less, paid at once) or REJECTED (with a reason; its amount and its photos are free again).",
+            "type": "string",
+            "enum": ["PENDING", "APPROVED", "REJECTED"]
+        },
+        "BorderAllowanceErrorCode": {
+            "description": "`code` (and `details.code`) of a refusal on the first-party border allowance routes. Not partner routes. 404 `BORDER_ALLOWANCE_NOT_FOUND`: the delivery has no allowance (clients hide the section). 409 `BORDER_ALLOWANCE_UNAVAILABLE` with `details.reason` (`BorderAllowanceUnavailableReason`). 422 `BORDER_ALLOWANCE_OVER_LIMIT` with `details.limitMinor` and `details.currency`. 409 `BORDER_RECEIPT_USED`: one of the photos backs another claim that was not rejected. The routes also answer the delivery codes `DELIVERY_NOT_FOUND` (404: not yours, or the sender asking as a courier), `INSUFFICIENT_FUNDS` (402), `PAYMENT_METHOD_UNAVAILABLE` (422: no wallet in the delivery's currency), `PRICING_UNAVAILABLE` (422: no current exchange rate) and `STOPS_INVALID_INPUT` (400: another currency than the delivery's). Treat an unknown value as a plain refusal.",
+            "type": "string",
+            "enum": ["BORDER_ALLOWANCE_NOT_FOUND", "BORDER_ALLOWANCE_UNAVAILABLE", "BORDER_ALLOWANCE_OVER_LIMIT", "BORDER_RECEIPT_USED"]
+        },
+        "BorderAllowanceUnavailableReason": {
+            "description": "`details.reason` of 409 `BORDER_ALLOWANCE_UNAVAILABLE`. Paying in: NOT_ELIGIBLE (same city or state, a return, a store or API delivery: hide the offer), COLLECTED (the courier has the package), ALREADY_PAID (another amount than the one paid; the same amount returns the first), CHANGED (the delivery changed while paying: try again). Claiming: NOT_COLLECTED, CLOSED (48 hours after the end, or settled), TOO_MANY (10 claims), USED_UP (nothing left besides waiting claims), KEY_REUSED (an `Idempotency-Key` already used for another claim). Reviewing: DECIDED (another member decided it first).",
+            "type": "string",
+            "enum": ["NOT_ELIGIBLE", "COLLECTED", "ALREADY_PAID", "CHANGED", "NOT_COLLECTED", "CLOSED", "TOO_MANY", "USED_UP", "KEY_REUSED", "DECIDED"]
+        },
+        "BorderPushType": {
+            "description": "Row 114 (T5) push `metadata.type` values, each with `deliveryId`. V2_BORDER_CLAIM_REVIEWED: to the courier who sent the claim (approved or rejected); opens the courier's job. V2_BORDER_ALLOWANCE_SETTLED: to the sender, when the unused part went back to their wallet; opens the delivery's tracking. Server source of truth: `src/modules/fulfilment/events/v2-push.ts`.",
+            "type": "string",
+            "enum": ["V2_BORDER_CLAIM_REVIEWED", "V2_BORDER_ALLOWANCE_SETTLED"]
+        },
         "RouteType": {
             "type": "string",
             "enum": ["INTRA_CITY", "INTER_CITY", "INTER_STATE", "INTER_COUNTRY"]

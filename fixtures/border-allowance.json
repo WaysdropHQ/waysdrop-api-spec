@@ -1,0 +1,58 @@
+{
+  "allowance": {
+    "id": "0193f0a0-0000-7000-8000-000000000001",
+    "deliveryId": "0193f0a0-0000-7000-8000-0000000000d1",
+    "status": "OPEN",
+    "amount": { "amountMinor": "5000000", "currency": "NGN" },
+    "paidOut": { "amountMinor": "2000001", "currency": "NGN" },
+    "refunded": { "amountMinor": "0", "currency": "NGN" },
+    "available": { "amountMinor": "2999999", "currency": "NGN" },
+    "claimsCloseAt": null,
+    "claims": [
+      {
+        "id": "0193f0a0-0000-7000-8000-0000000000c1",
+        "status": "APPROVED",
+        "receipt": { "amountMinor": "30000", "currency": "GHS" },
+        "amount": { "amountMinor": "3016650", "currency": "NGN" },
+        "approved": { "amountMinor": "2000001", "currency": "NGN" },
+        "note": "Seme border, customs stamp",
+        "rejectionNote": null,
+        "photos": [
+          {
+            "id": "0193f0a0-0000-7000-8000-0000000000f1",
+            "path": "/border-receipts/photos/0193f0a0-0000-7000-8000-0000000000f1?t=example",
+            "expiresAt": "2026-12-21T12:05:00.000Z"
+          }
+        ],
+        "createdAt": "2026-12-21T12:00:00.000Z"
+      }
+    ]
+  },
+  "adminClaim": {
+    "id": "0193f0a0-0000-7000-8000-0000000000c2",
+    "status": "PENDING",
+    "receipt": { "amountMinor": "120000", "currency": "NGN" },
+    "amount": { "amountMinor": "120000", "currency": "NGN" },
+    "approved": null,
+    "note": null,
+    "rejectionNote": null,
+    "photos": [
+      {
+        "id": "0193f0a0-0000-7000-8000-0000000000f2",
+        "path": "/border-receipts/photos/0193f0a0-0000-7000-8000-0000000000f2?t=example",
+        "expiresAt": "2026-12-21T12:05:00.000Z"
+      }
+    ],
+    "createdAt": "2026-12-21T12:00:00.000Z",
+    "deliveryId": "0193f0a0-0000-7000-8000-0000000000d1",
+    "trackingId": "WSD1000001ABCD",
+    "courierProfileId": "0193f0a0-0000-7000-8000-0000000000a1",
+    "payeeProfileId": "0193f0a0-0000-7000-8000-0000000000a2",
+    "courier": { "id": "0193f0a0-0000-7000-8000-0000000000a1", "name": "Rider" },
+    "payee": { "id": "0193f0a0-0000-7000-8000-0000000000a2", "name": "Courier company" },
+    "fxRate": "1",
+    "allowance": { "amountMinor": "5000000", "currency": "NGN" },
+    "available": { "amountMinor": "2879999", "currency": "NGN" },
+    "reviewedAt": null
+  }
+}
