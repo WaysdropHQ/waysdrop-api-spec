@@ -1,5 +1,13 @@
 # Changelog
 
+## Team members: owner accounts only, branch scope codes (2026-12-21, server #1485, #1487, #1490, #1471, #1473)
+
+- **Who:** first-party app (store owners, branch and team members). Additive; no partner route changes.
+
+1. **`GET /payout/accounts/for-withdrawal`** (`WithdrawalAccounts` in `schemas/responses.json`): the saved accounts the caller may withdraw to from `profileId`'s wallet: `{ canAddAccount, accounts: [{ id, bankName, accountName, accountNumberLast4, default, currencyCode }] }`. A team member sees the owner's accounts, masked, with `canAddAccount: false`.
+2. **`profileId`** (optional, `PayoutProfileQuery`) on `GET /payout/limits`: a team member gets the limits of the wallet owner's payout country.
+3. New error codes. `TeamMemberMoneyErrorCode` (`schemas/enums.json`): 403 `MEMBER_WITHDRAW_OWNER_ACCOUNT_ONLY` on `/payout/withdraw` and `/payout/withdraw/prepare` (team members withdraw only to the owner's saved accounts), 403 `MEMBER_SEND_OWNER_ONLY` on the WaysPay transfer, transfer by code and both prepare routes (team members send only to the owner's own accounts). `BranchTeamErrorCode`: 403 `BRANCH_PRODUCT_SCOPE` (`POST products` and the spreadsheet bulk routes: a branch member writes products at their own branch only), 403 `BRANCH_PRICE_EDIT_NOT_ALLOWED`, 403 `TEAM_SCOPE_OWNER_ONLY` and 400 `TEAM_SCOPE_STORE_ONLY`.
+
 ## Several stores per owner: onboarding a new store (2026-12-21, server #1469, multi-store phase 3)
 
 - **Who:** first-party app (store owners). Additive; no partner route changes.

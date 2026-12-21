@@ -124,6 +124,24 @@
                 "STORE_ONBOARDING_NONE",
                 "STORE_ONBOARDING_AMBIGUOUS"
             ]
+        },
+        "TeamMemberMoneyErrorCode": {
+            "description": "`code` of a 403 on a team member's money-out (first-party app, not a partner route), multi-store (server #1485 and #1490). `MEMBER_WITHDRAW_OWNER_ACCOUNT_ONLY` (403 on `POST /payout/withdraw` and `POST /payout/withdraw/prepare`): a team member named account details instead of one of the owner's saved payout accounts (`payoutDestinationId`, or the legacy `payMethodId`); message \"Team members can only withdraw to the owner's saved payout account\". `GET /payout/accounts/for-withdrawal` lists the accounts they may name. `MEMBER_SEND_OWNER_ONLY` (403 on the WaysPay transfer, the transfer by code and both prepare routes): a team member sent the employer's money to anyone but the wallet owner's own Personal profile or one of the owner's stores (MAIN or branch); message \"Team members can only send to the store owner's own accounts.\". Treat an unknown value as a plain 403.",
+            "type": "string",
+            "enum": [
+                "MEMBER_WITHDRAW_OWNER_ACCOUNT_ONLY",
+                "MEMBER_SEND_OWNER_ONLY"
+            ]
+        },
+        "BranchTeamErrorCode": {
+            "description": "`code` of a refused store write by a branch or team member (first-party app, not a partner route), multi-store phases 1 and 2 and F5. `BRANCH_PRODUCT_SCOPE` (403, server #1487, on `POST products` and the spreadsheet bulk routes): a member of one branch named another branch (`profileBranchId`) for a product write; a branch member only manages products at their own branch (message \"You can only manage products at your own branch\"); owners and MAIN-store members are unchanged. `BRANCH_PRICE_EDIT_NOT_ALLOWED` (403, phase 1 #1471): the owner has not allowed price changes at this branch, so a price edit of a linked copy (or adding a priced variant or add-on) is refused; the same code refuses a branch member deleting a linked copy where price edits are not allowed (\"The store owner hasn't allowed this branch to remove products that follow the main store.\"); the owner always may. `TEAM_SCOPE_OWNER_ONLY` (403, phase 2 #1473): only the store owner can give a team member access to every branch (`ALL_BRANCHES`). `TEAM_SCOPE_STORE_ONLY` (400, phase 2 #1473): access to every branch is for store teams, not courier teams. Treat an unknown value as a plain 403 (400 for `TEAM_SCOPE_STORE_ONLY`).",
+            "type": "string",
+            "enum": [
+                "BRANCH_PRODUCT_SCOPE",
+                "BRANCH_PRICE_EDIT_NOT_ALLOWED",
+                "TEAM_SCOPE_OWNER_ONLY",
+                "TEAM_SCOPE_STORE_ONLY"
+            ]
         }
     }
 }
