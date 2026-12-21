@@ -149,6 +149,354 @@
             },
             "required": ["currency", "priceMinor", "serviceFeeMinor", "totalMinor"]
         },
+        "AdminStoreStructure": {
+            "description": "`data` of `GET /v2/admin/users/profile/{profileId}/store-structure`: one store's main profile, branches and active team, read-only, for staff tools (not a partner route). `profileId` may be the MAIN store or any of its branches; a branch resolves to its main store. Access as `GET /admin/users/profile/{profileId}/settings`: staff key `Users.Stores.View` and the staff member's countries. A store outside them (or a branch whose main store is outside them) is 404; a missing key, or a profile that is not a store, is 403. Branches outside the member's countries, deleted branches and their team are left out. Team entries carry a name and a role only, never an email or a phone. V2 envelope `{ success: true, data }`; errors are problem details.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "mainProfileId": { "type": "string", "format": "uuid" },
+                "branches": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/AdminStoreStructureBranch" } },
+                "branchesTruncated": { "description": "The store has more than 200 branches in the member's countries: only the first 200 (oldest first) are listed.", "type": "boolean" },
+                "team": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/AdminStoreStructureTeamMember" } },
+                "teamTruncated": { "description": "More than 200 active team entries: only the first 200 are listed.", "type": "boolean" }
+            },
+            "required": ["mainProfileId", "branches", "branchesTruncated", "team", "teamTruncated"]
+        },
+        "AdminStoreStructureBranch": {
+            "description": "One live branch of the store, oldest first.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "profileId": { "type": "string", "format": "uuid" },
+                "name": { "type": ["string", "null"] },
+                "status": {
+                    "description": "The branch profile's status.",
+                    "type": "string",
+                    "enum": ["ACTIVE", "INACTIVE", "SUSPENDED", "ONBOARDING"]
+                },
+                "catalogueMode": {
+                    "description": "`LINKED` when the branch has products that follow the main store (multi-store phase 1), else `OWN`.",
+                    "type": "string",
+                    "enum": ["OWN", "LINKED"]
+                },
+                "linkedProductCount": {
+                    "description": "Live products at this branch that follow the main store.",
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "sameHoursAsMain": { "description": "The branch uses the main store's opening hours.", "type": "boolean" },
+                "allowBranchPriceEdit": { "description": "Branch staff may change prices of linked products here.", "type": "boolean" },
+                "branchPaymentSetting": {
+                    "description": "The owner's payout setting for this branch, not the payee of any order: each order's payee is fixed per order when it is placed. Read an order for where its money went.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "paysBranchWallet": { "description": "The owner chose to pay this branch's orders into the branch's own wallet (else the main store's).", "type": "boolean" }
+                    },
+                    "required": ["paysBranchWallet"]
+                }
+            },
+            "required": [
+                "profileId",
+                "name",
+                "status",
+                "catalogueMode",
+                "linkedProductCount",
+                "sameHoursAsMain",
+                "allowBranchPriceEdit",
+                "branchPaymentSetting"
+            ]
+        },
+        "AdminStoreStructureTeamMember": {
+            "description": "One active team membership on the main store or a listed branch. Name and role only.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "memberId": { "description": "The membership id (one per person per profile), not a user id.", "type": "string", "format": "uuid" },
+                "name": { "description": "The person's profile name, else their account name.", "type": ["string", "null"] },
+                "role": { "description": "The role label the owner gave, e.g. `Branch manager`.", "type": "string" },
+                "scope": {
+                    "description": "`ALL_BRANCHES`: a membership on the main store that acts on every branch (multi-store phase 2). `THIS_PROFILE`: on `profileId` only.",
+                    "type": "string",
+                    "enum": ["THIS_PROFILE", "ALL_BRANCHES"]
+                },
+                "profileId": { "description": "The main store or branch this membership is on.", "type": "string", "format": "uuid" },
+                "profileName": { "type": ["string", "null"] }
+            },
+            "required": ["memberId", "name", "role", "scope", "profileId", "profileName"]
+        },
+        "StoreWalletTransferRequest": {
+            "description": "Body of `POST /wallets/store-transfers` and `POST /wallets/store-transfers/prepare` (first-party app, user JWT, owner only; not a partner route). Moves money from one of the signed-in owner's store wallets (a MAIN store or a branch, of any of their stores) into another, in one currency. Both need the `Idempotency-Key` header (one per confirmed transfer, reused on every retry; a missing key is 400 `IDEMPOTENCY_KEY_REQUIRED`); the transfer also needs `X-Money-Confirmation` from a confirmed prepare (kind `STORE_WALLET_TRANSFER`, as the server's docs/client/money-confirmation.md). A key moves money at most once, for good; a retry gets the first answer with `Idempotent-Replayed: true`, and the key with another body is 409 `IDEMPOTENCY_KEY_REUSED`. Errors: `StoreTransferErrorCode` (enums.json), the money-confirmation codes, `PAYOUT_COOLDOWN`, and the withdrawal holds of the source store, as on a bank withdrawal: 409 `WITHDRAWAL_HELD_RECEIVABLE` (the store owes Waysdrop) and 409 `WITHDRAWAL_HELD_RETURN` (the amount would dig into money held for a buyer's return; `held`, `available`, `currency`). The source store gets the same activity and in-app notice as a WaysPay send.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "fromProfileId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The store the money leaves."
+                },
+                "toProfileId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The store the money goes to."
+                },
+                "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$",
+                    "description": "Both stores must have a wallet in it."
+                },
+                "amountMinor": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,14}$",
+                    "description": "Integer minor units of `currency` (`\"250000\"` = NGN 2,500.00)."
+                }
+            },
+            "required": [
+                "fromProfileId",
+                "toProfileId",
+                "currency",
+                "amountMinor"
+            ]
+        },
+        "StoreWalletTransfer": {
+            "description": "`data` of a successful `POST /wallets/store-transfers` (200, `{ success, message: \"Transfer successful\", data }`). Both wallets moved in one transaction: a WITHDRAWAL row on the source (`reference`) and a DEPOSIT row on the destination (`creditReference`), both SUCCESS.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "reference": {
+                    "type": "string"
+                },
+                "creditReference": {
+                    "type": "string"
+                },
+                "fromProfileId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "toProfileId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                },
+                "amountMinor": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+$"
+                },
+                "from": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "walletId": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "balanceMinor": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+$",
+                            "description": "The wallet's balance right after this transfer, minor units."
+                        }
+                    },
+                    "required": [
+                        "walletId",
+                        "balanceMinor"
+                    ]
+                },
+                "to": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "walletId": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "balanceMinor": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+$",
+                            "description": "The wallet's balance right after this transfer, minor units."
+                        }
+                    },
+                    "required": [
+                        "walletId",
+                        "balanceMinor"
+                    ]
+                }
+            },
+            "required": [
+                "reference",
+                "creditReference",
+                "fromProfileId",
+                "toProfileId",
+                "currency",
+                "amountMinor",
+                "from",
+                "to"
+            ]
+        },
+        "WithdrawalAccounts": {
+            "description": "`data` of `GET /payout/accounts/for-withdrawal` (first-party app, user JWT, server #1485; not a partner route): the saved payout accounts the caller may name when withdrawing from the wallet of `profileId` (query, optional; a store, or a branch paid to its own wallet; omit for your own wallets). The owner gets their own accounts and `canAddAccount: true`. A team member gets the owner's accounts, masked (bank, account name, last 4 digits only) and `canAddAccount: false`, and only with `Wallet.execute` (and, for a branch, its own payout switched on); otherwise 403. Pass an account's `id` as `payoutDestinationId` (or the legacy `payMethodId`) on `POST /payout/withdraw` and `POST /payout/withdraw/prepare`; a team member naming anything else is 403 `MEMBER_WITHDRAW_OWNER_ACCOUNT_ONLY` (`TeamMemberMoneyErrorCode`).",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "canAddAccount": { "description": "False for team members: they withdraw to the owner's saved accounts only.", "type": "boolean" },
+                "accounts": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "id": { "type": "string", "format": "uuid" },
+                            "bankName": { "type": ["string", "null"] },
+                            "accountName": { "type": ["string", "null"] },
+                            "accountNumberLast4": { "type": ["string", "null"] },
+                            "default": { "type": "boolean" },
+                            "currencyCode": { "type": "string", "pattern": "^[A-Z]{3}$" }
+                        },
+                        "required": ["id", "bankName", "accountName", "accountNumberLast4", "default", "currencyCode"]
+                    }
+                }
+            },
+            "required": ["canAddAccount", "accounts"]
+        },
+        "PayoutProfileQuery": {
+            "description": "Optional query of `GET /payout/limits` and `GET /payout/accounts/for-withdrawal` (first-party app, server #1485). `profileId`: the wallet's profile (a store, or a branch paid to its own wallet); omit for your own wallets. On `GET /payout/limits` a team member gets the limits of the wallet owner's payout country.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "profileId": { "type": "string", "format": "uuid" }
+            }
+        },
+        "OwnedStoreWallets": {
+            "description": "One item of `data` of `GET /wallets/store-transfers/stores` (first-party app, user JWT): a store the signed-in person owns (MAIN or BRANCH, oldest first) and its PRIMARY wallets. Empty for a person who owns no store; team access never counts.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "profileId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "hierarchy": {
+                    "type": "string",
+                    "enum": [
+                        "MAIN",
+                        "BRANCH"
+                    ]
+                },
+                "mainProfileId": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "uuid",
+                    "description": "The MAIN store of a branch; null for a MAIN store."
+                },
+                "wallets": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "currency": {
+                                "type": "string",
+                                "pattern": "^[A-Z]{3}$"
+                            },
+                            "balanceMinor": {
+                                "type": "string",
+                                "pattern": "^-?[0-9]+$"
+                            },
+                            "status": {
+                                "type": "string",
+                                "enum": [
+                                    "ACTIVE",
+                                    "INACTIVE",
+                                    "LOCKED"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "currency",
+                            "balanceMinor",
+                            "status"
+                        ]
+                    }
+                }
+            },
+            "required": [
+                "profileId",
+                "name",
+                "hierarchy",
+                "mainProfileId",
+                "wallets"
+            ]
+        },
+        "AdminTransactionStoreTransfer": {
+            "description": "`storeTransfer` on each row of `GET /admin/transactions/records` and on `GET /admin/transactions/records/{id}` (staff tools, not a partner route; guards unchanged): set on both rows of a move between an owner's own stores, null on every other row. Names are the store profiles' current names: a store outside the staff member's countries is `\"Another store\"`, and for a GLOBAL member a store that is gone is null. Both rows are left out of the admin withdrawals list and export.",
+            "type": [
+                "object",
+                "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+                "fromProfileId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "fromName": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "toProfileId": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "toName": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "creditReference": {
+                    "type": "string",
+                    "description": "The DEPOSIT row on the destination."
+                }
+            },
+            "required": [
+                "fromProfileId",
+                "fromName",
+                "toProfileId",
+                "toName",
+                "creditReference"
+            ]
+        },
+        "UserOnboardingStoreFields": {
+            "description": "The store fields of the body of `PUT /auth/user/onboarding` (first-party app, user JWT; not a partner route) added by multi-store phase 3 (server #1469). Only the fields this change adds are listed; the rest of the body is unchanged. With `type: \"Store\"`, the step writes the store `profileId` names, which must be one of the caller's own MAIN stores still `ONBOARDING`; without it, the caller's one store still `ONBOARDING`. Errors: `StoreOnboardingErrorCode` (enums.json, 409) and 404 `Store not found`. Creation and this step take the same per-user lock, so two at once never make two stores.",
+            "type": "object",
+            "properties": {
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "Store",
+                        "Courier",
+                        "Personal"
+                    ]
+                },
+                "profileId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Store only: which of the caller's ONBOARDING MAIN stores to set up (the `profile.id` from `POST /profile`). Optional when the caller has exactly one."
+                }
+            },
+            "required": [
+                "type"
+            ]
+        },
         "BorderMoney": {
             "description": "Row 114 (T5) money on the first-party border allowance routes (not partner routes): integer minor units as a decimal string in `currency`. Parse with a big-integer type, never a float. Same shape as the server's `MoneyWire`.",
             "type": "object",

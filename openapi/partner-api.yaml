@@ -34,7 +34,7 @@ info:
         | Error | `ApiErrorResponse` (`statusCode`, `message`, `details`, …) | `Problem` (RFC 9457 style; switch on `code`) |
         | Money | legacy numbers / decimal strings and `DisplayMoney` | `MoneyWire` `{ amountMinor: "<integer string>", currency }` |
         | Lists | `page`/`limit` | keyset: `limit` (1–50, default 20) + opaque `cursor` → `page.nextCursor` |
-        | Writes | not idempotent | `Idempotency-Key` header where the operation lists it (see below) |
+        | Writes | `Idempotency-Key` where the operation lists it (see below): required on `POST /api/deliveries` and on the Storefront writes (stock `PUT`, `products/sync`, place order, book return), optional on `POST /api/request`. Every other `/api` write is not idempotent | `Idempotency-Key` header where the operation lists it (see below) |
 
         Request bodies: unknown fields are silently stripped (never rejected), and a top-level
         string field sent as `""` is treated as absent. **Exception: the Storefront API**
@@ -88,8 +88,7 @@ info:
 
         ## Feature flags
         None. Every `/v2` operation is on for every partner account; the per-account flags were
-        removed. A leftover `x-feature-flag` or `404 FEATURE_DISABLED` on an operation below is
-        historical and is never returned for these routes.
+        removed, and no operation returns `404 FEATURE_DISABLED`.
 servers:
     - url: https://staging-api.waysdrop.com
       description: Staging (test environment; `wsp_staging_` and `wsp_pub_staging_` keys)
@@ -103,7 +102,7 @@ tags:
     - name: Storefront
       description: Sell your own Waysdrop store on your own site (`/api/stores`, v1 envelope, secret key only)
     - name: Webhooks (V2)
-      description: Webhook endpoints, secrets, delivery logs, resend, replay and ping (`/v2`, flag `PARTNER_WEBHOOKS_V2`)
+      description: Webhook endpoints, secrets, delivery logs, resend, replay and ping (`/v2`)
 paths:
     /api/countries:
         get:
@@ -488,6 +487,16 @@ paths:
                 today, and `SPLIT` with `WALLET` fails AFTER the delivery is created and your wallet debited (see
                 report).
 
+                **Idempotency (optional).** Send `Idempotency-Key` to make a retry safe. The same key from the same
+                API key returns the first delivery (same **201** and shape, nothing priced, created or charged again).
+                A concurrent twin answers with the winner's delivery. The key is trimmed and hashed, so any non-empty
+                text works and none is refused as malformed (no `IDEMPOTENCY_KEY_INVALID`). It is scoped to your API key
+                and to this route (`POST /api/deliveries` has its own key space). The stored delivery is looked up by key
+                with no 24-hour limit, the body is not compared (a different body under the same key returns the first
+                delivery, never `IDEMPOTENCY_KEY_REUSED`), and there is no `Idempotent-Replayed` header. Without a key
+                every call creates a new delivery. A repeat of an `externalReference` you already used is checked first
+                and answers with that delivery (`ApiDeliveryRequestReplay`).
+
                 **Billing:** billable (each 2xx is metered). Secret key only.
 
                 **Errors (before anything is created):**
@@ -555,6 +564,7 @@ paths:
                       type: string
                       pattern: "^\\s*[A-Za-z]{3}\\s*$"
                       example: NGN
+                - $ref: "#/components/parameters/IdempotencyKeyOptional"
             requestBody:
                 required: true
                 content:
@@ -612,7 +622,7 @@ paths:
                 Cancels one of your account's Partner API deliveries (any of your keys; never one booked in the
                 app, which is 404 like an unknown id). Answers **201**; the body depends on the delivery's `engine`:
 
-                - **`LEGACY`** (`POST /api/request` on the legacy engine): while it is `REQUEST_CREATED` or `ASSIGNING`,
+                - **`LEGACY`** (only a delivery created before B115: every create since then runs on V2): while it is `REQUEST_CREATED` or `ASSIGNING`,
                   or `AWAITING_COLLECTION` on an `INTER_CITY` route. `data` is only `{ delivery: { id } }`: no address
                   or money fields.
                 - **`V2`** (every delivery created since B115, `POST /api/request` and `POST /api/deliveries`): while it is
@@ -2948,7 +2958,7 @@ paths:
             tags:
                 - Webhooks (V2)
             operationId: listWebhookEventTypes
-            x-error-codes: [CSRF_REJECTED, FEATURE_DISABLED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED]
+            x-error-codes: [CSRF_REJECTED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED]
             summary: List the webhook event catalogue
             description: |-
                 The event types an endpoint can subscribe to and the payload API versions. Static; no database read.
@@ -2956,18 +2966,16 @@ paths:
                 Auth: secret API key (`api-key: wsp_live_…` / `wsp_staging_…`), a first-party Bearer JWT, or the api-dashboard web session cookie with the CSRF header. Public keys and third-party OAuth tokens are refused.
                 Rate limit: 180 requests per 60 s (global default; no route override).
 
-                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, feature flag, path and body validation, then the handler checks in the order listed:
+                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, path and body validation, then the handler checks in the order listed:
                 - `401 UNAUTHENTICATED`: no credential; an `api-key` that is not `wsp_(live|staging)_<64 hex>` (every public key `wsp_pub_…` lands here); an unknown key; caller IP not in the key's `allowedIps`; an invalid, expired or revoked JWT. `details`: `code`.
                 - `402 HTTP_402`: API-key callers only: the account is blocked for unpaid API usage (wallet balance below the usage debt). The code is the kernel default for an unmapped status. `details`: `code`.
                 - `403 FORBIDDEN`: API key inactive or expired, or its account not ACTIVE; a secret key sent from a browser; banned account; a third-party OAuth access token (`cid` claim; no route here has @OAuthScopes). `details`: `code`.
                 - `403 CSRF_REJECTED`: web session cookie callers only (api-dashboard), when the CSRF/origin check fails. `details`: `code`, `reason`.
                 - `404 NOT_FOUND`: JWT callers only: the token's user no longer exists. `details`: `code`.
-                - `404 FEATURE_DISABLED`: `PARTNER_WEBHOOKS_V2` is off for the authenticated account. `details`: `code`.
                 - `429 RATE_LIMITED`: route throttle exceeded (see `x-rate-limit`; `details`: `code`), or the API key's quota is exhausted (`details`: `code`, `quota{limit, remaining, resetAt, resetIn}`).
                 - `500 INTERNAL_ERROR`: unexpected server error. `details`: `code`.
             security:
                 -   ApiKeyAuth: []
-            x-feature-flag: PARTNER_WEBHOOKS_V2
             x-bearer-only: false
             x-rate-limit:
                 limit: 180
@@ -3005,7 +3013,7 @@ paths:
             tags:
                 - Webhooks (V2)
             operationId: createWebhookEndpoint
-            x-error-codes: [FEATURE_DISABLED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, VALIDATION_FAILED, WEBHOOK_ENDPOINT_LIMIT, WEBHOOK_EVENT_TYPE_UNKNOWN, WEBHOOK_URL_INVALID]
+            x-error-codes: [FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, VALIDATION_FAILED, WEBHOOK_ENDPOINT_LIMIT, WEBHOOK_EVENT_TYPE_UNKNOWN, WEBHOOK_URL_INVALID]
             summary: Create a webhook endpoint
             description: |-
                 Creates a `v2`-format endpoint in the current mode and returns its signing secret. **This is the only time the secret is returned**; afterwards only `secret.prefix` is shown. Not idempotent (no Idempotency-Key support): a retried request creates a second endpoint with a different secret. Checks run in this order: URL (422), event types (422), endpoint cap (409, serialised per account with an advisory lock). Unknown body fields are silently dropped.
@@ -3013,13 +3021,12 @@ paths:
                 Auth: secret API key (`api-key: wsp_live_…` / `wsp_staging_…`) or a first-party Bearer JWT. @BearerOnly: the web session cookie is never accepted here (it does not block the `api-key` header). Public keys and third-party OAuth tokens are refused.
                 Rate limit: 10 requests per 60 s.
 
-                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, feature flag, path and body validation, then the handler checks in the order listed:
+                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, path and body validation, then the handler checks in the order listed:
                 - `400 VALIDATION_FAILED`: the body or query fails the DTO rules above. `details`: `code`. Field errors in top-level `errors[{field, message}]`.
                 - `401 UNAUTHENTICATED`: as above; also a request that carries only the web session cookie (this route is @BearerOnly, so the cookie is ignored). `details`: `code`.
                 - `402 HTTP_402`: API-key callers only: the account is blocked for unpaid API usage (wallet balance below the usage debt). The code is the kernel default for an unmapped status. `details`: `code`.
                 - `403 FORBIDDEN`: API key inactive or expired, or its account not ACTIVE; a secret key sent from a browser; banned account; a third-party OAuth access token (`cid` claim; no route here has @OAuthScopes). `details`: `code`.
                 - `404 NOT_FOUND`: JWT callers only: the token's user no longer exists. `details`: `code`.
-                - `404 FEATURE_DISABLED`: `PARTNER_WEBHOOKS_V2` is off for the authenticated account. `details`: `code`.
                 - `422 WEBHOOK_URL_INVALID`: the URL breaks the SSRF rules. `details`: `code`, `reason` (a `WebhookEndpointUrlInvalidReason`; `TOO_LONG` is unreachable here because the DTO caps `url` at 2048 first).
                 - `422 WEBHOOK_EVENT_TYPE_UNKNOWN`: `enabledEvents` names a type outside the catalogue, `ping`, or an entry that is blank after trimming (ignored when `*` is present). `details`: `code`, `types` (the offending entries, trimmed).
                 - `409 WEBHOOK_ENDPOINT_LIMIT`: the account already has 16 non-deleted endpoints in this mode (legacy endpoints count). `details`: `code`, `max` (16).
@@ -3027,7 +3034,6 @@ paths:
                 - `500 INTERNAL_ERROR`: unexpected server error. `details`: `code`.
             security:
                 -   ApiKeyAuth: []
-            x-feature-flag: PARTNER_WEBHOOKS_V2
             x-bearer-only: true
             x-rate-limit:
                 limit: 10
@@ -3076,7 +3082,7 @@ paths:
             tags:
                 - Webhooks (V2)
             operationId: listWebhookEndpoints
-            x-error-codes: [CSRF_REJECTED, FEATURE_DISABLED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED]
+            x-error-codes: [CSRF_REJECTED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED]
             summary: List webhook endpoints
             description: |-
                 The account's non-deleted endpoints in the current mode, newest first (`createdAt` desc, then `id` desc). Not paginated: at most 32 items are returned (`ENDPOINTS_PER_ACCOUNT_MAX * 2`). New endpoints are capped at 16 per account and mode, but migrated legacy endpoints do not count against that cap, so an account can hold more than 16; only the newest 32 are listed.
@@ -3084,18 +3090,16 @@ paths:
                 Auth: secret API key (`api-key: wsp_live_…` / `wsp_staging_…`), a first-party Bearer JWT, or the api-dashboard web session cookie with the CSRF header. Public keys and third-party OAuth tokens are refused.
                 Rate limit: 180 requests per 60 s (global default; no route override).
 
-                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, feature flag, path and body validation, then the handler checks in the order listed:
+                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, path and body validation, then the handler checks in the order listed:
                 - `401 UNAUTHENTICATED`: no credential; an `api-key` that is not `wsp_(live|staging)_<64 hex>` (every public key `wsp_pub_…` lands here); an unknown key; caller IP not in the key's `allowedIps`; an invalid, expired or revoked JWT. `details`: `code`.
                 - `402 HTTP_402`: API-key callers only: the account is blocked for unpaid API usage (wallet balance below the usage debt). The code is the kernel default for an unmapped status. `details`: `code`.
                 - `403 FORBIDDEN`: API key inactive or expired, or its account not ACTIVE; a secret key sent from a browser; banned account; a third-party OAuth access token (`cid` claim; no route here has @OAuthScopes). `details`: `code`.
                 - `403 CSRF_REJECTED`: web session cookie callers only (api-dashboard), when the CSRF/origin check fails. `details`: `code`, `reason`.
                 - `404 NOT_FOUND`: JWT callers only: the token's user no longer exists. `details`: `code`.
-                - `404 FEATURE_DISABLED`: `PARTNER_WEBHOOKS_V2` is off for the authenticated account. `details`: `code`.
                 - `429 RATE_LIMITED`: route throttle exceeded (see `x-rate-limit`; `details`: `code`), or the API key's quota is exhausted (`details`: `code`, `quota{limit, remaining, resetAt, resetIn}`).
                 - `500 INTERNAL_ERROR`: unexpected server error. `details`: `code`.
             security:
                 -   ApiKeyAuth: []
-            x-feature-flag: PARTNER_WEBHOOKS_V2
             x-bearer-only: false
             x-rate-limit:
                 limit: 180
@@ -3141,7 +3145,7 @@ paths:
             tags:
                 - Webhooks (V2)
             operationId: getWebhookEndpoint
-            x-error-codes: [BAD_REQUEST, CSRF_REJECTED, FEATURE_DISABLED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, WEBHOOK_ENDPOINT_NOT_FOUND]
+            x-error-codes: [BAD_REQUEST, CSRF_REJECTED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, WEBHOOK_ENDPOINT_NOT_FOUND]
             summary: Get a webhook endpoint
             description: |-
                 One endpoint of the caller's account in the current mode. Never returns the secret, only its prefix.
@@ -3149,20 +3153,18 @@ paths:
                 Auth: secret API key (`api-key: wsp_live_…` / `wsp_staging_…`), a first-party Bearer JWT, or the api-dashboard web session cookie with the CSRF header. Public keys and third-party OAuth tokens are refused.
                 Rate limit: 180 requests per 60 s (global default; no route override).
 
-                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, feature flag, path and body validation, then the handler checks in the order listed:
+                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, path and body validation, then the handler checks in the order listed:
                 - `400 BAD_REQUEST`: `{id}` is not a UUID (ParseUUIDPipe, message "Validation failed (uuid is expected)"). `details`: `code`.
                 - `401 UNAUTHENTICATED`: no credential; an `api-key` that is not `wsp_(live|staging)_<64 hex>` (every public key `wsp_pub_…` lands here); an unknown key; caller IP not in the key's `allowedIps`; an invalid, expired or revoked JWT. `details`: `code`.
                 - `402 HTTP_402`: API-key callers only: the account is blocked for unpaid API usage (wallet balance below the usage debt). The code is the kernel default for an unmapped status. `details`: `code`.
                 - `403 FORBIDDEN`: API key inactive or expired, or its account not ACTIVE; a secret key sent from a browser; banned account; a third-party OAuth access token (`cid` claim; no route here has @OAuthScopes). `details`: `code`.
                 - `403 CSRF_REJECTED`: web session cookie callers only (api-dashboard), when the CSRF/origin check fails. `details`: `code`, `reason`.
                 - `404 NOT_FOUND`: JWT callers only: the token's user no longer exists. `details`: `code`.
-                - `404 FEATURE_DISABLED`: `PARTNER_WEBHOOKS_V2` is off for the authenticated account. `details`: `code`.
                 - `404 WEBHOOK_ENDPOINT_NOT_FOUND`: no endpoint with this id for the caller's account in the current mode (another account's id, a deleted endpoint or a missing one all answer the same). `details`: `code`.
                 - `429 RATE_LIMITED`: route throttle exceeded (see `x-rate-limit`; `details`: `code`), or the API key's quota is exhausted (`details`: `code`, `quota{limit, remaining, resetAt, resetIn}`).
                 - `500 INTERNAL_ERROR`: unexpected server error. `details`: `code`.
             security:
                 -   ApiKeyAuth: []
-            x-feature-flag: PARTNER_WEBHOOKS_V2
             x-bearer-only: false
             x-rate-limit:
                 limit: 180
@@ -3201,7 +3203,7 @@ paths:
             tags:
                 - Webhooks (V2)
             operationId: updateWebhookEndpoint
-            x-error-codes: [BAD_REQUEST, FEATURE_DISABLED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, VALIDATION_FAILED, WEBHOOK_ENDPOINT_NOT_FOUND, WEBHOOK_EVENT_TYPE_UNKNOWN, WEBHOOK_FORMAT_LEGACY_ONLY, WEBHOOK_LEGACY_EVENTS_FIXED, WEBHOOK_URL_INVALID]
+            x-error-codes: [BAD_REQUEST, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, VALIDATION_FAILED, WEBHOOK_ENDPOINT_NOT_FOUND, WEBHOOK_EVENT_TYPE_UNKNOWN, WEBHOOK_FORMAT_LEGACY_ONLY, WEBHOOK_LEGACY_EVENTS_FIXED, WEBHOOK_URL_INVALID]
             summary: Update a webhook endpoint
             description: |-
                 Partial update; omitted fields are unchanged. `status: "disabled"` (from enabled) sets `disabledReason: "manual"` and cancels the endpoint's pending deliveries (in-flight ones are not cancelled). `status: "enabled"` (from disabled) clears `disabledReason`, `disabledAt` and `failingSince`. `format: "v2"` on a legacy endpoint switches it to v2; if it has no signing secret yet, one is minted and returned in `secret` (the only time it is shown). On a legacy endpoint that stays legacy, a new `url` is also written to the API key's old dashboard webhook URL field. URL and event types are checked before the endpoint is looked up, so a 422 can precede a 404. Unknown body fields are silently dropped.
@@ -3209,14 +3211,13 @@ paths:
                 Auth: secret API key (`api-key: wsp_live_…` / `wsp_staging_…`) or a first-party Bearer JWT. @BearerOnly: the web session cookie is never accepted here (it does not block the `api-key` header). Public keys and third-party OAuth tokens are refused.
                 Rate limit: 30 requests per 60 s.
 
-                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, feature flag, path and body validation, then the handler checks in the order listed:
+                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, path and body validation, then the handler checks in the order listed:
                 - `400 VALIDATION_FAILED`: the body or query fails the DTO rules above. `details`: `code`. Field errors in top-level `errors[{field, message}]`.
                 - `400 BAD_REQUEST`: `{id}` is not a UUID (ParseUUIDPipe, message "Validation failed (uuid is expected)"). `details`: `code`.
                 - `401 UNAUTHENTICATED`: as above; also a request that carries only the web session cookie (this route is @BearerOnly, so the cookie is ignored). `details`: `code`.
                 - `402 HTTP_402`: API-key callers only: the account is blocked for unpaid API usage (wallet balance below the usage debt). The code is the kernel default for an unmapped status. `details`: `code`.
                 - `403 FORBIDDEN`: API key inactive or expired, or its account not ACTIVE; a secret key sent from a browser; banned account; a third-party OAuth access token (`cid` claim; no route here has @OAuthScopes). `details`: `code`.
                 - `404 NOT_FOUND`: JWT callers only: the token's user no longer exists. `details`: `code`.
-                - `404 FEATURE_DISABLED`: `PARTNER_WEBHOOKS_V2` is off for the authenticated account. `details`: `code`.
                 - `422 WEBHOOK_URL_INVALID`: the URL breaks the SSRF rules. `details`: `code`, `reason` (a `WebhookEndpointUrlInvalidReason`; `TOO_LONG` is unreachable here because the DTO caps `url` at 2048 first).
                 - `422 WEBHOOK_EVENT_TYPE_UNKNOWN`: `enabledEvents` names a type outside the catalogue, `ping`, or an entry that is blank after trimming (ignored when `*` is present). `details`: `code`, `types` (the offending entries, trimmed).
                 - `404 WEBHOOK_ENDPOINT_NOT_FOUND`: no endpoint with this id for the caller's account in the current mode (another account's id, a deleted endpoint or a missing one all answer the same). `details`: `code`.
@@ -3227,7 +3228,6 @@ paths:
                 - `500 INTERNAL_ERROR`: unexpected server error. `details`: `code`.
             security:
                 -   ApiKeyAuth: []
-            x-feature-flag: PARTNER_WEBHOOKS_V2
             x-bearer-only: true
             x-rate-limit:
                 limit: 30
@@ -3276,7 +3276,7 @@ paths:
             tags:
                 - Webhooks (V2)
             operationId: deleteWebhookEndpoint
-            x-error-codes: [BAD_REQUEST, CSRF_REJECTED, FEATURE_DISABLED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, WEBHOOK_ENDPOINT_NOT_FOUND]
+            x-error-codes: [BAD_REQUEST, CSRF_REJECTED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, WEBHOOK_ENDPOINT_NOT_FOUND]
             summary: Delete a webhook endpoint
             description: |-
                 Soft-deletes the endpoint (it then answers 404 everywhere and stops counting toward the cap), marks it disabled/manual, and cancels its pending deliveries. For a legacy endpoint the API key's old dashboard webhook URL is cleared. Not idempotent: a second call answers 404.
@@ -3284,20 +3284,18 @@ paths:
                 Auth: secret API key (`api-key: wsp_live_…` / `wsp_staging_…`), a first-party Bearer JWT, or the api-dashboard web session cookie with the CSRF header. Public keys and third-party OAuth tokens are refused.
                 Rate limit: 180 requests per 60 s (global default; no route override).
 
-                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, feature flag, path and body validation, then the handler checks in the order listed:
+                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, path and body validation, then the handler checks in the order listed:
                 - `400 BAD_REQUEST`: `{id}` is not a UUID (ParseUUIDPipe, message "Validation failed (uuid is expected)"). `details`: `code`.
                 - `401 UNAUTHENTICATED`: no credential; an `api-key` that is not `wsp_(live|staging)_<64 hex>` (every public key `wsp_pub_…` lands here); an unknown key; caller IP not in the key's `allowedIps`; an invalid, expired or revoked JWT. `details`: `code`.
                 - `402 HTTP_402`: API-key callers only: the account is blocked for unpaid API usage (wallet balance below the usage debt). The code is the kernel default for an unmapped status. `details`: `code`.
                 - `403 FORBIDDEN`: API key inactive or expired, or its account not ACTIVE; a secret key sent from a browser; banned account; a third-party OAuth access token (`cid` claim; no route here has @OAuthScopes). `details`: `code`.
                 - `403 CSRF_REJECTED`: web session cookie callers only (api-dashboard), when the CSRF/origin check fails. `details`: `code`, `reason`.
                 - `404 NOT_FOUND`: JWT callers only: the token's user no longer exists. `details`: `code`.
-                - `404 FEATURE_DISABLED`: `PARTNER_WEBHOOKS_V2` is off for the authenticated account. `details`: `code`.
                 - `404 WEBHOOK_ENDPOINT_NOT_FOUND`: no endpoint with this id for the caller's account in the current mode (another account's id, a deleted endpoint or a missing one all answer the same). `details`: `code`.
                 - `429 RATE_LIMITED`: route throttle exceeded (see `x-rate-limit`; `details`: `code`), or the API key's quota is exhausted (`details`: `code`, `quota{limit, remaining, resetAt, resetIn}`).
                 - `500 INTERNAL_ERROR`: unexpected server error. `details`: `code`.
             security:
                 -   ApiKeyAuth: []
-            x-feature-flag: PARTNER_WEBHOOKS_V2
             x-bearer-only: false
             x-rate-limit:
                 limit: 180
@@ -3345,7 +3343,7 @@ paths:
             tags:
                 - Webhooks (V2)
             operationId: rotateWebhookEndpointSecret
-            x-error-codes: [BAD_REQUEST, FEATURE_DISABLED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, VALIDATION_FAILED, WEBHOOK_ENDPOINT_NOT_FOUND]
+            x-error-codes: [BAD_REQUEST, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, VALIDATION_FAILED, WEBHOOK_ENDPOINT_NOT_FOUND]
             summary: Rotate an endpoint's signing secret
             description: |-
                 Mints a new signing secret and returns it (**the only time it is shown**). The current secret becomes the previous one and keeps signing (a second `v1=` in `Waysdrop-Signature`) for `expiresInSeconds` (default 86400); `0` drops it at once. Any older previous secret is discarded, so at most two secrets are ever active. Allowed on disabled endpoints. Also allowed on legacy endpoints, where it mints a `whsec_` secret the legacy format does not use until the endpoint is switched to v2. The body is optional (an empty body uses the default).
@@ -3353,20 +3351,18 @@ paths:
                 Auth: secret API key (`api-key: wsp_live_…` / `wsp_staging_…`) or a first-party Bearer JWT. @BearerOnly: the web session cookie is never accepted here (it does not block the `api-key` header). Public keys and third-party OAuth tokens are refused.
                 Rate limit: 10 requests per 60 s.
 
-                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, feature flag, path and body validation, then the handler checks in the order listed:
+                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, path and body validation, then the handler checks in the order listed:
                 - `400 VALIDATION_FAILED`: the body or query fails the DTO rules above. `details`: `code`. Field errors in top-level `errors[{field, message}]`.
                 - `400 BAD_REQUEST`: `{id}` is not a UUID (ParseUUIDPipe, message "Validation failed (uuid is expected)"). `details`: `code`.
                 - `401 UNAUTHENTICATED`: as above; also a request that carries only the web session cookie (this route is @BearerOnly, so the cookie is ignored). `details`: `code`.
                 - `402 HTTP_402`: API-key callers only: the account is blocked for unpaid API usage (wallet balance below the usage debt). The code is the kernel default for an unmapped status. `details`: `code`.
                 - `403 FORBIDDEN`: API key inactive or expired, or its account not ACTIVE; a secret key sent from a browser; banned account; a third-party OAuth access token (`cid` claim; no route here has @OAuthScopes). `details`: `code`.
                 - `404 NOT_FOUND`: JWT callers only: the token's user no longer exists. `details`: `code`.
-                - `404 FEATURE_DISABLED`: `PARTNER_WEBHOOKS_V2` is off for the authenticated account. `details`: `code`.
                 - `404 WEBHOOK_ENDPOINT_NOT_FOUND`: no endpoint with this id for the caller's account in the current mode (another account's id, a deleted endpoint or a missing one all answer the same). `details`: `code`.
                 - `429 RATE_LIMITED`: route throttle exceeded (see `x-rate-limit`; `details`: `code`), or the API key's quota is exhausted (`details`: `code`, `quota{limit, remaining, resetAt, resetIn}`).
                 - `500 INTERNAL_ERROR`: unexpected server error. `details`: `code`.
             security:
                 -   ApiKeyAuth: []
-            x-feature-flag: PARTNER_WEBHOOKS_V2
             x-bearer-only: true
             x-rate-limit:
                 limit: 10
@@ -3420,7 +3416,7 @@ paths:
             tags:
                 - Webhooks (V2)
             operationId: pingWebhookEndpoint
-            x-error-codes: [BAD_REQUEST, CSRF_REJECTED, FEATURE_DISABLED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, WEBHOOK_ENDPOINT_DISABLED, WEBHOOK_ENDPOINT_NOT_FOUND, WEBHOOK_PING_RATE_LIMITED]
+            x-error-codes: [BAD_REQUEST, CSRF_REJECTED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, WEBHOOK_ENDPOINT_DISABLED, WEBHOOK_ENDPOINT_NOT_FOUND, WEBHOOK_PING_RATE_LIMITED]
             summary: Send a test ping event
             description: |-
                 Queues a `ping` event to this endpoint only (no endpoint ever subscribes to `ping`). Sent asynchronously; watch the returned delivery. No request body.
@@ -3428,14 +3424,13 @@ paths:
                 Auth: secret API key (`api-key: wsp_live_…` / `wsp_staging_…`), a first-party Bearer JWT, or the api-dashboard web session cookie with the CSRF header. Public keys and third-party OAuth tokens are refused.
                 Rate limit: 180 requests per 60 s (global default; no route override).
 
-                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, feature flag, path and body validation, then the handler checks in the order listed:
+                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, path and body validation, then the handler checks in the order listed:
                 - `400 BAD_REQUEST`: `{id}` is not a UUID (ParseUUIDPipe, message "Validation failed (uuid is expected)"). `details`: `code`.
                 - `401 UNAUTHENTICATED`: no credential; an `api-key` that is not `wsp_(live|staging)_<64 hex>` (every public key `wsp_pub_…` lands here); an unknown key; caller IP not in the key's `allowedIps`; an invalid, expired or revoked JWT. `details`: `code`.
                 - `402 HTTP_402`: API-key callers only: the account is blocked for unpaid API usage (wallet balance below the usage debt). The code is the kernel default for an unmapped status. `details`: `code`.
                 - `403 FORBIDDEN`: API key inactive or expired, or its account not ACTIVE; a secret key sent from a browser; banned account; a third-party OAuth access token (`cid` claim; no route here has @OAuthScopes). `details`: `code`.
                 - `403 CSRF_REJECTED`: web session cookie callers only (api-dashboard), when the CSRF/origin check fails. `details`: `code`, `reason`.
                 - `404 NOT_FOUND`: JWT callers only: the token's user no longer exists. `details`: `code`.
-                - `404 FEATURE_DISABLED`: `PARTNER_WEBHOOKS_V2` is off for the authenticated account. `details`: `code`.
                 - `404 WEBHOOK_ENDPOINT_NOT_FOUND`: no endpoint with this id for the caller's account in the current mode (another account's id, a deleted endpoint or a missing one all answer the same). `details`: `code`.
                 - `409 WEBHOOK_ENDPOINT_DISABLED`: the endpoint is disabled; enable it first. `details`: `code`.
                 - `429 WEBHOOK_PING_RATE_LIMITED`: 5 pings to this endpoint in the last 60 s (counted from stored ping deliveries). `details`: `code`.
@@ -3443,7 +3438,6 @@ paths:
                 - `500 INTERNAL_ERROR`: unexpected server error. `details`: `code`.
             security:
                 -   ApiKeyAuth: []
-            x-feature-flag: PARTNER_WEBHOOKS_V2
             x-bearer-only: false
             x-rate-limit:
                 limit: 180
@@ -3493,7 +3487,7 @@ paths:
             tags:
                 - Webhooks (V2)
             operationId: listWebhookEndpointDeliveries
-            x-error-codes: [BAD_REQUEST, CSRF_REJECTED, FEATURE_DISABLED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, INVALID_CURSOR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, VALIDATION_FAILED, WEBHOOK_ENDPOINT_NOT_FOUND]
+            x-error-codes: [BAD_REQUEST, CSRF_REJECTED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, INVALID_CURSOR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, VALIDATION_FAILED, WEBHOOK_ENDPOINT_NOT_FOUND]
             summary: List an endpoint's deliveries
             description: |-
                 Keyset page of the endpoint's deliveries, newest first (`createdAt` desc, then `id` desc). Default `limit` 20, max 50.
@@ -3501,7 +3495,7 @@ paths:
                 Auth: secret API key (`api-key: wsp_live_…` / `wsp_staging_…`), a first-party Bearer JWT, or the api-dashboard web session cookie with the CSRF header. Public keys and third-party OAuth tokens are refused.
                 Rate limit: 180 requests per 60 s (global default; no route override).
 
-                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, feature flag, path and body validation, then the handler checks in the order listed:
+                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, path and body validation, then the handler checks in the order listed:
                 - `400 VALIDATION_FAILED`: the body or query fails the DTO rules above. `details`: `code`. Field errors in top-level `errors[{field, message}]`.
                 - `400 BAD_REQUEST`: `{id}` is not a UUID (ParseUUIDPipe, message "Validation failed (uuid is expected)"). `details`: `code`.
                 - `401 UNAUTHENTICATED`: no credential; an `api-key` that is not `wsp_(live|staging)_<64 hex>` (every public key `wsp_pub_…` lands here); an unknown key; caller IP not in the key's `allowedIps`; an invalid, expired or revoked JWT. `details`: `code`.
@@ -3509,14 +3503,12 @@ paths:
                 - `403 FORBIDDEN`: API key inactive or expired, or its account not ACTIVE; a secret key sent from a browser; banned account; a third-party OAuth access token (`cid` claim; no route here has @OAuthScopes). `details`: `code`.
                 - `403 CSRF_REJECTED`: web session cookie callers only (api-dashboard), when the CSRF/origin check fails. `details`: `code`, `reason`.
                 - `404 NOT_FOUND`: JWT callers only: the token's user no longer exists. `details`: `code`.
-                - `404 FEATURE_DISABLED`: `PARTNER_WEBHOOKS_V2` is off for the authenticated account. `details`: `code`.
                 - `404 WEBHOOK_ENDPOINT_NOT_FOUND`: no endpoint with this id for the caller's account in the current mode (another account's id, a deleted endpoint or a missing one all answer the same). `details`: `code`.
                 - `400 INVALID_CURSOR`: `cursor` passes the format check but does not decode to a valid page key. `details`: `code`.
                 - `429 RATE_LIMITED`: route throttle exceeded (see `x-rate-limit`; `details`: `code`), or the API key's quota is exhausted (`details`: `code`, `quota{limit, remaining, resetAt, resetIn}`).
                 - `500 INTERNAL_ERROR`: unexpected server error. `details`: `code`.
             security:
                 -   ApiKeyAuth: []
-            x-feature-flag: PARTNER_WEBHOOKS_V2
             x-bearer-only: false
             x-rate-limit:
                 limit: 180
@@ -3580,7 +3572,7 @@ paths:
             tags:
                 - Webhooks (V2)
             operationId: replayWebhookEndpoint
-            x-error-codes: [BAD_REQUEST, CSRF_REJECTED, FEATURE_DISABLED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, VALIDATION_FAILED, WEBHOOK_ENDPOINT_DISABLED, WEBHOOK_ENDPOINT_NOT_FOUND, WEBHOOK_EVENT_TYPE_UNKNOWN, WEBHOOK_REPLAY_RANGE_INVALID]
+            x-error-codes: [BAD_REQUEST, CSRF_REJECTED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, VALIDATION_FAILED, WEBHOOK_ENDPOINT_DISABLED, WEBHOOK_ENDPOINT_NOT_FOUND, WEBHOOK_EVENT_TYPE_UNKNOWN, WEBHOOK_REPLAY_RANGE_INVALID]
             summary: Replay past events to an endpoint
             description: |-
                 Re-queues the account's events created in `[from, to)` (oldest first) for this endpoint: missing deliveries are created (including events from before the endpoint existed), finished ones (`succeeded`, `failed`, `cancelled`) are reset to `pending` with a fresh 3-day deadline, pending and in-flight ones are left alone. `scope` narrows this to what the endpoint has not accepted: `undelivered` skips its `succeeded` deliveries, `failed` re-sends only its `failed` and `cancelled` ones and creates none. Every re-sent event keeps its original `id`. v2 endpoints get the events they are subscribed to (narrowed by `types`); legacy endpoints get the legacy events caused through their API key (`types` is ignored). `ping` is never replayed. At most 500 events are examined per call (with a `scope`, only events in that scope count); when `nextFrom` is non-null, call again with `from = nextFrom` and the same `to`. A legacy endpoint with no API key answers `{queued: 0, nextFrom: null}`. Range and `types` are checked before the endpoint is looked up, so a 422 can precede a 404.
@@ -3588,7 +3580,7 @@ paths:
                 Auth: secret API key (`api-key: wsp_live_…` / `wsp_staging_…`), a first-party Bearer JWT, or the api-dashboard web session cookie with the CSRF header. Public keys and third-party OAuth tokens are refused.
                 Rate limit: 10 requests per 60 s.
 
-                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, feature flag, path and body validation, then the handler checks in the order listed:
+                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, path and body validation, then the handler checks in the order listed:
                 - `400 VALIDATION_FAILED`: the body or query fails the DTO rules above. `details`: `code`. Field errors in top-level `errors[{field, message}]`.
                 - `400 BAD_REQUEST`: `{id}` is not a UUID (ParseUUIDPipe, message "Validation failed (uuid is expected)"). `details`: `code`.
                 - `401 UNAUTHENTICATED`: no credential; an `api-key` that is not `wsp_(live|staging)_<64 hex>` (every public key `wsp_pub_…` lands here); an unknown key; caller IP not in the key's `allowedIps`; an invalid, expired or revoked JWT. `details`: `code`.
@@ -3596,7 +3588,6 @@ paths:
                 - `403 FORBIDDEN`: API key inactive or expired, or its account not ACTIVE; a secret key sent from a browser; banned account; a third-party OAuth access token (`cid` claim; no route here has @OAuthScopes). `details`: `code`.
                 - `403 CSRF_REJECTED`: web session cookie callers only (api-dashboard), when the CSRF/origin check fails. `details`: `code`, `reason`.
                 - `404 NOT_FOUND`: JWT callers only: the token's user no longer exists. `details`: `code`.
-                - `404 FEATURE_DISABLED`: `PARTNER_WEBHOOKS_V2` is off for the authenticated account. `details`: `code`.
                 - `422 WEBHOOK_REPLAY_RANGE_INVALID`: `from` is not before `to` (also when a lenient ISO 8601 form does not parse as a date), the range exceeds 7 days, or `from` is older than 30 days. `details`: `code`.
                 - `422 WEBHOOK_EVENT_TYPE_UNKNOWN`: `types` names a type outside the catalogue, `ping`, or an entry that is blank after trimming (ignored when `*` is present). `details`: `code`, `types` (the offending entries, trimmed).
                 - `404 WEBHOOK_ENDPOINT_NOT_FOUND`: no endpoint with this id for the caller's account in the current mode (another account's id, a deleted endpoint or a missing one all answer the same). `details`: `code`.
@@ -3605,7 +3596,6 @@ paths:
                 - `500 INTERNAL_ERROR`: unexpected server error. `details`: `code`.
             security:
                 -   ApiKeyAuth: []
-            x-feature-flag: PARTNER_WEBHOOKS_V2
             x-bearer-only: false
             x-rate-limit:
                 limit: 10
@@ -3663,7 +3653,7 @@ paths:
             tags:
                 - Webhooks (V2)
             operationId: getWebhookDelivery
-            x-error-codes: [BAD_REQUEST, CSRF_REJECTED, FEATURE_DISABLED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, WEBHOOK_DELIVERY_NOT_FOUND]
+            x-error-codes: [BAD_REQUEST, CSRF_REJECTED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, WEBHOOK_DELIVERY_NOT_FOUND]
             summary: Get a webhook delivery
             description: |-
                 One delivery with the exact request body last sent (`request.body`; `null` until the first attempt has been recorded).
@@ -3671,20 +3661,18 @@ paths:
                 Auth: secret API key (`api-key: wsp_live_…` / `wsp_staging_…`), a first-party Bearer JWT, or the api-dashboard web session cookie with the CSRF header. Public keys and third-party OAuth tokens are refused.
                 Rate limit: 180 requests per 60 s (global default; no route override).
 
-                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, feature flag, path and body validation, then the handler checks in the order listed:
+                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, path and body validation, then the handler checks in the order listed:
                 - `400 BAD_REQUEST`: `{id}` is not a UUID (ParseUUIDPipe, message "Validation failed (uuid is expected)"). `details`: `code`.
                 - `401 UNAUTHENTICATED`: no credential; an `api-key` that is not `wsp_(live|staging)_<64 hex>` (every public key `wsp_pub_…` lands here); an unknown key; caller IP not in the key's `allowedIps`; an invalid, expired or revoked JWT. `details`: `code`.
                 - `402 HTTP_402`: API-key callers only: the account is blocked for unpaid API usage (wallet balance below the usage debt). The code is the kernel default for an unmapped status. `details`: `code`.
                 - `403 FORBIDDEN`: API key inactive or expired, or its account not ACTIVE; a secret key sent from a browser; banned account; a third-party OAuth access token (`cid` claim; no route here has @OAuthScopes). `details`: `code`.
                 - `403 CSRF_REJECTED`: web session cookie callers only (api-dashboard), when the CSRF/origin check fails. `details`: `code`, `reason`.
                 - `404 NOT_FOUND`: JWT callers only: the token's user no longer exists. `details`: `code`.
-                - `404 FEATURE_DISABLED`: `PARTNER_WEBHOOKS_V2` is off for the authenticated account. `details`: `code`.
                 - `404 WEBHOOK_DELIVERY_NOT_FOUND`: no delivery with this id for the caller's account whose endpoint is in the current mode and not deleted. `details`: `code`.
                 - `429 RATE_LIMITED`: route throttle exceeded (see `x-rate-limit`; `details`: `code`), or the API key's quota is exhausted (`details`: `code`, `quota{limit, remaining, resetAt, resetIn}`).
                 - `500 INTERNAL_ERROR`: unexpected server error. `details`: `code`.
             security:
                 -   ApiKeyAuth: []
-            x-feature-flag: PARTNER_WEBHOOKS_V2
             x-bearer-only: false
             x-rate-limit:
                 limit: 180
@@ -3732,7 +3720,7 @@ paths:
             tags:
                 - Webhooks (V2)
             operationId: resendWebhookDelivery
-            x-error-codes: [BAD_REQUEST, CSRF_REJECTED, FEATURE_DISABLED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, WEBHOOK_DELIVERY_IN_FLIGHT, WEBHOOK_DELIVERY_NOT_FOUND, WEBHOOK_ENDPOINT_DISABLED]
+            x-error-codes: [BAD_REQUEST, CSRF_REJECTED, FORBIDDEN, HTTP_402, INTERNAL_ERROR, NOT_FOUND, RATE_LIMITED, UNAUTHENTICATED, WEBHOOK_DELIVERY_IN_FLIGHT, WEBHOOK_DELIVERY_NOT_FOUND, WEBHOOK_ENDPOINT_DISABLED]
             summary: Resend a webhook delivery
             description: |-
                 Sets the delivery back to `pending` now with a fresh 3-day deadline and clears its `errorCode`, whatever its status except `sending`. The original event (same `id`, `sequence`, body) is re-sent, signed with the current secret(s) and a new timestamp. No request body. Note: `attempts` is not reset, so `Waysdrop-Delivery-Attempt` keeps counting and a delivery that already made 40 attempts gets exactly one more, and retries resume at the 6-hour spacing rather than starting from 1 minute.
@@ -3740,14 +3728,13 @@ paths:
                 Auth: secret API key (`api-key: wsp_live_…` / `wsp_staging_…`), a first-party Bearer JWT, or the api-dashboard web session cookie with the CSRF header. Public keys and third-party OAuth tokens are refused.
                 Rate limit: 30 requests per 60 s.
 
-                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, feature flag, path and body validation, then the handler checks in the order listed:
+                Errors (problem details; `code` also in `details.code`). Evaluation order: route throttle, auth, path and body validation, then the handler checks in the order listed:
                 - `400 BAD_REQUEST`: `{id}` is not a UUID (ParseUUIDPipe, message "Validation failed (uuid is expected)"). `details`: `code`.
                 - `401 UNAUTHENTICATED`: no credential; an `api-key` that is not `wsp_(live|staging)_<64 hex>` (every public key `wsp_pub_…` lands here); an unknown key; caller IP not in the key's `allowedIps`; an invalid, expired or revoked JWT. `details`: `code`.
                 - `402 HTTP_402`: API-key callers only: the account is blocked for unpaid API usage (wallet balance below the usage debt). The code is the kernel default for an unmapped status. `details`: `code`.
                 - `403 FORBIDDEN`: API key inactive or expired, or its account not ACTIVE; a secret key sent from a browser; banned account; a third-party OAuth access token (`cid` claim; no route here has @OAuthScopes). `details`: `code`.
                 - `403 CSRF_REJECTED`: web session cookie callers only (api-dashboard), when the CSRF/origin check fails. `details`: `code`, `reason`.
                 - `404 NOT_FOUND`: JWT callers only: the token's user no longer exists. `details`: `code`.
-                - `404 FEATURE_DISABLED`: `PARTNER_WEBHOOKS_V2` is off for the authenticated account. `details`: `code`.
                 - `404 WEBHOOK_DELIVERY_NOT_FOUND`: no delivery with this id for the caller's account whose endpoint is in the current mode and not deleted. `details`: `code`.
                 - `409 WEBHOOK_ENDPOINT_DISABLED`: the endpoint is disabled; enable it first. `details`: `code`.
                 - `409 WEBHOOK_DELIVERY_IN_FLIGHT`: the delivery is `sending` right now (also while a crashed attempt's lease has not been re-claimed). `details`: `code`.
@@ -3755,7 +3742,6 @@ paths:
                 - `500 INTERNAL_ERROR`: unexpected server error. `details`: `code`.
             security:
                 -   ApiKeyAuth: []
-            x-feature-flag: PARTNER_WEBHOOKS_V2
             x-bearer-only: false
             x-rate-limit:
                 limit: 30
@@ -3851,10 +3837,14 @@ components:
             name: Idempotency-Key
             in: header
             required: false
-            description: Optional; when sent, the request is deduplicated exactly like a required key.
+            description: |
+                Optional. A retry with the same value returns the first delivery and moves no money
+                again; without it every call creates. Any non-empty text is accepted (it is trimmed and
+                hashed; a bad format is never refused). Scoped to your API key and this route.
+                Unlike the required key, a different body under the same key is **not** a 409: the first
+                delivery is returned, and the answer carries no `Idempotent-Replayed` header.
             schema:
                 type: string
-                pattern: "^[A-Za-z0-9_.:-]{1,255}$"
         PageLimit:
             name: limit
             in: query
@@ -4004,7 +3994,6 @@ components:
                         method: POST
                         timestamp: "2026-11-17T09:30:00.000Z"
                         path: /api/request
-                        url: https://api.waysdrop.com/api/request
                         message: The pin is far from the address you entered. Please confirm the pin on the map.
                         details:
                             code: ADDRESS_PIN_MISMATCH
@@ -4014,9 +4003,6 @@ components:
                                 lat: 6.4474
                                 lng: 3.47
                                 formattedAddress: 45 Admiralty Way, Lekki Phase 1, Lagos, Nigeria
-                        environment: live
-                        ip: 203.0.113.10
-                        health: https://api.waysdrop.com/health/status
     schemas:
         ApiSuccessResponse:
             type: object
@@ -4032,11 +4018,15 @@ components:
         ApiErrorResponse:
             type: object
             description: |
-                Legacy `/api/*` error body (server `SentryExceptionFilter`). `details` is the thrown
-                error's own object minus the keys listed at top level: for example
-                `{ "error": "Too Many Requests", "quota": { … } }` on a quota 429, or
-                `{ "code": "ADDRESS_PIN_MISMATCH", … }`. Validation errors (400) carry every
+                Legacy `/api/*` error body (server `SentryExceptionFilter`): exactly `statusCode`,
+                `correlationId`, `method`, `timestamp`, `path`, `message` and `details`. `details` is the
+                thrown error's own object, without its `statusCode`, `message` and the other envelope
+                keys, so it is absent when the error carried no object (an unexpected 500, or an error
+                thrown with plain text). Example: `{ "error": "Too Many Requests", "quota": { … } }` on a
+                quota 429, or `{ "code": "ADDRESS_PIN_MISMATCH", … }`. Validation errors (400) carry every
                 constraint message joined with "; " in `message` and `details.error: "Bad Request"`.
+                The body never contains the host (`url`, `health`), the caller's `ip` or the `environment`
+                name, and `path` has no query string. Link tokens in the path are redacted.
             required: [statusCode, message]
             properties:
                 statusCode:
@@ -4051,12 +4041,7 @@ components:
                     format: date-time
                 path:
                     type: string
-                    description: Request path without the query string
-                url:
-                    type: string
-                    description: |
-                        Full request URL. Includes the query string today; the V2 auth work (AS-9)
-                        drops the query string.
+                    description: Request path without the query string; link tokens (survey, share and pickup links) are redacted
                 message:
                     description: Human-readable; do not parse. A string from this server; older deployments sent an array of strings for validation errors.
                     oneOf:
@@ -4079,17 +4064,6 @@ components:
                             description: HTTP reason phrase from the framework, e.g. "Bad Request"
                         quota:
                             $ref: "#/components/schemas/QuotaExceededDetails"
-                environment:
-                    type: string
-                    deprecated: true
-                    description: Deployment name. Removed by the V2 auth work (AS-9); do not depend on it.
-                ip:
-                    type: string
-                    deprecated: true
-                    description: The client IP the server saw. Removed by the V2 auth work (AS-9).
-                health:
-                    type: string
-                    description: URL of the server health endpoint
         AddressPinMismatchError:
             allOf:
                 - $ref: "#/components/schemas/ApiErrorResponse"
@@ -9260,12 +9234,14 @@ components:
                 - WEBHOOK_DELIVERY_IN_FLIGHT
                 - WEBHOOK_PING_RATE_LIMITED
                 - WEBHOOK_REPLAY_RANGE_INVALID
-            description: Problem `code`s specific to `/v2/webhooks`. Kernel and auth codes (`VALIDATION_FAILED`, `BAD_REQUEST`, `INVALID_CURSOR`, `UNAUTHENTICATED`, `HTTP_402`, `FORBIDDEN`, `CSRF_REJECTED`, `NOT_FOUND`, `FEATURE_DISABLED`, `RATE_LIMITED`, `INTERNAL_ERROR`) also occur. `WEBHOOK_API_VERSION_UNKNOWN` is defined but unreachable today (the DTO answers 400 VALIDATION_FAILED first).
+            description: Problem `code`s specific to `/v2/webhooks`. Kernel and auth codes (`VALIDATION_FAILED`, `BAD_REQUEST`, `INVALID_CURSOR`, `UNAUTHENTICATED`, `HTTP_402`, `FORBIDDEN`, `CSRF_REJECTED`, `NOT_FOUND`, `RATE_LIMITED`, `INTERNAL_ERROR`) also occur. `WEBHOOK_API_VERSION_UNKNOWN` is defined but unreachable today (the DTO answers 400 VALIDATION_FAILED first).
         WebhookEventType:
             type: string
             description: |
                 A webhook v2 event type (apiVersion `2026-11-25`). Mirrors `schemas/webhooks/v2/catalogue.json`;
-                each type has a JSON Schema `schemas/webhooks/v2/<type>.v1.json`.
+                each type has a JSON Schema `schemas/webhooks/v2/<type>.v1.json`. Every type is sent today
+                except `payment.failed`, which is reserved: you can subscribe to it, but the server does not
+                send it yet.
             enum:
                 - delivery.created
                 - delivery.assigned
@@ -9309,6 +9285,7 @@ components:
                 - ADDRESS_OUT_OF_SERVICE_AREA
                 - ADDRESS_PIN_MISMATCH
                 - ADDRESS_REQUIRED
+                - API_KEY_ROUTE_NOT_ALLOWED
                 - API_KEY_SCOPE_REQUIRED
                 - BAD_GATEWAY
                 - BAD_REQUEST
@@ -9326,7 +9303,6 @@ components:
                 - DELIVERY_NOT_FOUND
                 - DELIVERY_OPTIONS_INVALID
                 - DELIVERY_PRICING_BLOCKED
-                - FEATURE_DISABLED
                 - FORBIDDEN
                 - GATEWAY_TIMEOUT
                 - HTTP_402
@@ -9404,10 +9380,10 @@ components:
                 - WEBHOOK_REPLAY_RANGE_INVALID
                 - WEBHOOK_URL_INVALID
             x-generic:
+                - API_KEY_ROUTE_NOT_ALLOWED
                 - BAD_GATEWAY
                 - BAD_REQUEST
                 - CONFLICT
-                - FEATURE_DISABLED
                 - FORBIDDEN
                 - GATEWAY_TIMEOUT
                 - HTTP_402
@@ -9426,6 +9402,7 @@ components:
                 ADDRESS_OUT_OF_SERVICE_AREA: "422: A stop address is outside the service area (details.field)."
                 ADDRESS_PIN_MISMATCH: "422: A GPS/GEOCODE pin is more than 5 km from its address text; confirm the pin (details.field, distanceM, suggested)."
                 ADDRESS_REQUIRED: "422: Storefront order: a DELIVERY order needs `delivery.address`."
+                API_KEY_ROUTE_NOT_ALLOWED: "403: The route is not part of the Partner API and cannot be called with an API key (for example shopping routes such as /v2/checkout-sessions, /v2/orders and /v2/cart, or any first-party route). Use a documented Partner API operation."
                 API_KEY_SCOPE_REQUIRED: "403: The key lacks the scope the request needs (details.scope; wallet:spend for payment.method WALLET). The account owner turns wallet:spend on per secret key in the API dashboard."
                 BAD_GATEWAY: "502: Upstream failure."
                 BAD_REQUEST: "400: (no domain code). Delivery pricing could not route the address (for example"
@@ -9442,7 +9419,6 @@ components:
                 DELIVERY_NOT_FOUND: "404: Not one of the caller's deliveries (collection-link)."
                 DELIVERY_OPTIONS_INVALID: "422: Storefront bag: a field the delivery method cannot use (a branch on DELIVERY; an address, speed, date or slot on PICKUP)."
                 DELIVERY_PRICING_BLOCKED: "400: Delivery cannot be priced for this fleet type or route (details.fleetTypeId, details.reason)."
-                FEATURE_DISABLED: "404: The feature is off for the account."
                 FORBIDDEN: "403: API key inactive or expired, or its account not ACTIVE; a secret key sent from a browser; banned account; a third-party OAuth access token (cid claim; no route"
                 GATEWAY_TIMEOUT: "504: Upstream timeout."
                 HTTP_402: "402: API-key callers only: the account is blocked for unpaid API usage (wallet balance below the usage debt). The code is the kernel default for an unmapped status."

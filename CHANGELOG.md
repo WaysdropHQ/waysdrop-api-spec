@@ -11,6 +11,46 @@
 5. **The end:** canceled before collection, refunded in full; otherwise what nobody claimed goes back to the sender's wallet once claims close and no claim waits.
 6. **Codes and statuses** in `schemas/enums.json`: `BorderAllowanceStatus`, `BorderClaimStatus`, `BorderAllowanceErrorCode`, `BorderAllowanceUnavailableReason` (`details.reason`), and the two push types `BorderPushType` (`V2_BORDER_CLAIM_REVIEWED` to the courier who sent the claim, `V2_BORDER_ALLOWANCE_SETTLED` to the sender). Receipt photo links (`BorderPhotoLink`) last 5 minutes and need no session: never store or share them.
 
+## Spec brought back in line with the server (2026-12-21, server `origin/main` abc3755)
+
+- **Who:** partners and SDK authors. No server change: the spec now says what the server already does.
+
+1. **`POST /api/request` takes an optional `Idempotency-Key`.** A retry with the same key (per API key and route, any non-empty text, trimmed and hashed) returns the first delivery and charges nothing again. Unlike the required key it never answers 409 `IDEMPOTENCY_KEY_REUSED` or `IDEMPOTENCY_KEY_INVALID`, sends no `Idempotent-Replayed` header, and has no 24-hour limit. Without it every call creates. The intro table no longer says `/api` writes are not idempotent: `POST /api/deliveries` and the Storefront writes (stock `PUT`, `products/sync`, place order, book return) require the key.
+2. **Webhook v2 catalogue.** `delivery.partially_delivered`, `delivery.failed`, `delivery.stop.arrived|completed|failed` and `delivery.plan.changed` are sent today (status `emitted`). `payment.failed` is reserved: subscribable but not sent today. The v2 README no longer says all six SDKs expose `verifyWebhook`: SDK helpers verify the legacy `x-waysdrop-signature` only, and v2 verification comes in SDK 2.3.0 (the manual steps stay).
+3. **Webhook routes:** the `x-feature-flag: PARTNER_WEBHOOKS_V2` markers and every `404 FEATURE_DISABLED` line are gone (the flag was removed); `FEATURE_DISABLED` leaves `ErrorCode`.
+4. **`ApiErrorResponse`** is exactly what the server sends: `statusCode`, `correlationId`, `method`, `timestamp`, `path` (no query string), `message`, `details`. `url`, `environment`, `ip` and `health` are removed (they stopped in AS-9 and row 323 B13), and so are the top-level `quota` in `schemas/common.json` and `details.statusCode` / `details.message` (the quota sits in `details.quota`). The two error fixtures follow.
+5. **Enums.** `DeliveryType` is `P2P`, `ORDER`, `ERRAND` (it listed `STORE` and `PERSONAL`). `RouteType` is `INTER_CITY`, `INTER_STATE`, `INTER_REGION` (deprecated), `INTER_COUNTRY`, `INTER_CONTINENT`; there is no `INTRA_CITY`. `ErrorCode` gains `API_KEY_ROUTE_NOT_ALLOWED` (403: a key calling a route outside the Partner API).
+6. **`POST /api/request/{deliveryId}/cancel`:** the `LEGACY` branch is described as a delivery created before B115, not as a legacy engine.
+
+## Team members: owner accounts only, branch scope codes (2026-12-21, server #1485, #1487, #1490, #1471, #1473)
+
+- **Who:** first-party app (store owners, branch and team members). Additive; no partner route changes.
+
+1. **`GET /payout/accounts/for-withdrawal`** (`WithdrawalAccounts` in `schemas/responses.json`): the saved accounts the caller may withdraw to from `profileId`'s wallet: `{ canAddAccount, accounts: [{ id, bankName, accountName, accountNumberLast4, default, currencyCode }] }`. A team member sees the owner's accounts, masked, with `canAddAccount: false`.
+2. **`profileId`** (optional, `PayoutProfileQuery`) on `GET /payout/limits`: a team member gets the limits of the wallet owner's payout country.
+3. New error codes. `TeamMemberMoneyErrorCode` (`schemas/enums.json`): 403 `MEMBER_WITHDRAW_OWNER_ACCOUNT_ONLY` on `/payout/withdraw` and `/payout/withdraw/prepare` (team members withdraw only to the owner's saved accounts), 403 `MEMBER_SEND_OWNER_ONLY` on the WaysPay transfer, transfer by code and both prepare routes (team members send only to the owner's own accounts). `BranchTeamErrorCode`: 403 `BRANCH_PRODUCT_SCOPE` (`POST products` and the spreadsheet bulk routes: a branch member writes products at their own branch only), 403 `BRANCH_PRICE_EDIT_NOT_ALLOWED`, 403 `TEAM_SCOPE_OWNER_ONLY` and 400 `TEAM_SCOPE_STORE_ONLY`.
+
+## Several stores per owner: onboarding a new store (2026-12-21, server #1469, multi-store phase 3)
+
+- **Who:** first-party app (store owners). Additive; no partner route changes.
+
+1. **`PUT /auth/user/onboarding`** takes an optional **`profileId`** (`UserOnboardingStoreFields` in `schemas/responses.json`): with `type: "Store"`, which of the caller's MAIN stores still `ONBOARDING` to set up. The step never rewrites a store that finished onboarding.
+2. New 409 codes (`StoreOnboardingErrorCode` in `schemas/enums.json`): `STORE_NOT_ONBOARDING`, `STORE_ONBOARDING_NONE` (both mean "already done" to the app) and `STORE_ONBOARDING_AMBIGUOUS` (send `profileId`).
+
+## Owner transfers between own store wallets (2026-12-21, server `v2-srv-ms-owner-transfer`, multi-store phase 4)
+
+- **Who:** first-party app (store owners) and staff tools (admin). Additive; no partner route changes.
+
+1. **`GET /wallets/store-transfers/stores`** (`OwnedStoreWallets`): the stores the signed-in person owns (MAIN and branches, of every store they own) with their PRIMARY wallets, balances in minor units. Team access never counts.
+2. **`POST /wallets/store-transfers/prepare`** and **`POST /wallets/store-transfers`** (`StoreWalletTransferRequest`, answer `StoreWalletTransfer`): move money between two of the owner's own store wallets, same currency only, integer minor units. Owner only: a team member is 404 whatever keys they hold (`Wallet.execute` included). `Idempotency-Key` required (pays at most once, for good) and the secure screen (`X-Money-Confirmation`, kind `STORE_WALLET_TRANSFER`) as every money-out; payout cool-down applies. Errors: `StoreTransferErrorCode` in `schemas/enums.json`, plus the source store's withdrawal holds (409 `WITHDRAWAL_HELD_RECEIVABLE`, 409 `WITHDRAWAL_HELD_RETURN`). Held card money moves with the money and stays held. The source store is notified as for a WaysPay send.
+3. **`storeTransfer`** (`AdminTransactionStoreTransfer`) on every row of `GET /admin/transactions/records` and on `GET /admin/transactions/records/{id}`: `{ fromProfileId, fromName, toProfileId, toName, creditReference }` on both rows of such a move, null on every other row. A store outside the staff member's countries is named "Another store". Both rows are left out of the admin withdrawals list and export.
+
+## Staff read of a store's branches and team (2026-12-21, server `v2-srv-admin-store-structure`)
+
+- **Who:** staff tools (admin). Additive; no partner or app route changes.
+
+1. **`GET /v2/admin/users/profile/{profileId}/store-structure`** (`AdminStoreStructure` in `schemas/responses.json`): the store's `mainProfileId`, its live `branches` (status, catalogue mode, linked product count, same hours as main, branch price edits, and the owner's payout setting `branchPaymentSetting.paysBranchWallet`, which is a setting and not an order's payee: each order's payee is fixed when it is placed) and its active `team` (name, role, scope, which profile), at most 200 of each, with `branchesTruncated` and `teamTruncated` saying when a list was cut. A branch id answers for its main store. Staff key `Users.Stores.View` and the staff member's countries, as the profile settings route: 404 outside them, 403 without the key or for a profile that is not a store. Team entries never carry an email or a phone.
+
 ## Discovery filters unavailable while the index is built (2026-12-21, server #1455)
 
 - **Who:** first-party clients (app, web). Additive; no partner route changes.
