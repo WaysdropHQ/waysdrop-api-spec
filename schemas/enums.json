@@ -63,6 +63,11 @@
                 "NEEDS_SUPPORT"
             ]
         },
+        "DiscoveryFiltersErrorCode": {
+            "description": "`code` (and `details.code`) of a 503 on first-party product lists while the server's product filter index is still being built after a release: `GET /v2/discovery/feed`, `GET /v2/discovery/search`, `GET /v2/discovery/facets` and `GET /v2/discovery/facets/{group}`. Not a partner route. The feed and search answer it only for filters they cannot apply exactly without the index (rating, distance, state, city, verified stores, free delivery, new arrivals, attributes, price, or more than one category, sub-category or store), never for an unfiltered or sort-only list; the facets routes answer it for any query until the index is built. It never comes back once the index is built. `details.retryAfterSec` (integer seconds, also the `Retry-After` header) says when to ask again. Keep the shopper's filters, show a calm \"filters are getting ready\" state with a retry, and ask again on your own after that delay. `DISCOVERY_FILTERS_UNAVAILABLE` is the only member. Treat an unknown value as a plain 503.",
+            "type": "string",
+            "enum": ["DISCOVERY_FILTERS_UNAVAILABLE"]
+        },
         "SignupCountryErrorCode": {
             "description": "`details.code` of a 400 on first-party sign-up when the home country is not one Waysdrop operates in yet: `POST /auth/user/signup`, `POST /auth/user/verify-otp`, and the first Google or Apple sign-in (`POST /auth/user/google/mobile`, `POST /auth/user/apple/mobile`) that would create a new account. Not a partner route. `details.countryCode` is the ISO 3166-1 alpha-2 country that was refused (the number's own country when it differs from the one sent); the top-level `message` is shown to the person as is (\"Waysdrop isn't available in <country> yet.\"). The check runs before an OTP is sent. `SIGNUP_COUNTRY_UNAVAILABLE` is the only member. A malformed or inactive `countryCode` on `PUT /auth/user/onboarding` is a separate 400 `COUNTRY_UNAVAILABLE`. Treat an unknown value as a plain 400.",
             "type": "string",
