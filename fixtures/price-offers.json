@@ -79,7 +79,9 @@
         "at": "2026-12-21T12:00:00.000Z"
       }
     ],
-    "createdAt": "2026-12-21T10:00:00.000Z"
+    "createdAt": "2026-12-21T10:00:00.000Z",
+    "checkoutOrderId": null,
+    "tryAgain": null
   },
   "storeOffer": {
     "id": "0193f0a0-0000-7000-8000-0000000000e1",
@@ -198,7 +200,28 @@
         "at": "2026-12-21T13:00:00.000Z"
       }
     ],
-    "createdAt": "2026-12-21T10:00:00.000Z"
+    "createdAt": "2026-12-21T10:00:00.000Z",
+    "customerLastTotal": {
+      "amountMinor": "1800000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "customerLastYouGetTotal": {
+      "amountMinor": "1710000",
+      "currency": "NGN",
+      "scale": 2
+    },
+    "fee": {
+      "mode": "AGREED_PRICE",
+      "rateBps": 526,
+      "minFeeMinor": "0"
+    },
+    "answeredBy": {
+      "name": "Ada Obi",
+      "action": "COUNTER",
+      "at": "2026-12-21T12:00:00.000Z"
+    },
+    "canCounter": false
   },
   "bounds": {
     "productId": "0193f0a0-0000-7000-8000-0000000000b1",
@@ -227,7 +250,12 @@
     "floorRatioBps": 5000,
     "replyBy": "2026-12-21T22:00:00.000Z",
     "storeReplyHours": 12,
-    "holdHours": 24
+    "holdHours": 24,
+    "triesLeft": {
+      "left": 2,
+      "max": 3,
+      "from": null
+    }
   },
   "checkoutLine": {
     "cartLineId": "0193f0a0-0000-7000-8000-0000000000c9",
@@ -378,5 +406,34 @@
       }
     ],
     "claims": []
+  },
+  "storeSummary": {
+    "toAnswer": 3,
+    "withCustomer": 1,
+    "firstReplyBy": "2026-12-21T22:00:00.000Z"
+  },
+  "storeCategories": {
+    "products": 44,
+    "takingOffers": 14,
+    "categories": [
+      {
+        "name": "Bags",
+        "products": 14,
+        "takingOffers": 14,
+        "onDeal": 2
+      },
+      {
+        "name": "Shoes",
+        "products": 30,
+        "takingOffers": 0,
+        "onDeal": 0
+      }
+    ]
+  },
+  "productsOffersResult": {
+    "changed": 12,
+    "alreadySet": 0,
+    "skipped": 2,
+    "storeTakesOffers": true
   }
 }
