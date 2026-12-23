@@ -1,5 +1,15 @@
 # Changelog
 
+## Price offers in the Storefront API (2026-12-23)
+
+- **Who:** shops that sell their own Waysdrop store on their own website. Additive: nothing existing changes. "Offers" in this API still means promotions; these are **price offers**.
+
+1. **8 new operations under `/api/stores/{storeId}/price-offers`**, with the shopper token: `bounds`, make, list, one, `accept`, `counter`, `decline`, `withdraw`. Writes need a phone sign-in and an `Idempotency-Key`. Same rules, limits and windows as in the app; offers made there are listed too. The store's own answer stays in Waysdrop.
+2. **`StorefrontProduct.takesPriceOffers`**: show "Offer a price" when true.
+3. **Buying at the agreed price:** `priceOfferId` on the items of `quoteStorefrontBag` and `createStorefrontOrder`. It is sold at the agreed price or refused, never silently at the full price. Quote lines and order items gain `priceSource` (`LIST`, `OFFER`, `PRICE_OFFER`) and `priceOfferId`; line issues gain `PRICE_OFFER_UNAVAILABLE` with a `reason`.
+4. **Webhook `price_offer.updated`** (object `price_offer`): one event per change, never the shopper's identity.
+5. **New `ErrorCode` values:** `PRICE_OFFER_NOT_FOUND`, `_CHANGED`, `_REFUSED`, `_LIMIT`, `_UNAVAILABLE`, `_IN_USE`.
+
 ## Price offers, phase 2 (2026-12-23)
 
 - **Who:** first-party clients (app, store and customer sites). Additive; no partner route changes. A client treats a missing new field as "not known" and hides that part; it never guesses a figure.

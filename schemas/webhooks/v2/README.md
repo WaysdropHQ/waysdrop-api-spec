@@ -48,6 +48,7 @@ The legacy `{ event, data }` format (`../envelope.json`, `../events.json`) stays
 - **Money** is always `{ "amountMinor": "150000", "currency": "NGN" }`: integer minor units **as a decimal string** (it can exceed 2^53). Parse it with a big-integer or decimal type, never a float.
 - **Addresses** are a fixed 17-field projection (`$defs/Address`): `city` (from the stored `lgaOrCity`) and `lon` (the longitude, as the server sends it; the spec said `lng` until 3.0.0's multi-stop pass). They are not the `PartnerAddress` shape of the REST API and legacy webhooks.
 - **Storefront events** (`product.*`, `inventory.updated`, `offer.updated`, `store.updated`) say what changed, not the new price: read the rest from `/api/stores`. They are looked for about every 10 s; several changes to one item between two looks are one event. `inventory` ids are `<branchId>:<item id>`, not UUIDs. `store.updated` with `reload` names lists to read again (too many changes at once, or a new listener) and also goes to endpoints that subscribe to `product.updated`, `product.deleted` or `inventory.updated`.
+- **`price_offer.updated`** is different: it is sent with each change to a price offer at your store, never merged, and its body is the offer as that change left it. It does not name the shopper.
 - Payloads never contain proof, collection or delivery codes, proof images, IP addresses, courier contact details, or personal data beyond the contact fields the partner itself supplied.
 
 ## Signature
