@@ -19,6 +19,9 @@
 3. **Take offers:** `GET /v2/store/price-offer-settings/categories` (`StorePriceOfferCategories`) and `PUT /v2/store/price-offer-settings/products` (`{ acceptsOffers, category?, subCategory?, subSubCategory?, storeTakesOffers? }`, `StoreProductsOffersResult`), both `Products.Manage`.
 4. **The buyer:** `PriceOfferBounds.triesLeft` and `CustomerPriceOffer.tryAgain` (with `left`). `GET /v2/price-offers/{offerId}/similar` answers `{ items }`: up to 10 discovery product cards priced near what they offered, in the offer's currency; their own offers only (404 otherwise).
 5. **Notices:** titles and bodies follow the new design. Reminders go 1 hour before an answer is due and 2 hours before a held price ends. An offer on a product that can no longer be bought ends as CANCELLED. `metadata` keeps its field names.
+6. **How long each side has** (server #1590): `windows` (`PriceOfferWindows`: `storeReplyHours`, `customerReplyHours`, `holdHours`) on `CustomerPriceOffer`, `StorePriceOffer`, `PriceOfferBounds` and `StorePriceOffersSummary`. On an offer they are its own terms, frozen when it was made; on the other two, today's settings. `CustomerPriceOffer.checkoutSessionId` sits beside `checkoutOrderId`.
+7. **An answer names the round it is for** (server #1601): optional `expectedRound` (1 to 3) on the store's `accept`, `counter` and `decline` (`StorePriceOfferAnswerFields`). If the offer has moved: 409 `PRICE_OFFER_CHANGED` with `details` `{ round, unitPriceMinor, currency }` (`PriceOfferChangedDetails`), and nothing is written. A server without it answers 400 to the field on counter and decline: ship the server first. The buyer's routes don't take it: they are only asked at round 2, at one price.
+8. **`CustomerPriceOffer.acceptedBy` is never `RULE`** (server #1605): the store's automatic answer reads as `STORE`, as `history` already did.
 
 ## Store holidays and "ask this courier first" (2026-12-21)
 

@@ -81,7 +81,13 @@
     ],
     "createdAt": "2026-12-21T10:00:00.000Z",
     "checkoutOrderId": null,
-    "tryAgain": null
+    "tryAgain": null,
+    "windows": {
+      "storeReplyHours": 12,
+      "customerReplyHours": 12,
+      "holdHours": 24
+    },
+    "checkoutSessionId": null
   },
   "storeOffer": {
     "id": "0193f0a0-0000-7000-8000-0000000000e1",
@@ -221,7 +227,12 @@
       "action": "COUNTER",
       "at": "2026-12-21T12:00:00.000Z"
     },
-    "canCounter": false
+    "canCounter": false,
+    "windows": {
+      "storeReplyHours": 12,
+      "customerReplyHours": 12,
+      "holdHours": 24
+    }
   },
   "bounds": {
     "productId": "0193f0a0-0000-7000-8000-0000000000b1",
@@ -255,6 +266,11 @@
       "left": 2,
       "max": 3,
       "from": null
+    },
+    "windows": {
+      "storeReplyHours": 12,
+      "customerReplyHours": 12,
+      "holdHours": 24
     }
   },
   "checkoutLine": {
@@ -410,7 +426,12 @@
   "storeSummary": {
     "toAnswer": 3,
     "withCustomer": 1,
-    "firstReplyBy": "2026-12-21T22:00:00.000Z"
+    "firstReplyBy": "2026-12-21T22:00:00.000Z",
+    "windows": {
+      "storeReplyHours": 12,
+      "customerReplyHours": 12,
+      "holdHours": 24
+    }
   },
   "storeCategories": {
     "products": 44,
@@ -435,5 +456,13 @@
     "alreadySet": 0,
     "skipped": 2,
     "storeTakesOffers": true
+  },
+  "storeAnswer": {
+    "expectedRound": 1
+  },
+  "offerChanged": {
+    "round": 3,
+    "unitPriceMinor": "920000",
+    "currency": "NGN"
   }
 }

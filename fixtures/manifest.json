@@ -33,6 +33,16 @@
     },
     {
       "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/StorePriceOfferAnswerFields",
+      "at": "/storeAnswer"
+    },
+    {
+      "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/PriceOfferChangedDetails",
+      "at": "/offerChanged"
+    },
+    {
+      "fixture": "fixtures/price-offers.json",
       "schema": "schemas/responses.json#/$defs/StorePriceOfferCategories",
       "at": "/storeCategories"
     },
