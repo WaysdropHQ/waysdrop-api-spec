@@ -82,7 +82,10 @@
                 "inventory",
                 "offer",
                 "store",
-                "price_offer"
+                "price_offer",
+                "job",
+                "rider",
+                "vehicle"
               ]
             },
             "id": {
@@ -132,7 +135,16 @@
         "inventory.updated",
         "offer.updated",
         "store.updated",
-        "price_offer.updated"
+        "price_offer.updated",
+        "job.requested",
+        "job.request_closed",
+        "job.assigned",
+        "job.unassigned",
+        "job.changed",
+        "job.cancelled",
+        "job.completed",
+        "rider.updated",
+        "vehicle.updated"
       ]
     }
   }

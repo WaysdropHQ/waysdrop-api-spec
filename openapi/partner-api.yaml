@@ -10046,7 +10046,8 @@ components:
         WebhookEventType:
             type: string
             description: |
-                A webhook v2 event type (apiVersion `2026-11-25`). Mirrors `schemas/webhooks/v2/catalogue.json`;
+                A webhook v2 event type (apiVersion `2026-11-25`). Mirrors `schemas/webhooks/v2/catalogue.json`
+                (without its `audience: "courier"` entries, which go only to courier companies);
                 each type has a JSON Schema `schemas/webhooks/v2/<type>.v1.json`. Every type is sent today
                 except `payment.failed`, which is reserved: you can subscribe to it, but the server does not
                 send it yet.
