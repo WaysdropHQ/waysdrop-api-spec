@@ -1036,15 +1036,13 @@
                     ],
                     "format": "date-time"
                 },
+                "windows": {
+                    "description": "This offer's own terms, frozen when it was made: what the server applies when it is answered, even if the settings changed since.",
+                    "$ref": "#/$defs/PriceOfferWindows"
+                },
                 "acceptedBy": {
-                    "anyOf": [
-                        {
-                            "$ref": "enums.json#/definitions/PriceOfferParty"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ]
+                    "description": "Who said yes. The store's automatic answer reads as `STORE`, as in `history`.",
+                    "enum": ["CUSTOMER", "STORE", "SYSTEM", null]
                 },
                 "declineReason": {
                     "anyOf": [
@@ -1101,6 +1099,11 @@
                         "string",
                         "null"
                     ],
+                    "format": "uuid"
+                },
+                "checkoutSessionId": {
+                    "description": "The checkout session that `checkoutOrderId` is paid through (Pay now `SESSION`). Null when no order holds the price, or that order has no session.",
+                    "type": ["string", "null"],
                     "format": "uuid"
                 },
                 "tryAgain": {
@@ -1294,6 +1297,10 @@
                     ],
                     "format": "date-time"
                 },
+                "windows": {
+                    "description": "This offer's own terms, frozen when it was made: what the server applies when it is answered, even if the settings changed since.",
+                    "$ref": "#/$defs/PriceOfferWindows"
+                },
                 "acceptedBy": {
                     "anyOf": [
                         {
@@ -1486,6 +1493,10 @@
                     "type": "integer",
                     "minimum": 0
                 },
+                "windows": {
+                    "description": "Today's settings: what a new offer gets, for a store with no offer to read them from.",
+                    "$ref": "#/$defs/PriceOfferWindows"
+                },
                 "firstReplyBy": {
                     "type": [
                         "string",
@@ -1574,6 +1585,61 @@
                 "skipped",
                 "storeTakesOffers"
             ]
+        },
+        "PriceOfferWindows": {
+            "description": "How long each side has once an answer is sent, in hours. Absent from an older server: leave the time out of the sentence, never guess it.",
+            "type": "object",
+            "properties": {
+                "storeReplyHours": {
+                    "description": "The store, to answer a new offer or a customer's counter.",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "customerReplyHours": {
+                    "description": "The customer, to answer the store's counter.",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "holdHours": {
+                    "description": "The customer, to order at an accepted price.",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                }
+            },
+            "required": ["storeReplyHours", "customerReplyHours", "holdHours"]
+        },
+        "StorePriceOfferAnswerFields": {
+            "description": "What the body of each store answer takes: `POST /v2/store/price-offers/{offerId}/accept` (its whole body), `counter` (beside the price) and `decline` (beside `reason` and `note`). The bodies are strict: a server without this field answers 400 to it on counter and decline.",
+            "type": "object",
+            "properties": {
+                "expectedRound": {
+                    "description": "The offer's `round` the person was looking at. When the offer is at another round: 409 `PRICE_OFFER_CHANGED` (`PriceOfferChangedDetails`), and nothing is written. Send it always; it is optional only because released apps don't.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3
+                }
+            }
+        },
+        "PriceOfferChangedDetails": {
+            "description": "`details` of 409 `PRICE_OFFER_CHANGED` on the store's accept, counter and decline: where the offer is now. Elsewhere that code has none of the three: read the offer again.",
+            "type": "object",
+            "properties": {
+                "round": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3
+                },
+                "unitPriceMinor": {
+                    "description": "The price on the table: what the customer pays per unit, in minor units of `currency`. The store named round 2's, the customer 1's and 3's.",
+                    "type": ["string", "null"],
+                    "pattern": "^[0-9]+$"
+                },
+                "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                }
+            },
+            "required": ["round", "unitPriceMinor", "currency"]
         },
         "PriceOfferPage": {
             "description": "A keyset page of offers (`GET /v2/me/price-offers`, `GET /v2/store/price-offers`, `GET /v2/admin/price-offers`, `GET /v2/admin/price-offers/settings/history`): pass `page.nextCursor` back as `cursor`; null = the last page. `limit` 1 to 50.",
@@ -1704,6 +1770,10 @@
                 },
                 "holdHours": {
                     "type": "number"
+                },
+                "windows": {
+                    "description": "What an offer made now gets.",
+                    "$ref": "#/$defs/PriceOfferWindows"
                 },
                 "triesLeft": {
                     "description": "Offers the buyer can still make on this product today, after every daily limit. With 0 left, `from` is when the next one opens (null: when they close an open offer).",
