@@ -1821,7 +1821,8 @@ paths:
 
                 **Billing:** not billable. Secret-key calls still count toward the key's quota.
 
-                **Errors:** 400 `VALIDATION_FAILED`-style messages (unknown query field, bad `limit`), `INVALID_CURSOR`; auth as `createOrUpdatePackage`.
+                **Errors:** 400 without a code for an unknown query field or a `limit` outside 1-50 (`message` lists every
+                problem), 400 `INVALID_CURSOR`; auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
             parameters:
@@ -1832,6 +1833,43 @@ paths:
                     description: Stores retrieved successfully
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Stores retrieved successfully"
+                                data:
+                                    items:
+                                        - id: "0193b2f4-0000-7000-8000-00000000b001"
+                                          name: "Example Store"
+                                          tag: "examplestore"
+                                          tagline: "Everyday basics"
+                                          logo: null
+                                          description: "Cotton basics, made in Lagos."
+                                          currency: "NGN"
+                                          support:
+                                              email: "help@shop.example"
+                                              phone: "+2348000000001"
+                                          returnPolicy:
+                                              accepted: true
+                                              windowDays: 7
+                                              note: "Unworn, with tags."
+                                              paidBy: "STORE"
+                                              storeShareBps: null
+                                          openNow: true
+                                          takingOrders: true
+                                          opensAt: null
+                                          closedUntil: null
+                                          timezone: "Africa/Lagos"
+                                          openingHours:
+                                              - day: "MONDAY"
+                                                opens: "09:00"
+                                                closes: "18:00"
+                                              - day: "SATURDAY"
+                                                opens: "10:00"
+                                                closes: "16:00"
+                                          updatedAt: "2026-12-01T09:30:00.000Z"
+                                    page:
+                                        limit: 20
+                                        nextCursor: null
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -1877,6 +1915,39 @@ paths:
                     description: Store retrieved successfully
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Store retrieved successfully"
+                                data:
+                                    id: "0193b2f4-0000-7000-8000-00000000b001"
+                                    name: "Example Store"
+                                    tag: "examplestore"
+                                    tagline: "Everyday basics"
+                                    logo: null
+                                    description: "Cotton basics, made in Lagos."
+                                    currency: "NGN"
+                                    support:
+                                        email: "help@shop.example"
+                                        phone: "+2348000000001"
+                                    returnPolicy:
+                                        accepted: true
+                                        windowDays: 7
+                                        note: "Unworn, with tags."
+                                        paidBy: "STORE"
+                                        storeShareBps: null
+                                    openNow: true
+                                    takingOrders: true
+                                    opensAt: null
+                                    closedUntil: null
+                                    timezone: "Africa/Lagos"
+                                    openingHours:
+                                        - day: "MONDAY"
+                                          opens: "09:00"
+                                          closes: "18:00"
+                                        - day: "SATURDAY"
+                                          opens: "10:00"
+                                          closes: "16:00"
+                                    updatedAt: "2026-12-01T09:30:00.000Z"
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -1925,6 +1996,42 @@ paths:
                     description: Branches retrieved successfully
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Branches retrieved successfully"
+                                data:
+                                    items:
+                                        - id: "0193b2f4-0000-7000-8000-00000000b001"
+                                          name: "Example Store"
+                                          main: true
+                                          address:
+                                              line1: "1 Example Road"
+                                              line2: null
+                                              city: "Ikeja"
+                                              state: "Lagos"
+                                              postalCode: null
+                                              country: "Nigeria"
+                                              countryCode: "NG"
+                                          location:
+                                              lat: 6.6018
+                                              lng: 3.3515
+                                          pickup: true
+                                          openNow: true
+                                          takingOrders: true
+                                          opensAt: null
+                                          closedUntil: null
+                                          timezone: "Africa/Lagos"
+                                          openingHours:
+                                              - day: "MONDAY"
+                                                opens: "09:00"
+                                                closes: "18:00"
+                                              - day: "SATURDAY"
+                                                opens: "10:00"
+                                                closes: "16:00"
+                                          updatedAt: "2026-12-01T09:30:00.000Z"
+                                    page:
+                                        limit: 20
+                                        nextCursor: null
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -2032,6 +2139,66 @@ paths:
                     description: Products retrieved successfully
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Products retrieved successfully"
+                                data:
+                                    items:
+                                        - id: "0193b2f4-0000-7000-8000-00000000e201"
+                                          slug: "cotton-boxers-01hgwp7t2k"
+                                          name: "Cotton Boxers"
+                                          sku: "BX"
+                                          description: "Soft cotton boxers."
+                                          images:
+                                              - url: "https://cdn.shop.example/bx-1.jpg"
+                                                width: 1200
+                                                height: 1200
+                                                sizes: []
+                                          category:
+                                              - "Fashion"
+                                              - "Underwear"
+                                          attributes:
+                                              - key: "Range"
+                                                value: "Active"
+                                          options:
+                                              - name: "Size"
+                                                values:
+                                                    - "M"
+                                                    - "L"
+                                          variants:
+                                              - id: "0193b2f4-0000-7000-8000-00000000e301"
+                                                sku: "BX-M"
+                                                options:
+                                                    Size: "M"
+                                                image: null
+                                                price:
+                                                    amountMinor: "1250000"
+                                                    currency: "NGN"
+                                                compareAt: null
+                                                offerEndsAt: null
+                                                currency: "NGN"
+                                                available: 24
+                                                stockState: "IN_STOCK"
+                                              - id: "0193b2f4-0000-7000-8000-00000000e302"
+                                                sku: "BX-L"
+                                                options:
+                                                    Size: "L"
+                                                image: null
+                                                price:
+                                                    amountMinor: "1250000"
+                                                    currency: "NGN"
+                                                compareAt: null
+                                                offerEndsAt: null
+                                                currency: "NGN"
+                                                available: 0
+                                                stockState: "SOLD_OUT"
+                                          needsChoices: false
+                                          takesPriceOffers: true
+                                          weightGrams: 150
+                                          updatedAt: "2026-12-01T09:30:00.000Z"
+                                    page:
+                                        limit: 20
+                                        nextCursor: null
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -2087,6 +2254,62 @@ paths:
                     description: Product retrieved successfully
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Product retrieved successfully"
+                                data:
+                                    id: "0193b2f4-0000-7000-8000-00000000e201"
+                                    slug: "cotton-boxers-01hgwp7t2k"
+                                    name: "Cotton Boxers"
+                                    sku: "BX"
+                                    description: "Soft cotton boxers."
+                                    images:
+                                        - url: "https://cdn.shop.example/bx-1.jpg"
+                                          width: 1200
+                                          height: 1200
+                                          sizes: []
+                                    category:
+                                        - "Fashion"
+                                        - "Underwear"
+                                    attributes:
+                                        - key: "Range"
+                                          value: "Active"
+                                    options:
+                                        - name: "Size"
+                                          values:
+                                              - "M"
+                                              - "L"
+                                    variants:
+                                        - id: "0193b2f4-0000-7000-8000-00000000e301"
+                                          sku: "BX-M"
+                                          options:
+                                              Size: "M"
+                                          image: null
+                                          price:
+                                              amountMinor: "1250000"
+                                              currency: "NGN"
+                                          compareAt: null
+                                          offerEndsAt: null
+                                          currency: "NGN"
+                                          available: 24
+                                          stockState: "IN_STOCK"
+                                        - id: "0193b2f4-0000-7000-8000-00000000e302"
+                                          sku: "BX-L"
+                                          options:
+                                              Size: "L"
+                                          image: null
+                                          price:
+                                              amountMinor: "1250000"
+                                              currency: "NGN"
+                                          compareAt: null
+                                          offerEndsAt: null
+                                          currency: "NGN"
+                                          available: 0
+                                          stockState: "SOLD_OUT"
+                                    needsChoices: false
+                                    takesPriceOffers: true
+                                    weightGrams: 150
+                                    updatedAt: "2026-12-01T09:30:00.000Z"
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -2142,6 +2365,35 @@ paths:
                     description: Offers retrieved successfully
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Offers retrieved successfully"
+                                data:
+                                    items:
+                                        - id: "0193b2f4-0000-7000-8000-00000000f301"
+                                          title: "15% off"
+                                          subtitle: "On all orders above NGN 20,000"
+                                          note: null
+                                          name: "December sale"
+                                          description: null
+                                          kind: "DISCOUNT"
+                                          appliesTo: "ITEMS"
+                                          percentOff: "15"
+                                          amountOff: null
+                                          maxDiscount: null
+                                          buyGet: null
+                                          tiers: []
+                                          gift: null
+                                          minSpend:
+                                              amountMinor: "2000000"
+                                              currency: "NGN"
+                                          maxSpend: null
+                                          products: []
+                                          audience: "EVERYONE"
+                                          endsAt: "2027-01-01T00:00:00.000Z"
+                                    page:
+                                        limit: 20
+                                        nextCursor: null
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -2196,6 +2448,24 @@ paths:
                     description: Stock retrieved successfully
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Stock retrieved successfully"
+                                data:
+                                    items:
+                                        - productId: "0193b2f4-0000-7000-8000-00000000e201"
+                                          variantId: "0193b2f4-0000-7000-8000-00000000e301"
+                                          sku: "BX-M"
+                                          available: 24
+                                          stockState: "IN_STOCK"
+                                        - productId: "0193b2f4-0000-7000-8000-00000000e201"
+                                          variantId: "0193b2f4-0000-7000-8000-00000000e302"
+                                          sku: "BX-L"
+                                          available: 0
+                                          stockState: "SOLD_OUT"
+                                    page:
+                                        limit: 20
+                                        nextCursor: null
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -2261,6 +2531,14 @@ paths:
                 required: true
                 content:
                     application/json:
+                        example:
+                            items:
+                                - sku: "BX-M"
+                                  available: 20
+                                  expected: 24
+                                - sku: "BX-L"
+                                  available: 5
+                                  expected: 6
                         schema:
                             $ref: "#/components/schemas/StorefrontStockPushRequest"
             responses:
@@ -2271,6 +2549,25 @@ paths:
                             $ref: "#/components/headers/IdempotentReplayed"
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Stock received"
+                                data:
+                                    updated: 1
+                                    unchanged: 0
+                                    conflicts: 1
+                                    failed: 0
+                                    items:
+                                        - index: 0
+                                          status: "UPDATED"
+                                          available: 20
+                                          error: null
+                                        - index: 1
+                                          status: "CONFLICT"
+                                          available: 7
+                                          error:
+                                              code: "STOCK_CHANGED"
+                                              message: "The count is no longer the expected one. Read it again, then send the new figure."
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -2342,6 +2639,31 @@ paths:
                 required: true
                 content:
                     application/json:
+                        example:
+                            products:
+                                - sku: "BX"
+                                  name: "Cotton Boxers"
+                                  price:
+                                      amountMinor: "1250000"
+                                      currency: "NGN"
+                                  images:
+                                      - "https://cdn.shop.example/bx-1.jpg"
+                                  category:
+                                      - "Fashion"
+                                      - "Underwear"
+                                  weightGrams: 150
+                                  options:
+                                      - name: "Size"
+                                        values:
+                                            - "M"
+                                            - "L"
+                                  variants:
+                                      - sku: "BX-M"
+                                        options:
+                                            Size: "M"
+                                      - sku: "BX-L"
+                                        options:
+                                            Size: "L"
                         schema:
                             $ref: "#/components/schemas/StorefrontProductSyncRequest"
             responses:
@@ -2352,6 +2674,21 @@ paths:
                             $ref: "#/components/headers/IdempotentReplayed"
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Products received"
+                                data:
+                                    created: 1
+                                    updated: 0
+                                    unchanged: 0
+                                    failed: 0
+                                    items:
+                                        - index: 0
+                                          sku: "BX"
+                                          status: "CREATED"
+                                          productId: "0193b2f4-0000-7000-8000-00000000e201"
+                                          imagesPending: true
+                                          error: null
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -2429,6 +2766,15 @@ paths:
                 required: true
                 content:
                     application/json:
+                        example:
+                            items:
+                                - variantId: "0193b2f4-0000-7000-8000-00000000e301"
+                                  quantity: 1
+                            delivery:
+                                method: "DELIVERY"
+                                address:
+                                    address: "1 Example Road, Ikeja, Lagos"
+                                speed: "STANDARD"
                         schema:
                             $ref: "#/components/schemas/StorefrontQuoteRequest"
             parameters:
@@ -2438,6 +2784,125 @@ paths:
                     description: Bag priced
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Bag priced"
+                                data:
+                                    currency: "NGN"
+                                    orderable: true
+                                    shipments:
+                                        - branchId: "0193b2f4-0000-7000-8000-00000000b001"
+                                          name: "Example Store"
+                                          method: "DELIVERY"
+                                          status: "PRICED"
+                                          fee:
+                                              amountMinor: "250000"
+                                              currency: "NGN"
+                                          feeBeforeDiscount:
+                                              amountMinor: "250000"
+                                              currency: "NGN"
+                                          serviceFee:
+                                              amountMinor: "50000"
+                                              currency: "NGN"
+                                          total:
+                                              amountMinor: "1550000"
+                                              currency: "NGN"
+                                          distanceKm: 8.4
+                                          etaSeconds: 5400
+                                          opening:
+                                              isOpenNow: true
+                                              opensAt: null
+                                              opensLabel: null
+                                              closedUntil: null
+                                              closedUntilLabel: null
+                                          pickup:
+                                              available: true
+                                              location:
+                                                  addressLine1: "1 Example Road"
+                                                  area: "Ikeja"
+                                                  landmark: null
+                                                  countryCode: "NG"
+                                                  lat: 6.6018
+                                                  lon: 3.3515
+                                          payOnDelivery:
+                                              available: false
+                                              reason: "STORE_OFF"
+                                              collect: null
+                                          issues: []
+                                          lines:
+                                              - item: 0
+                                                productId: "0193b2f4-0000-7000-8000-00000000e201"
+                                                variantId: "0193b2f4-0000-7000-8000-00000000e301"
+                                                name: "Cotton Boxers"
+                                                quantity: 1
+                                                unitPrice:
+                                                    amountMinor: "1250000"
+                                                    currency: "NGN"
+                                                gross:
+                                                    amountMinor: "1250000"
+                                                    currency: "NGN"
+                                                discount:
+                                                    amountMinor: "0"
+                                                    currency: "NGN"
+                                                net:
+                                                    amountMinor: "1250000"
+                                                    currency: "NGN"
+                                                priceSource: "LIST"
+                                                priceOfferId: null
+                                                giftOfferId: null
+                                                issue: null
+                                    offers: []
+                                    refusedCodes: []
+                                    progress: []
+                                    deliveryChoices:
+                                        - speed: "PRIORITY"
+                                          available: true
+                                          needs: []
+                                          fee:
+                                              amountMinor: "400000"
+                                              currency: "NGN"
+                                          total:
+                                              amountMinor: "1700000"
+                                              currency: "NGN"
+                                        - speed: "STANDARD"
+                                          available: true
+                                          needs: []
+                                          fee:
+                                              amountMinor: "250000"
+                                              currency: "NGN"
+                                          total:
+                                              amountMinor: "1550000"
+                                              currency: "NGN"
+                                        - speed: "SCHEDULED"
+                                          available: false
+                                          needs:
+                                              - "date"
+                                              - "slot"
+                                          fee: null
+                                          total: null
+                                    totals:
+                                        items:
+                                            amountMinor: "1250000"
+                                            currency: "NGN"
+                                        discount:
+                                            amountMinor: "0"
+                                            currency: "NGN"
+                                        delivery:
+                                            amountMinor: "250000"
+                                            currency: "NGN"
+                                        serviceFee:
+                                            amountMinor: "50000"
+                                            currency: "NGN"
+                                        total:
+                                            amountMinor: "1550000"
+                                            currency: "NGN"
+                                        dueNow:
+                                            amountMinor: "1550000"
+                                            currency: "NGN"
+                                        dueOnDelivery:
+                                            amountMinor: "0"
+                                            currency: "NGN"
+                                    expectedTotalMinor: "1550000"
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -2476,7 +2941,7 @@ paths:
             description: |
                 Sends a 6-digit code to a `phone` (with its country code) or an `email`: exactly one (400
                 `CONTACT_REQUIRED`). The answer is the same whether or not the contact has a Waysdrop account. Send
-                `loginId` back to `verifyStorefrontShopper` with the code.
+                `loginId` back to `verifyStorefrontShopper` with the code. **On staging the code is always `000000`.**
 
                 **Caps** (429 `LOGIN_RATE_LIMITED` past any of them). Codes cost money, so each **account** (all its keys and
                 stores together) may send 10 a minute, 120 an hour and 500 a day. One **contact** may get 5 an hour and 12 a
@@ -2494,6 +2959,9 @@ paths:
                 required: true
                 content:
                     application/json:
+                        example:
+                            phone: "+2348000000000"
+                            shopperIp: "203.0.113.7"
                         schema:
                             $ref: "#/components/schemas/StorefrontLoginCodeRequest"
             responses:
@@ -2501,6 +2969,13 @@ paths:
                     description: Code sent
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Code sent"
+                                data:
+                                    loginId: "0193b2f4-0000-7000-8000-00000000a101"
+                                    channel: "sms"
+                                    expiresInSeconds: 300
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -2553,6 +3028,10 @@ paths:
                 required: true
                 content:
                     application/json:
+                        example:
+                            phone: "+2348000000000"
+                            loginId: "0193b2f4-0000-7000-8000-00000000a101"
+                            code: "123456"
                         schema:
                             $ref: "#/components/schemas/StorefrontVerifyRequest"
             responses:
@@ -2560,6 +3039,13 @@ paths:
                     description: Signed in
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Signed in"
+                                data:
+                                    shopperToken: "<shopper token>"
+                                    expiresAt: "2026-12-10T10:30:00.000Z"
+                                    canOrder: true
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -2610,6 +3096,30 @@ paths:
                     description: Shopper
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Shopper"
+                                data:
+                                    name: "Ada Example"
+                                    phone: "+234*****0000"
+                                    email: null
+                                    canOrder: true
+                                    orders:
+                                        items:
+                                            - orderId: "0193b2f4-0000-7000-8000-00000000e001"
+                                              orderNumber: "ORD-100045"
+                                              branchId: "0193b2f4-0000-7000-8000-00000000b001"
+                                              branchName: "Example Store"
+                                              status: "CONFIRMED"
+                                              method: "DELIVERY"
+                                              placedAt: "2026-12-10T10:00:00.000Z"
+                                              total:
+                                                  amountMinor: "1550000"
+                                                  currency: "NGN"
+                                              payment: "PAID"
+                                        page:
+                                            limit: 20
+                                            nextCursor: null
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -2658,6 +3168,70 @@ paths:
                     description: Price offers
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Price offers"
+                                data:
+                                    items:
+                                        - id: "0193b2f4-0000-7000-8000-00000000f401"
+                                          status: "AWAITING_CUSTOMER"
+                                          branchId: "0193b2f4-0000-7000-8000-00000000b001"
+                                          productId: "0193b2f4-0000-7000-8000-00000000e201"
+                                          variantId: "0193b2f4-0000-7000-8000-00000000e301"
+                                          name: "Cotton Boxers"
+                                          image: null
+                                          variantNames:
+                                              - "M"
+                                          options: []
+                                          quantity: 2
+                                          listUnitPrice:
+                                              amountMinor: "1250000"
+                                              currency: "NGN"
+                                          shopperLastPrice:
+                                              amountMinor: "1100000"
+                                              currency: "NGN"
+                                          storeLastPrice:
+                                              amountMinor: "1180000"
+                                              currency: "NGN"
+                                          agreedUnitPrice: null
+                                          replyBy: "2026-12-11T06:00:00.000Z"
+                                          holdUntil: null
+                                          windows:
+                                              storeReplyHours: 12
+                                              customerReplyHours: 12
+                                              holdHours: 24
+                                          declineReason: null
+                                          counterRange:
+                                              min:
+                                                  amountMinor: "1112500"
+                                                  currency: "NGN"
+                                              max:
+                                                  amountMinor: "1167500"
+                                                  currency: "NGN"
+                                          actions:
+                                              - "ACCEPT"
+                                              - "DECLINE"
+                                              - "COUNTER"
+                                          canOrder: false
+                                          orderId: null
+                                          tryAgain: null
+                                          history:
+                                              - by: "SHOPPER"
+                                                action: "OFFER"
+                                                unitPrice:
+                                                    amountMinor: "1100000"
+                                                    currency: "NGN"
+                                                at: "2026-12-10T10:00:00.000Z"
+                                              - by: "STORE"
+                                                action: "COUNTER"
+                                                unitPrice:
+                                                    amountMinor: "1180000"
+                                                    currency: "NGN"
+                                                at: "2026-12-10T18:00:00.000Z"
+                                          createdAt: "2026-12-10T10:00:00.000Z"
+                                    page:
+                                        limit: 20
+                                        nextCursor: null
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -2694,6 +3268,15 @@ paths:
                 The store answers in Waysdrop, never through this API: read the offer again, or subscribe to `price_offer.updated`.
                 The store may have set an automatic answer, so the offer can come back already answered.
 
+                **Why it was refused.** New values can appear in each list.
+                - `PRICE_OFFER_UNAVAILABLE` `details.reason`: the item takes no price offer now. `NO_PERSONAL_PROFILE` (the shopper
+                  has only a business account), `NOT_OFFERABLE`, `STORE_OFF`, `CURRENCY`, `PRICE_UNAVAILABLE`,
+                  `PRICE_TOO_LOW_TO_OFFER`, `ON_DEAL`, or a `StorefrontLineIssueCode` such as `INSUFFICIENT_STOCK`.
+                - `PRICE_OFFER_REFUSED` `details.reason`: `ALREADY_OPEN` (409: they have an open offer on it) or
+                  `PRICE_OUT_OF_RANGE` (422, with `details.minUnitPriceMinor`, `details.maxUnitPriceMinor` and `details.currency`).
+                - `PRICE_OFFER_LIMIT` `details.limit`: `TOO_MANY_LIVE`, `DAILY_LIMIT`, `PRODUCT_DAILY_LIMIT`, `STORE_DAILY_LIMIT`,
+                  `PRODUCT_COOLDOWN` or `STORE_BUSY`.
+
                 **Needs** a phone sign-in (403 `PHONE_REQUIRED` otherwise) and an `Idempotency-Key`: a retry with the same key and
                 body returns the first answer.
 
@@ -2711,6 +3294,10 @@ paths:
                 required: true
                 content:
                     application/json:
+                        example:
+                            variantId: "0193b2f4-0000-7000-8000-00000000e301"
+                            quantity: 2
+                            unitPriceMinor: "1100000"
                         schema:
                             $ref: "#/components/schemas/StorefrontMakePriceOfferRequest"
             responses:
@@ -2721,6 +3308,50 @@ paths:
                             $ref: "#/components/headers/IdempotentReplayed"
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Price offer sent"
+                                data:
+                                    id: "0193b2f4-0000-7000-8000-00000000f401"
+                                    status: "AWAITING_STORE"
+                                    branchId: "0193b2f4-0000-7000-8000-00000000b001"
+                                    productId: "0193b2f4-0000-7000-8000-00000000e201"
+                                    variantId: "0193b2f4-0000-7000-8000-00000000e301"
+                                    name: "Cotton Boxers"
+                                    image: null
+                                    variantNames:
+                                        - "M"
+                                    options: []
+                                    quantity: 2
+                                    listUnitPrice:
+                                        amountMinor: "1250000"
+                                        currency: "NGN"
+                                    shopperLastPrice:
+                                        amountMinor: "1100000"
+                                        currency: "NGN"
+                                    storeLastPrice: null
+                                    agreedUnitPrice: null
+                                    replyBy: "2026-12-10T22:00:00.000Z"
+                                    holdUntil: null
+                                    windows:
+                                        storeReplyHours: 12
+                                        customerReplyHours: 12
+                                        holdHours: 24
+                                    declineReason: null
+                                    counterRange: null
+                                    actions:
+                                        - "WITHDRAW"
+                                    canOrder: false
+                                    orderId: null
+                                    tryAgain: null
+                                    history:
+                                        - by: "SHOPPER"
+                                          action: "OFFER"
+                                          unitPrice:
+                                              amountMinor: "1100000"
+                                              currency: "NGN"
+                                          at: "2026-12-10T10:00:00.000Z"
+                                    createdAt: "2026-12-10T10:00:00.000Z"
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -2793,6 +3424,33 @@ paths:
                     description: Price offer bounds
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Price offer bounds"
+                                data:
+                                    productId: "0193b2f4-0000-7000-8000-00000000e201"
+                                    variantId: "0193b2f4-0000-7000-8000-00000000e301"
+                                    quantity: 2
+                                    listUnitPrice:
+                                        amountMinor: "1250000"
+                                        currency: "NGN"
+                                    minUnitPrice:
+                                        amountMinor: "625000"
+                                        currency: "NGN"
+                                    maxUnitPrice:
+                                        amountMinor: "1237500"
+                                        currency: "NGN"
+                                    step:
+                                        amountMinor: "12500"
+                                        currency: "NGN"
+                                    triesLeft:
+                                        left: 3
+                                        max: 3
+                                        from: null
+                                    windows:
+                                        storeReplyHours: 12
+                                        customerReplyHours: 12
+                                        holdHours: 24
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -2848,6 +3506,66 @@ paths:
                     description: Price offer
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Price offer"
+                                data:
+                                    id: "0193b2f4-0000-7000-8000-00000000f401"
+                                    status: "AWAITING_CUSTOMER"
+                                    branchId: "0193b2f4-0000-7000-8000-00000000b001"
+                                    productId: "0193b2f4-0000-7000-8000-00000000e201"
+                                    variantId: "0193b2f4-0000-7000-8000-00000000e301"
+                                    name: "Cotton Boxers"
+                                    image: null
+                                    variantNames:
+                                        - "M"
+                                    options: []
+                                    quantity: 2
+                                    listUnitPrice:
+                                        amountMinor: "1250000"
+                                        currency: "NGN"
+                                    shopperLastPrice:
+                                        amountMinor: "1100000"
+                                        currency: "NGN"
+                                    storeLastPrice:
+                                        amountMinor: "1180000"
+                                        currency: "NGN"
+                                    agreedUnitPrice: null
+                                    replyBy: "2026-12-11T06:00:00.000Z"
+                                    holdUntil: null
+                                    windows:
+                                        storeReplyHours: 12
+                                        customerReplyHours: 12
+                                        holdHours: 24
+                                    declineReason: null
+                                    counterRange:
+                                        min:
+                                            amountMinor: "1112500"
+                                            currency: "NGN"
+                                        max:
+                                            amountMinor: "1167500"
+                                            currency: "NGN"
+                                    actions:
+                                        - "ACCEPT"
+                                        - "DECLINE"
+                                        - "COUNTER"
+                                    canOrder: false
+                                    orderId: null
+                                    tryAgain: null
+                                    history:
+                                        - by: "SHOPPER"
+                                          action: "OFFER"
+                                          unitPrice:
+                                              amountMinor: "1100000"
+                                              currency: "NGN"
+                                          at: "2026-12-10T10:00:00.000Z"
+                                        - by: "STORE"
+                                          action: "COUNTER"
+                                          unitPrice:
+                                              amountMinor: "1180000"
+                                              currency: "NGN"
+                                          at: "2026-12-10T18:00:00.000Z"
+                                    createdAt: "2026-12-10T10:00:00.000Z"
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -2902,6 +3620,66 @@ paths:
                             $ref: "#/components/headers/IdempotentReplayed"
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Price offer"
+                                data:
+                                    id: "0193b2f4-0000-7000-8000-00000000f401"
+                                    status: "ACCEPTED"
+                                    branchId: "0193b2f4-0000-7000-8000-00000000b001"
+                                    productId: "0193b2f4-0000-7000-8000-00000000e201"
+                                    variantId: "0193b2f4-0000-7000-8000-00000000e301"
+                                    name: "Cotton Boxers"
+                                    image: null
+                                    variantNames:
+                                        - "M"
+                                    options: []
+                                    quantity: 2
+                                    listUnitPrice:
+                                        amountMinor: "1250000"
+                                        currency: "NGN"
+                                    shopperLastPrice:
+                                        amountMinor: "1100000"
+                                        currency: "NGN"
+                                    storeLastPrice:
+                                        amountMinor: "1180000"
+                                        currency: "NGN"
+                                    agreedUnitPrice:
+                                        amountMinor: "1180000"
+                                        currency: "NGN"
+                                    replyBy: null
+                                    holdUntil: "2026-12-11T19:00:00.000Z"
+                                    windows:
+                                        storeReplyHours: 12
+                                        customerReplyHours: 12
+                                        holdHours: 24
+                                    declineReason: null
+                                    counterRange: null
+                                    actions:
+                                        - "WITHDRAW"
+                                    canOrder: true
+                                    orderId: null
+                                    tryAgain: null
+                                    history:
+                                        - by: "SHOPPER"
+                                          action: "OFFER"
+                                          unitPrice:
+                                              amountMinor: "1100000"
+                                              currency: "NGN"
+                                          at: "2026-12-10T10:00:00.000Z"
+                                        - by: "STORE"
+                                          action: "COUNTER"
+                                          unitPrice:
+                                              amountMinor: "1180000"
+                                              currency: "NGN"
+                                          at: "2026-12-10T18:00:00.000Z"
+                                        - by: "SHOPPER"
+                                          action: "ACCEPT"
+                                          unitPrice:
+                                              amountMinor: "1180000"
+                                              currency: "NGN"
+                                          at: "2026-12-10T19:00:00.000Z"
+                                    createdAt: "2026-12-10T10:00:00.000Z"
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -2956,6 +3734,8 @@ paths:
                 required: true
                 content:
                     application/json:
+                        example:
+                            unitPriceMinor: "1150000"
                         schema:
                             $ref: "#/components/schemas/StorefrontCounterPriceOfferRequest"
             responses:
@@ -2966,6 +3746,64 @@ paths:
                             $ref: "#/components/headers/IdempotentReplayed"
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Price offer"
+                                data:
+                                    id: "0193b2f4-0000-7000-8000-00000000f401"
+                                    status: "AWAITING_STORE"
+                                    branchId: "0193b2f4-0000-7000-8000-00000000b001"
+                                    productId: "0193b2f4-0000-7000-8000-00000000e201"
+                                    variantId: "0193b2f4-0000-7000-8000-00000000e301"
+                                    name: "Cotton Boxers"
+                                    image: null
+                                    variantNames:
+                                        - "M"
+                                    options: []
+                                    quantity: 2
+                                    listUnitPrice:
+                                        amountMinor: "1250000"
+                                        currency: "NGN"
+                                    shopperLastPrice:
+                                        amountMinor: "1150000"
+                                        currency: "NGN"
+                                    storeLastPrice:
+                                        amountMinor: "1180000"
+                                        currency: "NGN"
+                                    agreedUnitPrice: null
+                                    replyBy: "2026-12-11T07:00:00.000Z"
+                                    holdUntil: null
+                                    windows:
+                                        storeReplyHours: 12
+                                        customerReplyHours: 12
+                                        holdHours: 24
+                                    declineReason: null
+                                    counterRange: null
+                                    actions:
+                                        - "WITHDRAW"
+                                    canOrder: false
+                                    orderId: null
+                                    tryAgain: null
+                                    history:
+                                        - by: "SHOPPER"
+                                          action: "OFFER"
+                                          unitPrice:
+                                              amountMinor: "1100000"
+                                              currency: "NGN"
+                                          at: "2026-12-10T10:00:00.000Z"
+                                        - by: "STORE"
+                                          action: "COUNTER"
+                                          unitPrice:
+                                              amountMinor: "1180000"
+                                              currency: "NGN"
+                                          at: "2026-12-10T18:00:00.000Z"
+                                        - by: "SHOPPER"
+                                          action: "COUNTER"
+                                          unitPrice:
+                                              amountMinor: "1150000"
+                                              currency: "NGN"
+                                          at: "2026-12-10T19:00:00.000Z"
+                                    createdAt: "2026-12-10T10:00:00.000Z"
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -3020,6 +3858,8 @@ paths:
                 required: true
                 content:
                     application/json:
+                        example:
+                            reason: "PRICE_TOO_HIGH"
                         schema:
                             $ref: "#/components/schemas/StorefrontDeclinePriceOfferRequest"
             responses:
@@ -3030,6 +3870,65 @@ paths:
                             $ref: "#/components/headers/IdempotentReplayed"
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Price offer"
+                                data:
+                                    id: "0193b2f4-0000-7000-8000-00000000f401"
+                                    status: "DECLINED"
+                                    branchId: "0193b2f4-0000-7000-8000-00000000b001"
+                                    productId: "0193b2f4-0000-7000-8000-00000000e201"
+                                    variantId: "0193b2f4-0000-7000-8000-00000000e301"
+                                    name: "Cotton Boxers"
+                                    image: null
+                                    variantNames:
+                                        - "M"
+                                    options: []
+                                    quantity: 2
+                                    listUnitPrice:
+                                        amountMinor: "1250000"
+                                        currency: "NGN"
+                                    shopperLastPrice:
+                                        amountMinor: "1100000"
+                                        currency: "NGN"
+                                    storeLastPrice:
+                                        amountMinor: "1180000"
+                                        currency: "NGN"
+                                    agreedUnitPrice: null
+                                    replyBy: null
+                                    holdUntil: null
+                                    windows:
+                                        storeReplyHours: 12
+                                        customerReplyHours: 12
+                                        holdHours: 24
+                                    declineReason: "PRICE_TOO_HIGH"
+                                    counterRange: null
+                                    actions: []
+                                    canOrder: false
+                                    orderId: null
+                                    tryAgain:
+                                        allowed: true
+                                        from: null
+                                        reason: null
+                                        left: 2
+                                    history:
+                                        - by: "SHOPPER"
+                                          action: "OFFER"
+                                          unitPrice:
+                                              amountMinor: "1100000"
+                                              currency: "NGN"
+                                          at: "2026-12-10T10:00:00.000Z"
+                                        - by: "STORE"
+                                          action: "COUNTER"
+                                          unitPrice:
+                                              amountMinor: "1180000"
+                                              currency: "NGN"
+                                          at: "2026-12-10T18:00:00.000Z"
+                                        - by: "SHOPPER"
+                                          action: "DECLINE"
+                                          unitPrice: null
+                                          at: "2026-12-10T19:00:00.000Z"
+                                    createdAt: "2026-12-10T10:00:00.000Z"
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -3088,6 +3987,57 @@ paths:
                             $ref: "#/components/headers/IdempotentReplayed"
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Price offer"
+                                data:
+                                    id: "0193b2f4-0000-7000-8000-00000000f401"
+                                    status: "WITHDRAWN"
+                                    branchId: "0193b2f4-0000-7000-8000-00000000b001"
+                                    productId: "0193b2f4-0000-7000-8000-00000000e201"
+                                    variantId: "0193b2f4-0000-7000-8000-00000000e301"
+                                    name: "Cotton Boxers"
+                                    image: null
+                                    variantNames:
+                                        - "M"
+                                    options: []
+                                    quantity: 2
+                                    listUnitPrice:
+                                        amountMinor: "1250000"
+                                        currency: "NGN"
+                                    shopperLastPrice:
+                                        amountMinor: "1100000"
+                                        currency: "NGN"
+                                    storeLastPrice: null
+                                    agreedUnitPrice: null
+                                    replyBy: null
+                                    holdUntil: null
+                                    windows:
+                                        storeReplyHours: 12
+                                        customerReplyHours: 12
+                                        holdHours: 24
+                                    declineReason: null
+                                    counterRange: null
+                                    actions: []
+                                    canOrder: false
+                                    orderId: null
+                                    tryAgain:
+                                        allowed: true
+                                        from: null
+                                        reason: null
+                                        left: 2
+                                    history:
+                                        - by: "SHOPPER"
+                                          action: "OFFER"
+                                          unitPrice:
+                                              amountMinor: "1100000"
+                                              currency: "NGN"
+                                          at: "2026-12-10T10:00:00.000Z"
+                                        - by: "SHOPPER"
+                                          action: "WITHDRAW"
+                                          unitPrice: null
+                                          at: "2026-12-10T12:00:00.000Z"
+                                    createdAt: "2026-12-10T10:00:00.000Z"
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -3169,6 +4119,19 @@ paths:
                 required: true
                 content:
                     application/json:
+                        example:
+                            items:
+                                - variantId: "0193b2f4-0000-7000-8000-00000000e301"
+                                  quantity: 1
+                            delivery:
+                                method: "DELIVERY"
+                                address:
+                                    address: "1 Example Road, Ikeja, Lagos"
+                                speed: "STANDARD"
+                            expectedTotalMinor: "1550000"
+                            currency: "NGN"
+                            returnUrl: "https://shop.example/checkout/done?checkout=8812"
+                            cancelUrl: "https://shop.example/bag"
                         schema:
                             $ref: "#/components/schemas/StorefrontCreateOrderRequest"
             responses:
@@ -3179,6 +4142,30 @@ paths:
                             $ref: "#/components/headers/IdempotentReplayed"
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Order placed"
+                                data:
+                                    orders:
+                                        - orderId: "0193b2f4-0000-7000-8000-00000000e001"
+                                          orderNumber: "ORD-100045"
+                                          branchId: "0193b2f4-0000-7000-8000-00000000b001"
+                                          status: "PENDING_PAYMENT"
+                                          total:
+                                              amountMinor: "1550000"
+                                              currency: "NGN"
+                                    total:
+                                        amountMinor: "1550000"
+                                        currency: "NGN"
+                                    dueNow:
+                                        amountMinor: "1550000"
+                                        currency: "NGN"
+                                    dueOnDelivery:
+                                        amountMinor: "0"
+                                        currency: "NGN"
+                                    paymentUrl: "https://pay.example/c/abc123"
+                                    cancelUrlUsed: true
+                                    payBefore: "2026-12-10T10:30:00.000Z"
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -3243,6 +4230,49 @@ paths:
                     description: Order
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Order"
+                                data:
+                                    orderId: "0193b2f4-0000-7000-8000-00000000e001"
+                                    orderNumber: "ORD-100045"
+                                    branchId: "0193b2f4-0000-7000-8000-00000000b001"
+                                    branchName: "Example Store"
+                                    status: "CONFIRMED"
+                                    method: "DELIVERY"
+                                    placedAt: "2026-12-10T10:00:00.000Z"
+                                    total:
+                                        amountMinor: "1550000"
+                                        currency: "NGN"
+                                    payment: "PAID"
+                                    preparation: "PREPARING"
+                                    deliveryStatus: "ASSIGNING"
+                                    items:
+                                        - orderItemId: "0193b2f4-0000-7000-8000-00000000e101"
+                                          productId: "0193b2f4-0000-7000-8000-00000000e201"
+                                          variantId: "0193b2f4-0000-7000-8000-00000000e301"
+                                          name: "Cotton Boxers"
+                                          quantity: 1
+                                          gift: false
+                                          priceSource: "LIST"
+                                          priceOfferId: null
+                                          total:
+                                              amountMinor: "1250000"
+                                              currency: "NGN"
+                                    totals:
+                                        total:
+                                            amountMinor: "1550000"
+                                            currency: "NGN"
+                                        dueOnDelivery:
+                                            amountMinor: "0"
+                                            currency: "NGN"
+                                    paymentUrl: null
+                                    payBefore: null
+                                    trackingUrl: "https://waysdrop.com/track-package/WD-ORD-2M4N8P"
+                                    proofOfDelivery:
+                                        step: "NOT_YET"
+                                        completedAt: null
+                                    pickup: null
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -3293,6 +4323,26 @@ paths:
                     description: Return
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Return"
+                                data:
+                                    orderId: "0193b2f4-0000-7000-8000-00000000e001"
+                                    eligible: true
+                                    reason: null
+                                    returnBy: "2026-12-18T14:00:00.000Z"
+                                    items:
+                                        - orderItemId: "0193b2f4-0000-7000-8000-00000000e101"
+                                          productId: "0193b2f4-0000-7000-8000-00000000e201"
+                                          name: "Cotton Boxers"
+                                          quantity: 1
+                                    reasons:
+                                        - "WRONG_ITEM"
+                                        - "DAMAGED"
+                                        - "NOT_AS_DESCRIBED"
+                                        - "CHANGED_MIND"
+                                        - "OTHER"
+                                    activeReturn: null
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -3352,6 +4402,9 @@ paths:
                 required: true
                 content:
                     application/json:
+                        example:
+                            quoteId: "0193b2f4-0000-7000-8000-00000000c301"
+                            reason: "DAMAGED"
                         schema:
                             $ref: "#/components/schemas/StorefrontReturnBookRequest"
             responses:
@@ -3362,6 +4415,38 @@ paths:
                             $ref: "#/components/headers/IdempotentReplayed"
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Return booked"
+                                data:
+                                    orderId: "0193b2f4-0000-7000-8000-00000000e001"
+                                    eligible: false
+                                    reason: "RETURN_EXISTS"
+                                    returnBy: "2026-12-18T14:00:00.000Z"
+                                    items: []
+                                    reasons:
+                                        - "WRONG_ITEM"
+                                        - "DAMAGED"
+                                        - "NOT_AS_DESCRIBED"
+                                        - "CHANGED_MIND"
+                                        - "OTHER"
+                                    activeReturn:
+                                        status: "ASSIGNING"
+                                        fee:
+                                            total:
+                                                amountMinor: "250000"
+                                                currency: "NGN"
+                                            storePays:
+                                                amountMinor: "250000"
+                                                currency: "NGN"
+                                            shopperPays:
+                                                amountMinor: "0"
+                                                currency: "NGN"
+                                        returnReason:
+                                            reason: "DAMAGED"
+                                            note: null
+                                            storeFault: true
+                                        refund: null
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -3402,6 +4487,8 @@ paths:
                 optional `note`. You get `quoteId`, `expiresAt`, the fee split (`total`, `storePays`, `shopperPays`) and
                 `bookable` (true only when the store pays all of it). Nothing is booked.
 
+                The quote lasts 15 minutes (`expiresAt`).
+
                 **Errors:** 400 `STOPS_INVALID_INPUT` (an item that is not on the order or more units than were bought,
                 `details.field`), validation; 401 `SHOPPER_TOKEN_INVALID`; 404 `ORDER_NOT_FOUND`, `STORE_NOT_FOUND`; 409
                 `RETURN_NOT_ELIGIBLE` (`details.reason`, a `StorefrontReturnIneligibleReason`); auth as `createOrUpdatePackage`.
@@ -3415,6 +4502,12 @@ paths:
                 required: true
                 content:
                     application/json:
+                        example:
+                            items:
+                                - orderItemId: "0193b2f4-0000-7000-8000-00000000e101"
+                                  quantity: 1
+                            reason: "DAMAGED"
+                            note: "Torn on arrival"
                         schema:
                             $ref: "#/components/schemas/StorefrontReturnQuoteRequest"
             responses:
@@ -3422,6 +4515,23 @@ paths:
                     description: Return priced
                     content:
                         application/json:
+                            example:
+                                success: true
+                                message: "Return priced"
+                                data:
+                                    quoteId: "0193b2f4-0000-7000-8000-00000000c301"
+                                    expiresAt: "2026-12-12T09:15:00.000Z"
+                                    fee:
+                                        total:
+                                            amountMinor: "250000"
+                                            currency: "NGN"
+                                        storePays:
+                                            amountMinor: "250000"
+                                            currency: "NGN"
+                                        shopperPays:
+                                            amountMinor: "0"
+                                            currency: "NGN"
+                                    bookable: true
                             schema:
                                 allOf:
                                     - $ref: "#/components/schemas/ApiSuccessResponse"
@@ -7600,24 +8710,31 @@ components:
             required: [url, width, height, sizes]
             properties:
                 url:
+                    description: "The picture at full size."
                     type: string
                     format: uri
                 width:
+                    description: "In pixels. null when not known yet."
                     type: [integer, "null"]
                 height:
+                    description: "In pixels. null when not known yet."
                     type: [integer, "null"]
                 sizes:
+                    description: "Smaller ready copies. Empty until they are made: use `url` then."
                     type: array
                     items:
                         type: object
                         required: [width, webp, avif]
                         properties:
                             width:
+                                description: "In pixels."
                                 type: integer
                             webp:
+                                description: "This size as WebP."
                                 type: string
                                 format: uri
                             avif:
+                                description: "This size as AVIF."
                                 type: string
                                 format: uri
         StorefrontWeekday:
@@ -7628,6 +8745,7 @@ components:
             required: [day, opens, closes]
             properties:
                 day:
+                    description: "The day these hours start on, in the store's time zone."
                     $ref: "#/components/schemas/StorefrontWeekday"
                 opens:
                     type: string
@@ -7638,6 +8756,7 @@ components:
                     pattern: "^[0-2][0-9]:[0-5][0-9]$"
                     description: Local time. Before `opens` means the hours run past midnight.
         StorefrontReturnPayer:
+            description: "Who pays to bring the items back. `SPLIT`: the store pays `storeShareBps` and the shopper the rest."
             type: string
             enum: [STORE, CUSTOMER, SPLIT]
         StorefrontStore:
@@ -7645,9 +8764,11 @@ components:
             required: [id, name, tag, tagline, logo, description, currency, support, returnPolicy, openNow, takingOrders, opensAt, closedUntil, timezone, openingHours, updatedAt]
             properties:
                 id:
+                    description: "Use as `storeId` in every other route."
                     type: string
                     format: uuid
                 name:
+                    description: "The store's name."
                     type: [string, "null"]
                 tag:
                     type: [string, "null"]
@@ -7656,22 +8777,27 @@ components:
                     type: [string, "null"]
                     description: The short banner line from the store's page settings.
                 logo:
+                    description: "null when the store has no logo."
                     anyOf:
                         - $ref: "#/components/schemas/StorefrontImage"
                         - type: "null"
                 description:
+                    description: "The store's own text about itself. null when it wrote none."
                     type: [string, "null"]
                 currency:
                     type: string
                     pattern: "^[A-Z]{3}$"
                     description: The store's own currency (the default for every price on this API).
                 support:
+                    description: "How a shopper reaches the store."
                     type: object
                     required: [email, phone]
                     properties:
                         email:
+                            description: "null when the store gave none."
                             type: [string, "null"]
                         phone:
+                            description: "null when the store gave none."
                             type: [string, "null"]
                 returnPolicy:
                     description: null when the store has stated no policy.
@@ -7681,10 +8807,13 @@ components:
                           required: [accepted, windowDays, note, paidBy, storeShareBps]
                           properties:
                               accepted:
+                                  description: "false: the store takes nothing back."
                                   type: boolean
                               windowDays:
+                                  description: "Days after delivery in which a return can be booked."
                                   type: [integer, "null"]
                               note:
+                                  description: "The store's own words about returns. Show them to the shopper."
                                   type: [string, "null"]
                               paidBy:
                                   description: Who pays the return delivery.
@@ -7701,6 +8830,7 @@ components:
                     type: boolean
                     description: Switched on, trading and not closed for good. False while suspended, switched off or "Unavailable", and during a holiday the store planned.
                 opensAt:
+                    description: "When it opens next. null while it is open, or when it set no hours."
                     type: [string, "null"]
                     format: date-time
                 closedUntil:
@@ -7708,9 +8838,11 @@ components:
                     format: date-time
                     description: During a holiday the store planned, when it opens again (or the holiday ends, when no hours follow within a week). Null otherwise.
                 timezone:
+                    description: "IANA name, such as `Africa/Lagos`. `openingHours` are in this time zone."
                     type: string
                     example: Africa/Lagos
                 openingHours:
+                    description: "The normal week. A day that is missing is a day it is closed. Empty when no hours are set (it counts as always open)."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontOpeningHours"
@@ -7727,48 +8859,63 @@ components:
                     format: uuid
                     description: Use as `branchId` on the stock routes and for a pickup.
                 name:
+                    description: "The branch's name."
                     type: [string, "null"]
                 main:
                     type: boolean
                     description: The store itself, which sells from its main address.
                 address:
+                    description: "null when the branch has no address yet."
                     anyOf:
                         - type: "null"
                         - type: object
                           required: [line1, line2, city, state, postalCode, country, countryCode]
                           properties:
                               line1:
+                                  description: "Street and number."
                                   type: string
                               line2:
+                                  description: "The rest of the street address. null when there is none."
                                   type: [string, "null"]
                               city:
+                                  description: "City or local area."
                                   type: [string, "null"]
                               state:
+                                  description: "State or region."
                                   type: [string, "null"]
                               postalCode:
+                                  description: "null when there is none."
                                   type: [string, "null"]
                               country:
+                                  description: "The country's name."
                                   type: string
                               countryCode:
+                                  description: "Two letters, such as `NG`."
                                   type: [string, "null"]
                 location:
+                    description: "The point on the map. null when not set. Note: longitude is `lng` here and `lon` in delivery addresses."
                     anyOf:
                         - type: "null"
                         - type: object
                           required: [lat, lng]
                           properties:
                               lat:
+                                  description: "Latitude."
                                   type: number
                               lng:
+                                  description: "Longitude."
                                   type: number
                 pickup:
                     type: boolean
                     description: A buyer can collect an order here.
                 openNow:
+                    description: "null when the branch set no hours (it counts as open)."
                     type: [boolean, "null"]
                 takingOrders:
+                    description: "false: its items cannot be ordered now."
                     type: boolean
                 opensAt:
+                    description: "When it opens next. null while it is open, or when it set no hours."
                     type: [string, "null"]
                     format: date-time
                 closedUntil:
@@ -7776,12 +8923,15 @@ components:
                     format: date-time
                     description: During a holiday the branch planned, when it opens again; null otherwise.
                 timezone:
+                    description: "IANA name. `openingHours` are in this time zone."
                     type: string
                 openingHours:
+                    description: "The normal week. A day that is missing is a day it is closed. Empty when no hours are set (it counts as always open)."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontOpeningHours"
                 updatedAt:
+                    description: "The newest change of anything this object shows."
                     type: string
                     format: date-time
         StorefrontStockState:
@@ -7797,8 +8947,10 @@ components:
                     format: uuid
                     description: null for a product without variants (buy it by its product id).
                 sku:
+                    description: "Your own code for it. null when none was set."
                     type: [string, "null"]
                 options:
+                    description: "What makes this variant: option name to value, such as `{ \"Size\": \"M\" }`. Empty for a product without variants."
                     type: object
                     additionalProperties:
                         type: string
@@ -7806,10 +8958,12 @@ components:
                         Size: M
                         Colour: Black
                 image:
+                    description: "This variant's own picture. null: use the product's `images`."
                     anyOf:
                         - $ref: "#/components/schemas/StorefrontImage"
                         - type: "null"
                 price:
+                    description: "What a buyer pays now for one, offers that apply by themselves included."
                     $ref: "#/components/schemas/MoneyWire"
                 compareAt:
                     description: The usual price while an automatic offer lowers `price`; else null.
@@ -7817,9 +8971,11 @@ components:
                         - $ref: "#/components/schemas/MoneyWire"
                         - type: "null"
                 offerEndsAt:
+                    description: "When the lower price ends. null when no offer lowers it, or the offer has no end."
                     type: [string, "null"]
                     format: date-time
                 currency:
+                    description: "The same currency as `price`."
                     type: string
                     pattern: "^[A-Z]{3}$"
                 available:
@@ -7832,9 +8988,11 @@ components:
             required: [key, value]
             properties:
                 key:
+                    description: "The field's name, such as `Range`."
                     type: string
                     maxLength: 40
                 value:
+                    description: "Its value, such as `Active`."
                     type: string
                     maxLength: 200
         StorefrontOption:
@@ -7842,9 +9000,11 @@ components:
             required: [name, values]
             properties:
                 name:
+                    description: "What the buyer chooses, such as `Size`."
                     type: string
                     example: Size
                 values:
+                    description: "The choices, in the store's order."
                     type: array
                     items:
                         type: string
@@ -7853,18 +9013,23 @@ components:
             required: [id, slug, name, sku, description, images, category, attributes, options, variants, needsChoices, takesPriceOffers, weightGrams, updatedAt]
             properties:
                 id:
+                    description: "Buy with this as `productId` only when the product has no variants."
                     type: string
                     format: uuid
                 slug:
                     type: string
                     description: A readable name and a short id; keeps working after a rename.
                 name:
+                    description: "The product's name."
                     type: string
                 sku:
+                    description: "Your own code for the product. null when none was set."
                     type: [string, "null"]
                 description:
+                    description: "null when the store wrote none."
                     type: [string, "null"]
                 images:
+                    description: "The first one is the main picture."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontImage"
@@ -7879,10 +9044,12 @@ components:
                     items:
                         $ref: "#/components/schemas/StorefrontAttribute"
                 options:
+                    description: "The choices a buyer has, such as Size and Colour. Empty for a product without variants."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontOption"
                 variants:
+                    description: "What can be bought. Always at least one entry; a product without variants has one with `id: null`."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontVariant"
@@ -7893,14 +9060,18 @@ components:
                     type: boolean
                     description: A signed-in shopper can offer a lower price now (`makeStorefrontPriceOffer`).
                 weightGrams:
+                    description: "Weight of one, in grams. Delivery prices use it."
                     type: integer
                 updatedAt:
+                    description: "When the product was last edited. Stock and offers do not change it."
                     type: string
                     format: date-time
         StorefrontOfferKind:
+            description: "`DISCOUNT`: a percentage or an amount off. `BXGY`: buy some, get some free. `QTY_TIERS` and `SPEND_TIERS`: more off as the quantity or the spend grows. `GIFT`: a free product. `FREE_DELIVERY`: no delivery fee."
             type: string
             enum: [DISCOUNT, BXGY, QTY_TIERS, SPEND_TIERS, GIFT, FREE_DELIVERY]
         StorefrontOfferAppliesTo:
+            description: "What gets cheaper: the items, the delivery fee or the service fee."
             type: string
             enum: [ITEMS, DELIVERY_FEE, SERVICE_FEE]
         StorefrontOfferTier:
@@ -7908,8 +9079,10 @@ components:
             required: [minQuantity, minSpend, percentOff, amountOff]
             properties:
                 minQuantity:
+                    description: "Buy at least this many. null on a spend tier."
                     type: [integer, "null"]
                 minSpend:
+                    description: "Spend at least this. null on a quantity tier."
                     anyOf:
                         - $ref: "#/components/schemas/MoneyWire"
                         - type: "null"
@@ -7917,6 +9090,7 @@ components:
                     type: [string, "null"]
                     description: Decimal text, "12.5" = 12.5%.
                 amountOff:
+                    description: "A fixed amount off. null when the tier takes a percentage off."
                     anyOf:
                         - $ref: "#/components/schemas/MoneyWire"
                         - type: "null"
@@ -7925,28 +9099,35 @@ components:
             required: [id, title, subtitle, note, name, description, kind, appliesTo, percentOff, amountOff, maxDiscount, buyGet, tiers, gift, minSpend, maxSpend, products, audience, endsAt]
             properties:
                 id:
+                    description: "The id in `offer.updated` events and in a quote's `offers`."
                     type: string
                     format: uuid
                 title:
                     type: string
                     description: Ready to show, e.g. "15% off", "Buy 2, get 1 free".
                 subtitle:
+                    description: "Ready to show under the title: what it covers and from which spend."
                     type: string
                 note:
+                    description: "A condition to show in small print. null when there is none."
                     type: [string, "null"]
                 name:
                     type: [string, "null"]
                     description: The store's own name for it.
                 description:
+                    description: "The store's own text about the offer. null when it wrote none."
                     type: [string, "null"]
                 kind:
+                    description: "How the offer works. The matching fields are filled and the others are null or empty: `percentOff` or `amountOff` for a discount, `buyGet`, `tiers`, or `gift`."
                     $ref: "#/components/schemas/StorefrontOfferKind"
                 appliesTo:
+                    description: "What gets cheaper."
                     $ref: "#/components/schemas/StorefrontOfferAppliesTo"
                 percentOff:
                     type: [string, "null"]
                     description: Decimal text, "12.5" = 12.5%.
                 amountOff:
+                    description: "A fixed amount off. null when the offer takes a percentage off."
                     anyOf:
                         - $ref: "#/components/schemas/MoneyWire"
                         - type: "null"
@@ -7956,37 +9137,47 @@ components:
                         - $ref: "#/components/schemas/MoneyWire"
                         - type: "null"
                 buyGet:
+                    description: "`BXGY` only: buy this many, get this many free."
                     anyOf:
                         - type: "null"
                         - type: object
                           required: [buy, get]
                           properties:
                               buy:
+                                  description: "How many the buyer pays for."
                                   type: integer
                               get:
+                                  description: "How many come free."
                                   type: integer
                 tiers:
+                    description: "`QTY_TIERS` and `SPEND_TIERS` only: the steps."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontOfferTier"
                 gift:
+                    description: "`GIFT` only: the free product. `unitsLeft` is null when the gift is not limited."
                     anyOf:
                         - type: "null"
                         - type: object
                           required: [productId, name, unitsLeft]
                           properties:
                               productId:
+                                  description: "The gift."
                                   type: string
                                   format: uuid
                               name:
+                                  description: "The gift's name."
                                   type: string
                               unitsLeft:
+                                  description: "Gifts left. null when they are not limited."
                                   type: [integer, "null"]
                 minSpend:
+                    description: "The bag must reach this. null: no minimum."
                     anyOf:
                         - $ref: "#/components/schemas/MoneyWire"
                         - type: "null"
                 maxSpend:
+                    description: "The bag must not pass this. null: no maximum."
                     anyOf:
                         - $ref: "#/components/schemas/MoneyWire"
                         - type: "null"
@@ -7998,15 +9189,18 @@ components:
                         required: [id, name]
                         properties:
                             id:
+                                description: "The product's id."
                                 type: string
                                 format: uuid
                             name:
+                                description: "The product's name."
                                 type: string
                 audience:
                     type: string
                     enum: [EVERYONE, PAST_BUYERS]
                     description: "Only these two are listed. `PAST_BUYERS`: only buyers with a delivered order from this store."
                 endsAt:
+                    description: "null: no end date."
                     type: [string, "null"]
                     format: date-time
         StorefrontBranchStock:
@@ -8022,8 +9216,10 @@ components:
                     format: uuid
                     description: The store's variant id; null for a product without variants (or a branch-only item).
                 sku:
+                    description: "Your own code for it. null when none was set."
                     type: [string, "null"]
                 available:
+                    description: "What this branch can sell now. null when it does not count the item."
                     type: [integer, "null"]
                 stockState:
                     $ref: "#/components/schemas/StorefrontStockState"
@@ -8034,6 +9230,7 @@ components:
             required: [available]
             properties:
                 sku:
+                    description: "Your own code for the item: the simplest way to name it."
                     type: string
                     minLength: 1
                     maxLength: 200
@@ -8061,6 +9258,7 @@ components:
             required: [items]
             properties:
                 items:
+                    description: "1 to 500 rows. Each row succeeds or fails on its own."
                     type: array
                     minItems: 1
                     maxItems: 500
@@ -8074,6 +9272,7 @@ components:
                     type: string
                     description: A `StorefrontStockRowErrorCode` or `StorefrontSyncRowErrorCode`. Handle unknown values.
                 message:
+                    description: "For your logs. It says what to change."
                     type: string
         StorefrontStockRowErrorCode:
             type: string
@@ -8097,12 +9296,14 @@ components:
                     minimum: 0
                     description: The row's place in your request, from 0.
                 status:
+                    description: "`UPDATED`: set. `UNCHANGED`: it already had this count. `CONFLICT`: it is no longer `expected`; nothing was written. `FAILED`: see `error`."
                     type: string
                     enum: [UPDATED, UNCHANGED, CONFLICT, FAILED]
                 available:
                     type: [integer, "null"]
                     description: The count now; on a `CONFLICT`, the current `available` as listed (min(product, variant) for a capped variant), read under the lock (null = not counted).
                 error:
+                    description: "null when the row was set or already right."
                     anyOf:
                         - $ref: "#/components/schemas/StorefrontRowError"
                         - type: "null"
@@ -8111,14 +9312,19 @@ components:
             required: [updated, unchanged, conflicts, failed, items]
             properties:
                 updated:
+                    description: "How many rows were set."
                     type: integer
                 unchanged:
+                    description: "How many already had the count you sent."
                     type: integer
                 conflicts:
+                    description: "How many had changed since you read them. Read, work out the new count and send them again."
                     type: integer
                 failed:
+                    description: "How many failed. Read each row's `error`."
                     type: integer
                 items:
+                    description: "One result per row you sent, in your order."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontStockResult"
@@ -8141,10 +9347,12 @@ components:
             required: [options]
             properties:
                 sku:
+                    description: "Your own code for this variant. Different for every variant of the product."
                     type: string
                     minLength: 1
                     maxLength: 63
                 options:
+                    description: "One value for each option of the product, such as `{ \"Size\": \"M\" }`."
                     type: object
                     additionalProperties:
                         type: string
@@ -8152,6 +9360,7 @@ components:
                         Size: M
                         Colour: Black
                 price:
+                    description: "This variant's own price. Left out, a new variant takes the product's price."
                     $ref: "#/components/schemas/StorefrontSyncPrice"
                 image:
                     type: string
@@ -8165,19 +9374,24 @@ components:
             required: [sku]
             properties:
                 sku:
+                    description: "Your own code for the product. It is how Waysdrop finds it again, so never change it."
                     type: string
                     minLength: 1
                     maxLength: 63
                 name:
+                    description: "Needed for a new product."
                     type: string
                     minLength: 1
                     maxLength: 127
                 description:
+                    description: "Plain text."
                     type: string
                     maxLength: 2047
                 price:
+                    description: "The price of one. Needed for a new product."
                     $ref: "#/components/schemas/StorefrontSyncPrice"
                 images:
+                    description: "1 to 10 https picture addresses, the main one first. The host must be one Waysdrop has allowed for you."
                     type: array
                     minItems: 1
                     maxItems: 10
@@ -8195,15 +9409,18 @@ components:
                         minLength: 1
                         maxLength: 100
                 weightGrams:
+                    description: "Weight of one, in grams. Delivery prices use it. Needed for a new product."
                     type: integer
                     minimum: 1
                     maximum: 500000
                 attributes:
+                    description: "Your own extra fields, to show and to filter by."
                     type: array
                     maxItems: 30
                     items:
                         $ref: "#/components/schemas/StorefrontAttribute"
                 options:
+                    description: "What a buyer chooses. Send it together with `variants`."
                     type: array
                     minItems: 1
                     maxItems: 3
@@ -8213,10 +9430,12 @@ components:
                         required: [name, values]
                         properties:
                             name:
+                                description: "Such as `Size`."
                                 type: string
                                 minLength: 1
                                 maxLength: 40
                             values:
+                                description: "Such as `M` and `L`. New values are added."
                                 type: array
                                 minItems: 1
                                 maxItems: 100
@@ -8225,12 +9444,14 @@ components:
                                     minLength: 1
                                     maxLength: 100
                 variants:
+                    description: "What can be bought. Variants you leave out stay as they are."
                     type: array
                     minItems: 1
                     maxItems: 100
                     items:
                         $ref: "#/components/schemas/StorefrontSyncVariant"
                 status:
+                    description: "`UNPUBLISHED` takes it off sale, `PUBLISHED` puts it back."
                     type: string
                     enum: [PUBLISHED, UNPUBLISHED]
         StorefrontProductSyncRequest:
@@ -8243,6 +9464,7 @@ components:
                     format: uuid
                     description: The branch whose own copies these are; left out, the main store.
                 products:
+                    description: "1 to 100 products. Each succeeds or fails on its own."
                     type: array
                     minItems: 1
                     maxItems: 100
@@ -8274,20 +9496,25 @@ components:
             required: [index, sku, status, productId, imagesPending, error]
             properties:
                 index:
+                    description: "The product's place in your request, from 0."
                     type: integer
                     minimum: 0
                 sku:
+                    description: "The SKU you sent."
                     type: string
                 status:
+                    description: "`CREATED`, `UPDATED`, `UNCHANGED`, or `FAILED` (see `error`; some of its fields may be saved already)."
                     type: string
                     enum: [CREATED, UPDATED, UNCHANGED, FAILED]
                 productId:
+                    description: "The product at the main store, or at `branchId` when you sent one. null when it failed before it existed."
                     type: [string, "null"]
                     format: uuid
                 imagesPending:
                     type: boolean
                     description: Pictures are still being copied; send the product again later to set a variant's picture.
                 error:
+                    description: "null unless `status` is `FAILED`."
                     anyOf:
                         - $ref: "#/components/schemas/StorefrontRowError"
                         - type: "null"
@@ -8296,14 +9523,19 @@ components:
             required: [created, updated, unchanged, failed, items]
             properties:
                 created:
+                    description: "How many were new."
                     type: integer
                 updated:
+                    description: "How many changed."
                     type: integer
                 unchanged:
+                    description: "How many were already as you sent them."
                     type: integer
                 failed:
+                    description: "How many failed. Read each one's `error`."
                     type: integer
                 items:
+                    description: "One result per product you sent, in your order."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontSyncResult"
@@ -8312,60 +9544,72 @@ components:
             required: [items, page]
             properties:
                 items:
+                    description: "One page of the list."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontStore"
                 page:
+                    description: "Send `nextCursor` as `cursor` for the next page; null means this was the last."
                     $ref: "#/components/schemas/PageInfo"
         StorefrontBranchPage:
             type: object
             required: [items, page]
             properties:
                 items:
+                    description: "One page of the list."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontBranch"
                 page:
+                    description: "Send `nextCursor` as `cursor` for the next page; null means this was the last."
                     $ref: "#/components/schemas/PageInfo"
         StorefrontProductPage:
             type: object
             required: [items, page]
             properties:
                 items:
+                    description: "One page of the list."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontProduct"
                 page:
+                    description: "Send `nextCursor` as `cursor` for the next page; null means this was the last."
                     $ref: "#/components/schemas/PageInfo"
         StorefrontOfferPage:
             type: object
             required: [items, page]
             properties:
                 items:
+                    description: "One page of the list."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontOffer"
                 page:
+                    description: "Send `nextCursor` as `cursor` for the next page; null means this was the last."
                     $ref: "#/components/schemas/PageInfo"
         StorefrontBranchStockPage:
             type: object
             required: [items, page]
             properties:
                 items:
+                    description: "One page of the list."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontBranchStock"
                 page:
+                    description: "Send `nextCursor` as `cursor` for the next page; null means this was the last."
                     $ref: "#/components/schemas/PageInfo"
         StorefrontPriceOfferPage:
             type: object
             required: [items, page]
             properties:
                 items:
+                    description: "One page of the list."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontPriceOffer"
                 page:
+                    description: "Send `nextCursor` as `cursor` for the next page; null means this was the last."
                     $ref: "#/components/schemas/PageInfo"
         StorefrontPriceSource:
             type: string
@@ -8391,31 +9635,40 @@ components:
             required: [storeReplyHours, customerReplyHours, holdHours]
             properties:
                 storeReplyHours:
+                    description: "Hours the store has to answer."
                     type: integer
                 customerReplyHours:
+                    description: "Hours the shopper has to answer."
                     type: integer
                 holdHours:
+                    description: "Hours the shopper has to buy at an agreed price."
                     type: integer
         StorefrontPriceOfferBounds:
             type: object
             required: [productId, variantId, quantity, listUnitPrice, minUnitPrice, maxUnitPrice, step, triesLeft, windows]
             properties:
                 productId:
+                    description: "The product."
                     type: string
                     format: uuid
                 variantId:
+                    description: "null for a product without variants."
                     type: [string, "null"]
                     format: uuid
                 quantity:
+                    description: "The quantity you asked about."
                     type: integer
                 listUnitPrice:
+                    description: "The normal price for one."
                     $ref: "#/components/schemas/MoneyWire"
                 minUnitPrice:
                     description: Waysdrop's rule for every store, never the store's own lowest price.
                     $ref: "#/components/schemas/MoneyWire"
                 maxUnitPrice:
+                    description: "The highest price an offer may name: one `step` below the normal price."
                     $ref: "#/components/schemas/MoneyWire"
                 step:
+                    description: "The smallest move between two prices in the negotiation."
                     $ref: "#/components/schemas/MoneyWire"
                 triesLeft:
                     type: object
@@ -8423,14 +9676,17 @@ components:
                     required: [left, max, from]
                     properties:
                         left:
+                            description: "0: the shopper must wait until `from`."
                             type: integer
                         max:
+                            description: "Offers allowed on one product in a day."
                             type: integer
                         from:
                             type: [string, "null"]
                             format: date-time
                             description: With none left, when the next one opens.
                 windows:
+                    description: "How long each side would have."
                     $ref: "#/components/schemas/StorefrontPriceOfferWindows"
         StorefrontPriceOffer:
             type: object
@@ -8440,6 +9696,7 @@ components:
             required: [id, status, branchId, productId, variantId, name, image, variantNames, options, quantity, listUnitPrice, shopperLastPrice, storeLastPrice, agreedUnitPrice, replyBy, holdUntil, windows, declineReason, counterRange, actions, canOrder, orderId, tryAgain, history, createdAt]
             properties:
                 id:
+                    description: "Send it as `priceOfferId` to buy at the agreed price."
                     type: string
                     format: uuid
                 status:
@@ -8449,16 +9706,21 @@ components:
                     format: uuid
                     description: The store or branch that sells the item.
                 productId:
+                    description: "The product."
                     type: string
                     format: uuid
                 variantId:
+                    description: "null for a product without variants."
                     type: [string, "null"]
                     format: uuid
                 name:
+                    description: "The product's name."
                     type: string
                 image:
+                    description: "The address of a picture. null when there is none."
                     type: [string, "null"]
                 variantNames:
+                    description: "The variant's values, such as `[\"M\", \"Black\"]`."
                     type: array
                     items:
                         type: string
@@ -8470,9 +9732,11 @@ components:
                         required: [optionId, itemIds]
                         properties:
                             optionId:
+                                description: "The add-on group."
                                 type: string
                                 format: uuid
                             itemIds:
+                                description: "What was picked in that group."
                                 type: array
                                 items:
                                     type: string
@@ -8481,16 +9745,20 @@ components:
                     type: integer
                     description: The price is only for exactly this many.
                 listUnitPrice:
+                    description: "The normal price for one when the offer was made."
                     $ref: "#/components/schemas/MoneyWire"
                 shopperLastPrice:
+                    description: "The last price for one the shopper named."
                     anyOf:
                         - $ref: "#/components/schemas/MoneyWire"
                         - type: "null"
                 storeLastPrice:
+                    description: "The last price for one the store named. null when it named none."
                     anyOf:
                         - $ref: "#/components/schemas/MoneyWire"
                         - type: "null"
                 agreedUnitPrice:
+                    description: "The agreed price for one. null until both sides agree."
                     anyOf:
                         - $ref: "#/components/schemas/MoneyWire"
                         - type: "null"
@@ -8503,6 +9771,7 @@ components:
                     format: date-time
                     description: The agreed price can be bought until this.
                 windows:
+                    description: "How long each side has. Fixed when the offer was made."
                     $ref: "#/components/schemas/StorefrontPriceOfferWindows"
                 declineReason:
                     type: [string, "null"]
@@ -8515,8 +9784,10 @@ components:
                           required: [min, max]
                           properties:
                               min:
+                                  description: "The lowest price for one the shopper may name."
                                   $ref: "#/components/schemas/MoneyWire"
                               max:
+                                  description: "The highest price for one the shopper may name."
                                   $ref: "#/components/schemas/MoneyWire"
                 actions:
                     type: array
@@ -8539,14 +9810,17 @@ components:
                           required: [allowed, from, reason, left]
                           properties:
                               allowed:
+                                  description: "true: the shopper may make another offer now."
                                   type: boolean
                               from:
+                                  description: "From when they may. null when that is now, or not known."
                                   type: [string, "null"]
                                   format: date-time
                               reason:
                                   type: [string, "null"]
                                   description: "`ALREADY_OPEN`, `NOT_OFFERED` or a `details.limit` value of `PRICE_OFFER_LIMIT`."
                               left:
+                                  description: "Offers left on this product today."
                                   type: integer
                 history:
                     type: array
@@ -8556,19 +9830,24 @@ components:
                         required: [by, action, unitPrice, at]
                         properties:
                             by:
+                                description: "`SYSTEM`: time ran out, or Waysdrop ended it."
                                 type: string
                                 enum: [SHOPPER, STORE, SYSTEM]
                             action:
+                                description: "What happened."
                                 type: string
                                 enum: [OFFER, COUNTER, ACCEPT, DECLINE, WITHDRAW, EXPIRE, LAPSE, CANCEL, USE]
                             unitPrice:
+                                description: "The price for one. null for a step without a price."
                                 anyOf:
                                     - $ref: "#/components/schemas/MoneyWire"
                                     - type: "null"
                             at:
+                                description: "When it happened."
                                 type: string
                                 format: date-time
                 createdAt:
+                    description: "When the shopper made the offer."
                     type: string
                     format: date-time
         StorefrontMakePriceOfferRequest:
@@ -8578,16 +9857,20 @@ components:
             required: [quantity, unitPriceMinor]
             properties:
                 variantId:
+                    description: "The variant, when the product has variants."
                     type: string
                     format: uuid
                 productId:
+                    description: "The product, only when it has no variants."
                     type: string
                     format: uuid
                 quantity:
+                    description: "How many the shopper wants. An agreed price is good only for exactly this many."
                     type: integer
                     minimum: 1
                     maximum: 999
                 options:
+                    description: "Add-ons of the product (not its size or colour)."
                     type: array
                     maxItems: 20
                     items:
@@ -8596,9 +9879,11 @@ components:
                         required: [optionId, itemIds]
                         properties:
                             optionId:
+                                description: "The add-on group."
                                 type: string
                                 format: uuid
                             itemIds:
+                                description: "What was picked in that group."
                                 type: array
                                 maxItems: 20
                                 items:
@@ -8622,6 +9907,7 @@ components:
             additionalProperties: false
             properties:
                 reason:
+                    description: "Optional. Why the shopper says no."
                     type: string
                     enum: [PRICE_TOO_HIGH, OTHER]
                 note:
@@ -8634,44 +9920,55 @@ components:
             description: A typed delivery address. Send `address` text, or `lat`/`lon`, or `googlePlaceId`. The contact defaults to the shopper.
             properties:
                 label:
+                    description: "A name for the place, such as `Home`."
                     type: string
                     maxLength: 100
                     example: Home
                 address:
+                    description: "The address as the shopper typed it, city included. At most 500 characters."
                     type: string
                     maxLength: 500
                 floor:
+                    description: "Floor, flat or door."
                     type: string
                     maxLength: 100
                 contactName:
+                    description: "Who receives it. Left out: the shopper."
                     type: string
                     maxLength: 120
                 contactPhone:
                     type: string
                     description: With its country code.
                 contactEmail:
+                    description: "The receiver's email."
                     type: string
                     format: email
                 additionalNote:
+                    description: "Anything that helps the courier find the door."
                     type: string
                     maxLength: 500
                 lat:
+                    description: "Latitude. Send it together with `lon`."
                     type: number
                     minimum: -90
                     maximum: 90
                 lon:
+                    description: "Longitude. Send it together with `lat`."
                     type: number
                     minimum: -180
                     maximum: 180
                 googlePlaceId:
+                    description: "From Google's address search, when your page uses it."
                     type: string
                 pinSource:
                     $ref: "#/components/schemas/AddressPinSource"
                 gpsAccuracyM:
+                    description: "With a pin from a phone's GPS: how exact it is, in metres."
                     type: integer
                     minimum: 0
                     maximum: 5000
                 gpsFixAt:
+                    description: "With a pin from a phone's GPS: when it was taken."
                     type: string
                     format: date-time
         StorefrontBagItem:
@@ -8681,12 +9978,15 @@ components:
             required: [quantity]
             properties:
                 variantId:
+                    description: "The variant, when the product has variants."
                     type: string
                     format: uuid
                 productId:
+                    description: "The product, only when it has no variants."
                     type: string
                     format: uuid
                 quantity:
+                    description: "1 to 999."
                     type: integer
                     minimum: 1
                     maximum: 999
@@ -8700,9 +10000,11 @@ components:
                         required: [optionId, itemIds]
                         properties:
                             optionId:
+                                description: "The add-on group."
                                 type: string
                                 format: uuid
                             itemIds:
+                                description: "What was picked in that group."
                                 type: array
                                 maxItems: 20
                                 items:
@@ -8715,6 +10017,7 @@ components:
                         Buy at the price agreed on this offer (`StorefrontPriceOffer.canOrder`). Needs the shopper's token,
                         and the variant, options and quantity of the offer. Never falls back to the full price.
         StorefrontDeliveryMethod:
+            description: "`DELIVERY`: a courier brings it. `PICKUP`: the shopper collects it."
             type: string
             enum: [DELIVERY, PICKUP]
         StorefrontDelivery:
@@ -8723,14 +10026,17 @@ components:
             required: [method]
             properties:
                 method:
+                    description: "`DELIVERY` to an address, or `PICKUP` at the store or branch."
                     $ref: "#/components/schemas/StorefrontDeliveryMethod"
                 address:
+                    description: "DELIVERY only. A quote without it prices the items but not the delivery; an order needs it."
                     $ref: "#/components/schemas/StorefrontAddressInput"
                 branchId:
                     type: string
                     format: uuid
                     description: PICKUP only. Every item must be sold by it (`PICKUP_BRANCH_MISMATCH`).
                 speed:
+                    description: "DELIVERY only. The quote's `deliveryChoices` shows which speeds this bag can have, and their prices."
                     $ref: "#/components/schemas/UrgencyType"
                 date:
                     type: string
@@ -8742,6 +10048,7 @@ components:
                     example: "10:00 - 12:00"
                     description: SCHEDULED only. At least one hour, in the store's time zone.
                 notes:
+                    description: "For the courier. At most 500 characters."
                     type: string
                     maxLength: 500
         StorefrontQuoteRequest:
@@ -8750,18 +10057,21 @@ components:
             required: [items]
             properties:
                 items:
+                    description: "1 to 20 items."
                     type: array
                     minItems: 1
                     maxItems: 20
                     items:
                         $ref: "#/components/schemas/StorefrontBagItem"
                 codes:
+                    description: "Discount codes the shopper typed, at most 5. A code that does not work never fails the quote: see `refusedCodes`."
                     type: array
                     maxItems: 5
                     items:
                         type: string
                         maxLength: 64
                 delivery:
+                    description: "Leave it out to price the items only."
                     $ref: "#/components/schemas/StorefrontDelivery"
         StorefrontCreateOrderRequest:
             type: object
@@ -8769,18 +10079,21 @@ components:
             required: [items, delivery, expectedTotalMinor, currency, returnUrl, cancelUrl]
             properties:
                 items:
+                    description: "The same items as in the quote."
                     type: array
                     minItems: 1
                     maxItems: 20
                     items:
                         $ref: "#/components/schemas/StorefrontBagItem"
                 codes:
+                    description: "The same codes as in the quote."
                     type: array
                     maxItems: 5
                     items:
                         type: string
                         maxLength: 64
                 delivery:
+                    description: "The same delivery as in the quote."
                     $ref: "#/components/schemas/StorefrontDelivery"
                 expectedTotalMinor:
                     type: string
@@ -8791,17 +10104,19 @@ components:
                     pattern: "^[A-Z]{3}$"
                     description: The quote's `currency`.
                 payOnDelivery:
+                    description: "true: pay at the door. Only when every shipment of the quote has `payOnDelivery.available: true`."
                     type: boolean
                 returnUrl:
                     type: string
                     maxLength: 2000
                     description: https, on an allowed origin of your public key. Gets `?ref=`.
                 cancelUrl:
+                    description: "Where a shopper who cancels the payment goes. The same rules as `returnUrl`."
                     type: string
                     maxLength: 2000
         StorefrontLineIssueCode:
             type: string
-            description: Why a line or shipment cannot be bought as quoted. New values can appear.
+            description: "Why a line or shipment cannot be bought as quoted. `INSUFFICIENT_STOCK`: fewer are left (see `available`). `PRODUCT_UNAVAILABLE`: no longer on sale. `STORE_UNAVAILABLE`: the seller takes no orders now. `DELIVERY_BLOCKED`: it cannot be delivered to this address. `PICKUP_UNAVAILABLE`: it cannot be collected. `INVALID_OPTIONS`: the add-ons are not right for the product. `PRICE_OFFER_UNAVAILABLE`: the agreed price cannot be used (see `reason`). New values can appear."
             enum: [INSUFFICIENT_STOCK, PRODUCT_UNAVAILABLE, STORE_UNAVAILABLE, DELIVERY_BLOCKED, PICKUP_UNAVAILABLE, INVALID_OPTIONS, PRICE_OFFER_UNAVAILABLE]
         StorefrontBagLine:
             type: object
@@ -8811,22 +10126,30 @@ components:
                     type: [integer, "null"]
                     description: The item's place in your request; null for a gift an offer added.
                 productId:
+                    description: "The product."
                     type: string
                     format: uuid
                 variantId:
+                    description: "null for a product without variants."
                     type: [string, "null"]
                     format: uuid
                 name:
+                    description: "The product's name."
                     type: string
                 quantity:
+                    description: "How many."
                     type: integer
                 unitPrice:
+                    description: "The price of one, before the offers and codes counted in `discount`. A flash deal has already lowered it."
                     $ref: "#/components/schemas/MoneyWire"
                 gross:
+                    description: "`unitPrice` times `quantity`."
                     $ref: "#/components/schemas/MoneyWire"
                 discount:
+                    description: "What offers and codes take off this line."
                     $ref: "#/components/schemas/MoneyWire"
                 net:
+                    description: "What the shopper pays for this line: `gross` minus `discount`."
                     $ref: "#/components/schemas/MoneyWire"
                 priceSource:
                     $ref: "#/components/schemas/StorefrontPriceSource"
@@ -8835,9 +10158,11 @@ components:
                     format: uuid
                     description: The price offer this line is sold at; null unless `priceSource` is `PRICE_OFFER`.
                 giftOfferId:
+                    description: "The offer that added this free gift. null for a normal line."
                     type: [string, "null"]
                     format: uuid
                 issue:
+                    description: "Why this line cannot be bought now. null when it can."
                     anyOf:
                         - type: "null"
                         - type: object
@@ -8846,8 +10171,10 @@ components:
                               code:
                                   $ref: "#/components/schemas/StorefrontLineIssueCode"
                               message:
+                                  description: "In plain words. You can show it to the shopper."
                                   type: string
                               available:
+                                  description: "How many can be bought, on `INSUFFICIENT_STOCK`. null otherwise."
                                   type: [integer, "null"]
                               reason:
                                   description: On `PRICE_OFFER_UNAVAILABLE`, what is wrong with the price offer.
@@ -8857,18 +10184,25 @@ components:
             required: [addressLine1, area, landmark, countryCode, lat, lon]
             properties:
                 addressLine1:
+                    description: "Street and number."
                     type: string
                 area:
+                    description: "City or local area."
                     type: [string, "null"]
                 landmark:
+                    description: "Something nearby that helps to find it."
                     type: [string, "null"]
                 countryCode:
+                    description: "Two letters, such as `NG`."
                     type: [string, "null"]
                 lat:
+                    description: "Latitude."
                     type: [number, "null"]
                 lon:
+                    description: "Longitude."
                     type: [number, "null"]
         StorefrontPodBlock:
+            description: "Why the shopper cannot pay at the door. `STORE_OFF`: the store does not offer it. `PICKUP`: the order is collected. `OVER_LIMIT` and `UNDER_MINIMUM`: the amount is too high or too low. `BUYER_BLOCKED`: not available to this shopper. `NOTHING_TO_COLLECT`: nothing is left to pay. `PHONE_REQUIRED`: the delivery address needs a contact phone. `UNAVAILABLE`: not right now."
             type: string
             enum: [STORE_OFF, PICKUP, OVER_LIMIT, UNDER_MINIMUM, BUYER_BLOCKED, NOTHING_TO_COLLECT, PHONE_REQUIRED, UNAVAILABLE]
         StorefrontShipment:
@@ -8880,23 +10214,32 @@ components:
                     format: uuid
                     description: The store, or the branch that sells these items. Each shipment becomes its own order.
                 name:
+                    description: "The store's or branch's name."
                     type: string
                 method:
+                    description: "What you asked for."
                     $ref: "#/components/schemas/StorefrontDeliveryMethod"
                 status:
+                    description: "`PRICED`: ready to order. `NEEDS_ADDRESS`: send `delivery.address`. `BLOCKED`: see `issues` and each line's `issue`."
                     type: string
                     enum: [PRICED, NEEDS_ADDRESS, BLOCKED]
                 fee:
+                    description: "The delivery fee, after offers."
                     $ref: "#/components/schemas/MoneyWire"
                 feeBeforeDiscount:
+                    description: "The delivery fee before offers. Show it struck through when it is higher than `fee`."
                     $ref: "#/components/schemas/MoneyWire"
                 serviceFee:
+                    description: "Waysdrop's service fee for this shipment."
                     $ref: "#/components/schemas/MoneyWire"
                 total:
+                    description: "What this shipment costs in all."
                     $ref: "#/components/schemas/MoneyWire"
                 distanceKm:
+                    description: "null when there is no route to measure, such as a pickup."
                     type: [number, "null"]
                 etaSeconds:
+                    description: "Estimated travel time in seconds, not a promised arrival. null when not known."
                     type: [integer, "null"]
                 opening:
                     type: object
@@ -8904,11 +10247,14 @@ components:
                     required: [isOpenNow, opensAt, opensLabel, closedUntil, closedUntilLabel]
                     properties:
                         isOpenNow:
+                            description: "null when the seller set no hours."
                             type: [boolean, "null"]
                         opensAt:
+                            description: "null while it is open."
                             type: [string, "null"]
                             format: date-time
                         opensLabel:
+                            description: "The same in the seller's time, ready to show."
                             type: [string, "null"]
                         closedUntil:
                             type: [string, "null"]
@@ -8918,20 +10264,25 @@ components:
                             type: [string, "null"]
                             description: The same in the seller's time, for display, e.g. "Sun 27 Dec, 8:00 AM".
                 pickup:
+                    description: "Whether these items can be collected instead, and where."
                     type: object
                     required: [available, location]
                     properties:
                         available:
+                            description: "true: `PICKUP` works, with this shipment's `branchId`."
                             type: boolean
                         location:
+                            description: "Where to collect. null when it cannot be collected."
                             anyOf:
                                 - $ref: "#/components/schemas/StorefrontPickupPlace"
                                 - type: "null"
                 payOnDelivery:
+                    description: "Whether the shopper can pay at the door."
                     type: object
                     required: [available, reason, collect]
                     properties:
                         available:
+                            description: "false: see `reason`."
                             type: boolean
                         reason:
                             anyOf:
@@ -8943,6 +10294,7 @@ components:
                                 - $ref: "#/components/schemas/MoneyWire"
                                 - type: "null"
                 issues:
+                    description: "What is wrong with the whole shipment. Problems of one item are on its line."
                     type: array
                     items:
                         type: object
@@ -8951,8 +10303,10 @@ components:
                             code:
                                 $ref: "#/components/schemas/StorefrontLineIssueCode"
                             message:
+                                description: "In plain words. You can show it to the shopper."
                                 type: string
                 lines:
+                    description: "The items in this shipment, free gifts included."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontBagLine"
@@ -8969,16 +10323,19 @@ components:
             required: [speed, available, needs, fee, total]
             properties:
                 speed:
+                    description: "Send it as `delivery.speed`."
                     $ref: "#/components/schemas/UrgencyType"
                 available:
                     type: boolean
                     description: false when not offered for this bag, or SCHEDULED without a date and slot.
                 needs:
+                    description: "What to send with it first: `date`, `slot` or both."
                     type: array
                     items:
                         type: string
                         enum: [date, slot]
                 fee:
+                    description: "The delivery fee with this speed. null when it is not available."
                     anyOf:
                         - $ref: "#/components/schemas/MoneyWire"
                         - type: "null"
@@ -8992,12 +10349,14 @@ components:
             required: [currency, orderable, shipments, offers, refusedCodes, progress, deliveryChoices, totals, expectedTotalMinor]
             properties:
                 currency:
+                    description: "The currency of every amount in this quote. Send it back with the order."
                     type: string
                     pattern: "^[A-Z]{3}$"
                 orderable:
                     type: boolean
                     description: Everything can be ordered as quoted (every shipment PRICED, no issues).
                 shipments:
+                    description: "One for each store or branch that sells some of the items."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontShipment"
@@ -9009,26 +10368,34 @@ components:
                         required: [id, name, code, mechanic, saving]
                         properties:
                             id:
+                                description: "The offer's id, as in the list of offers."
                                 type: [string, "null"]
                             name:
+                                description: "The offer's name. null when it has none."
                                 type: [string, "null"]
                             code:
+                                description: "The code the shopper typed. null for an offer that applied by itself."
                                 type: [string, "null"]
                             mechanic:
+                                description: "How it works: the same values as `kind` in the list of offers."
                                 $ref: "#/components/schemas/StorefrontOfferKind"
                             saving:
+                                description: "What it takes off."
                                 $ref: "#/components/schemas/MoneyWire"
                 refusedCodes:
+                    description: "Codes you sent that take nothing off, and why."
                     type: array
                     items:
                         type: object
                         required: [code, reasonCode, reason]
                         properties:
                             code:
+                                description: "The code as you sent it."
                                 type: string
                             reasonCode:
                                 $ref: "#/components/schemas/StorefrontCodeRefusal"
                             reason:
+                                description: "In plain words. You can show it to the shopper."
                                 type: string
                 progress:
                     type: array
@@ -9038,18 +10405,24 @@ components:
                         required: [offerId, mechanic, text, moreUnits, moreAmount, progressBps]
                         properties:
                             offerId:
+                                description: "The offer."
                                 type: string
                             mechanic:
+                                description: "How it works: the same values as `kind` in the list of offers."
                                 $ref: "#/components/schemas/StorefrontOfferKind"
                             text:
+                                description: "Ready to show to the shopper."
                                 type: string
                             moreUnits:
+                                description: "How many more to add. null when it counts money."
                                 type: [integer, "null"]
                             moreAmount:
+                                description: "How much more to spend. null when it counts units."
                                 anyOf:
                                     - $ref: "#/components/schemas/MoneyWire"
                                     - type: "null"
                             progressBps:
+                                description: "For a progress bar: 0 to 10000, where 10000 is full."
                                 type: integer
                                 minimum: 0
                                 maximum: 10000
@@ -9059,22 +10432,30 @@ components:
                     items:
                         $ref: "#/components/schemas/StorefrontDeliverySpeedChoice"
                 totals:
+                    description: "The whole bag."
                     type: object
                     required: [items, discount, delivery, serviceFee, total, dueNow, dueOnDelivery]
                     properties:
                         items:
+                            description: "The items, before offers and codes."
                             $ref: "#/components/schemas/MoneyWire"
                         discount:
+                            description: "What offers and codes take off."
                             $ref: "#/components/schemas/MoneyWire"
                         delivery:
+                            description: "All delivery fees."
                             $ref: "#/components/schemas/MoneyWire"
                         serviceFee:
+                            description: "Waysdrop's service fee."
                             $ref: "#/components/schemas/MoneyWire"
                         total:
+                            description: "What the shopper pays in all."
                             $ref: "#/components/schemas/MoneyWire"
                         dueNow:
+                            description: "To pay now, on the payment page."
                             $ref: "#/components/schemas/MoneyWire"
                         dueOnDelivery:
+                            description: "To pay at the door."
                             $ref: "#/components/schemas/MoneyWire"
                 expectedTotalMinor:
                     type: string
@@ -9086,11 +10467,13 @@ components:
             description: Exactly one of `phone` and `email` (`CONTACT_REQUIRED`).
             properties:
                 phone:
+                    description: "With `+` and the country code, such as `+2348000000000`. Needed to place an order."
                     type: string
                     maxLength: 32
                     pattern: "^\\+[0-9 ()-]{6,30}$"
                     example: "+2348000000000"
                 email:
+                    description: "An email sign-in can read orders but cannot place one."
                     type: string
                     format: email
                     maxLength: 254
@@ -9106,9 +10489,11 @@ components:
                     format: uuid
                     description: Send it back with the code; only this login can use it.
                 channel:
+                    description: "Where the code went. Tell the shopper to look there."
                     type: string
                     enum: [sms, email]
                 expiresInSeconds:
+                    description: "How long the code works."
                     type: integer
         StorefrontVerifyRequest:
             type: object
@@ -9117,17 +10502,21 @@ components:
             description: The same contact as `login-code`, its `loginId` and the code.
             properties:
                 phone:
+                    description: "The same phone you sent the code to."
                     type: string
                     maxLength: 32
                     pattern: "^\\+[0-9 ()-]{6,30}$"
                 email:
+                    description: "The same email you sent the code to."
                     type: string
                     format: email
                     maxLength: 254
                 loginId:
+                    description: "From the answer that sent the code."
                     type: string
                     format: uuid
                 code:
+                    description: "The 6 digits the shopper typed. On staging it is always `000000`."
                     type: string
                     pattern: "^[0-9]{6}$"
         StorefrontShopperSession:
@@ -9138,6 +10527,7 @@ components:
                     type: string
                     description: Send as `X-Shopper-Token`. Valid for 30 minutes, with this API key and this store only. Keep it on your server.
                 expiresAt:
+                    description: "After this, sign the shopper in again. A token cannot be renewed."
                     type: string
                     format: date-time
                 canOrder:
@@ -9146,8 +10536,9 @@ components:
         StorefrontOrderStatus:
             type: string
             enum: [PENDING_PAYMENT, PENDING, CONFIRMED, PROCESSING, COMPLETED, DECLINED, CANCELLED]
-            description: "`PENDING`: waiting for the store to accept."
+            description: "`PENDING_PAYMENT`: placed, not paid. `PENDING`: waiting for the store to accept. `CONFIRMED`: accepted. `PROCESSING`: a courier took the delivery. `COMPLETED`: delivered or collected. `DECLINED`: the store said no. `CANCELLED`: ended before the handover. Handle unknown values."
         StorefrontPaymentState:
+            description: "`PENDING`: not paid; send the shopper to `paymentUrl` before `payBefore`. `PAID`: paid; a refund for returned items does not change it. `PAY_ON_DELIVERY`: nothing was due online; it stays this value even when the order ends, so read `status` too. `NOT_PAID`: ended without a payment; nothing to refund. `REFUNDING`: the order ended after it was paid, and the refund is on its way. `REFUNDED`: every refund of the ended order is done."
             type: string
             enum: [PENDING, PAID, PAY_ON_DELIVERY, NOT_PAID, REFUNDING, REFUNDED]
         StorefrontOrderSummary:
@@ -9155,23 +10546,29 @@ components:
             required: [orderId, orderNumber, branchId, branchName, status, method, placedAt, total, payment]
             properties:
                 orderId:
+                    description: "Save it: there is no list of all your store's orders."
                     type: string
                     format: uuid
                 orderNumber:
+                    description: "The number to show people."
                     type: string
                 branchId:
+                    description: "The store or branch that sells it."
                     type: string
                     format: uuid
                 branchName:
+                    description: "The store's or branch's name."
                     type: [string, "null"]
                 status:
                     $ref: "#/components/schemas/StorefrontOrderStatus"
                 method:
                     $ref: "#/components/schemas/StorefrontDeliveryMethod"
                 placedAt:
+                    description: "When it was placed."
                     type: string
                     format: date-time
                 total:
+                    description: "What the shopper pays for this order, in the currency they were charged in."
                     $ref: "#/components/schemas/MoneyWire"
                 payment:
                     $ref: "#/components/schemas/StorefrontPaymentState"
@@ -9188,33 +10585,42 @@ components:
                                 enum: [PREPARING, READY_FOR_PICKUP]
                               - type: "null"
                       deliveryStatus:
+                          description: "Where the courier is. null before there is a delivery."
                           anyOf:
                               - $ref: "#/components/schemas/DeliveryStatus"
                               - type: "null"
                       items:
+                          description: "What was bought."
                           type: array
                           items:
                               type: object
                               required: [orderItemId, productId, variantId, name, quantity, gift, priceSource, priceOfferId, total]
                               properties:
                                   orderItemId:
+                                      description: "Use it to return the item."
                                       type: string
                                       format: uuid
                                   productId:
+                                      description: "null when the product no longer exists."
                                       type: [string, "null"]
                                       format: uuid
                                   variantId:
+                                      description: "null for a product without variants."
                                       type: [string, "null"]
                                       format: uuid
                                   name:
+                                      description: "The product's name."
                                       type: string
                                   quantity:
+                                      description: "How many."
                                       type: integer
                                   gift:
+                                      description: "true: a free gift an offer added."
                                       type: boolean
                                   priceSource:
                                       $ref: "#/components/schemas/StorefrontPriceSource"
                                   priceOfferId:
+                                      description: "The price offer it was sold at. null when it was not."
                                       type: [string, "null"]
                                       format: uuid
                                   total:
@@ -9223,54 +10629,68 @@ components:
                                           - $ref: "#/components/schemas/MoneyWire"
                                           - type: "null"
                       totals:
+                          description: "In the currency the shopper was charged in."
                           type: object
                           required: [total, dueOnDelivery]
                           properties:
                               total:
+                                  description: "What this order costs in all."
                                   $ref: "#/components/schemas/MoneyWire"
                               dueOnDelivery:
+                                  description: "The part paid at the door."
                                   $ref: "#/components/schemas/MoneyWire"
                       paymentUrl:
                           type: [string, "null"]
                           description: Only while `payment` is `PENDING`.
                       payBefore:
+                          description: "Only while `payment` is `PENDING`: unpaid by then, the order is cancelled."
                           type: [string, "null"]
                           format: date-time
                       trackingUrl:
+                          description: "A page that shows where the delivery is. null for a pickup."
                           type: [string, "null"]
                       proofOfDelivery:
+                          description: "The handover. The code itself is never in this API: the shopper gets it from Waysdrop."
                           type: object
                           required: [step, completedAt]
                           properties:
                               step:
+                                  description: "`NOT_YET`: nothing to do. `CODE_NEEDED`: at the handover the shopper gives their Waysdrop code. `DONE`: handed over. `NOT_NEEDED`: the order was cancelled or declined."
                                   type: string
                                   enum: [NOT_YET, CODE_NEEDED, DONE, NOT_NEEDED]
                               completedAt:
+                                  description: "When it was handed over. null until then."
                                   type: [string, "null"]
                                   format: date-time
                       pickup:
+                          description: "Only for a pickup; null for a delivery."
                           anyOf:
                               - type: "null"
                               - type: object
                                 required: [location, readyAt, collectBy, expired]
                                 properties:
                                     location:
+                                        description: "Where to collect it."
                                         anyOf:
                                             - $ref: "#/components/schemas/StorefrontPickupPlace"
                                             - type: "null"
                                     readyAt:
+                                        description: "Since when it can be collected. null: not ready yet."
                                         type: [string, "null"]
                                         format: date-time
                                     collectBy:
+                                        description: "The last moment to collect it."
                                         type: [string, "null"]
                                         format: date-time
                                     expired:
+                                        description: "true: it was not collected in time."
                                         type: boolean
         StorefrontShopper:
             type: object
             required: [name, phone, email, canOrder, orders]
             properties:
                 name:
+                    description: "null when the account has none."
                     type: [string, "null"]
                 phone:
                     type: [string, "null"]
@@ -9279,16 +10699,20 @@ components:
                     type: [string, "null"]
                     description: Masked.
                 canOrder:
+                    description: "false for an email sign-in."
                     type: boolean
                 orders:
+                    description: "Their orders at your store, newest first, wherever they placed them."
                     type: object
                     required: [items, page]
                     properties:
                         items:
+                            description: "One page of orders."
                             type: array
                             items:
                                 $ref: "#/components/schemas/StorefrontOrderSummary"
                         page:
+                            description: "Send `nextCursor` as `cursor` for older orders."
                             $ref: "#/components/schemas/PageInfo"
         StorefrontOrderPlaced:
             type: object
@@ -9302,22 +10726,29 @@ components:
                         required: [orderId, orderNumber, branchId, status, total]
                         properties:
                             orderId:
+                                description: "Save every one with your own checkout."
                                 type: string
                                 format: uuid
                             orderNumber:
+                                description: "The number to show people."
                                 type: string
                             branchId:
+                                description: "The store or branch that sells it."
                                 type: string
                                 format: uuid
                             status:
                                 $ref: "#/components/schemas/StorefrontOrderStatus"
                             total:
+                                description: "What this order costs."
                                 $ref: "#/components/schemas/MoneyWire"
                 total:
+                    description: "All orders together."
                     $ref: "#/components/schemas/MoneyWire"
                 dueNow:
+                    description: "To pay now, on the payment page."
                     $ref: "#/components/schemas/MoneyWire"
                 dueOnDelivery:
+                    description: "To pay at the door."
                     $ref: "#/components/schemas/MoneyWire"
                 paymentUrl:
                     type: [string, "null"]
@@ -9330,9 +10761,11 @@ components:
                     format: date-time
                     description: Unpaid by then, the order is cancelled and its stock goes back.
         StorefrontReturnReason:
+            description: "`WRONG_ITEM`, `DAMAGED` and `NOT_AS_DESCRIBED` are the store's fault; `CHANGED_MIND` is not."
             type: string
             enum: [WRONG_ITEM, DAMAGED, NOT_AS_DESCRIBED, CHANGED_MIND, OTHER]
         StorefrontReturnIneligibleReason:
+            description: "`NO_RETURN_POLICY`: the store set none. `RETURNS_NOT_ACCEPTED`: the store takes nothing back. `NOT_DELIVERED`: wait for the delivery. `WINDOW_CLOSED`: too late. `RETURN_EXISTS`: one is booked already (see `activeReturn`). `NOT_SUPPORTED`: this order cannot be returned here. `NEEDS_SUPPORT`: Waysdrop support must rebook it. New values can appear."
             type: string
             enum: [NO_RETURN_POLICY, RETURNS_NOT_ACCEPTED, NOT_DELIVERED, WINDOW_CLOSED, RETURN_EXISTS, NOT_SUPPORTED, NEEDS_SUPPORT]
         StorefrontReturnFee:
@@ -9340,10 +10773,13 @@ components:
             required: [total, storePays, shopperPays]
             properties:
                 total:
+                    description: "What bringing the items back costs."
                     $ref: "#/components/schemas/MoneyWire"
                 storePays:
+                    description: "Your store's share. It is taken from your store wallet when you book."
                     $ref: "#/components/schemas/MoneyWire"
                 shopperPays:
+                    description: "The shopper's share. Above 0, the return is booked in the Waysdrop app."
                     $ref: "#/components/schemas/MoneyWire"
         StorefrontReturnRefund:
             type: object
@@ -9352,8 +10788,9 @@ components:
             properties:
                 status:
                     type: string
-                    description: AWAITING_STORE, DISPUTED, DUE, REFUNDED or a final no-refund state. Handle unknown values.
+                    description: "`AWAITING_STORE`: your store has until `storeDecideBy` to check the items. `DISPUTED`: your store disagreed and Waysdrop decides. `DUE`: the refund is on its way. `REFUNDED`: it is in the shopper's Waysdrop wallet. `DECLINED`: no refund. `NEEDS_SUPPORT`: Waysdrop support is finishing it by hand. Handle unknown values."
                 receivedAt:
+                    description: "When the items reached the store."
                     type: string
                     format: date-time
                 storeDecideBy:
@@ -9361,25 +10798,33 @@ components:
                     format: date-time
                     description: Your store's last moment (exclusive) to confirm or dispute; after it the refund runs.
                 storeConfirmedAt:
+                    description: "When your store confirmed the items. null when it did not."
                     type: [string, "null"]
                     format: date-time
                 amounts:
+                    description: "What moved. null until `status` is `REFUNDED`."
                     anyOf:
                         - type: "null"
                         - type: object
                           required: [items, cover, deducted, buyer, store]
                           properties:
                               items:
+                                  description: "What was paid for the returned items."
                                   $ref: "#/components/schemas/MoneyWire"
                               cover:
+                                  description: "The shopper's share of the return delivery, given back when the store was at fault."
                                   $ref: "#/components/schemas/MoneyWire"
                               deducted:
+                                  description: "Costs the shopper owes for a missed pickup."
                                   $ref: "#/components/schemas/MoneyWire"
                               buyer:
+                                  description: "What the shopper gets: `items` plus `cover` minus `deducted`."
                                   $ref: "#/components/schemas/MoneyWire"
                               store:
+                                  description: "What your store pays towards it."
                                   $ref: "#/components/schemas/MoneyWire"
                 settledAt:
+                    description: "When the refund ended. null until then."
                     type: [string, "null"]
                     format: date-time
         StorefrontReturn:
@@ -9387,9 +10832,11 @@ components:
             required: [orderId, eligible, reason, returnBy, items, reasons, activeReturn]
             properties:
                 orderId:
+                    description: "The order."
                     type: string
                     format: uuid
                 eligible:
+                    description: "true: a return can be booked now."
                     type: boolean
                 reason:
                     description: Why not, when `eligible` is false.
@@ -9397,6 +10844,7 @@ components:
                         - $ref: "#/components/schemas/StorefrontReturnIneligibleReason"
                         - type: "null"
                 returnBy:
+                    description: "The last moment to book a return. null when there is none."
                     type: [string, "null"]
                     format: date-time
                 items:
@@ -9407,32 +10855,40 @@ components:
                         required: [orderItemId, productId, name, quantity]
                         properties:
                             orderItemId:
+                                description: "Send it in the return quote."
                                 type: string
                                 format: uuid
                             productId:
+                                description: "null when the product no longer exists."
                                 type: [string, "null"]
                                 format: uuid
                             name:
+                                description: "The product's name."
                                 type: string
                             quantity:
                                 type: integer
                                 description: At most this many units go back.
                 reasons:
+                    description: "The reasons to let the shopper choose from."
                     type: array
                     items:
                         $ref: "#/components/schemas/StorefrontReturnReason"
                 activeReturn:
+                    description: "The return that is booked, with its refund. null when there is none."
                     anyOf:
                         - type: "null"
                         - type: object
                           required: [status, fee, returnReason, refund]
                           properties:
                               status:
+                                  description: "Where the courier is with the items."
                                   type: string
                                   enum: [REQUEST_CREATED, ASSIGNING, PACKAGE_ASSIGNED, PACKAGE_COLLECTED, IN_TRANSIT, DELIVERED, PARTIALLY_DELIVERED, RETURNED, CANCELLED]
                               fee:
+                                  description: "What the return delivery costs and who pays."
                                   $ref: "#/components/schemas/StorefrontReturnFee"
                               returnReason:
+                                  description: "Why the items go back. null on an old return without a reason."
                                   anyOf:
                                       - type: "null"
                                       - type: object
@@ -9441,10 +10897,13 @@ components:
                                             reason:
                                                 $ref: "#/components/schemas/StorefrontReturnReason"
                                             note:
+                                                description: "The shopper's own words. null when they wrote none."
                                                 type: [string, "null"]
                                             storeFault:
+                                                description: "true for `WRONG_ITEM`, `DAMAGED` and `NOT_AS_DESCRIBED`."
                                                 type: boolean
                               refund:
+                                  description: "null until the items reach the store."
                                   anyOf:
                                       - $ref: "#/components/schemas/StorefrontReturnRefund"
                                       - type: "null"
@@ -9454,6 +10913,7 @@ components:
             required: [items, reason]
             properties:
                 items:
+                    description: "What goes back: 1 to 20 lines."
                     type: array
                     minItems: 1
                     maxItems: 20
@@ -9463,15 +10923,18 @@ components:
                         required: [orderItemId, quantity]
                         properties:
                             orderItemId:
+                                description: "From the return status or the order."
                                 type: string
                                 format: uuid
                             quantity:
+                                description: "At most the `quantity` shown on the return status."
                                 type: integer
                                 minimum: 1
                                 maximum: 10000
                 reason:
                     $ref: "#/components/schemas/StorefrontReturnReason"
                 note:
+                    description: "What happened, in the shopper's words."
                     type: string
                     maxLength: 500
         StorefrontReturnQuote:
@@ -9479,12 +10942,15 @@ components:
             required: [quoteId, expiresAt, fee, bookable]
             properties:
                 quoteId:
+                    description: "Send it to book."
                     type: string
                     format: uuid
                 expiresAt:
+                    description: "15 minutes after the quote. After it, quote again."
                     type: string
                     format: date-time
                 fee:
+                    description: "What the return delivery costs and who pays."
                     $ref: "#/components/schemas/StorefrontReturnFee"
                 bookable:
                     type: boolean
@@ -9495,9 +10961,11 @@ components:
             required: [quoteId, reason]
             properties:
                 quoteId:
+                    description: "From the return quote."
                     type: string
                     format: uuid
                 reason:
+                    description: "The same reason as in the quote."
                     $ref: "#/components/schemas/StorefrontReturnReason"
         WebhookApiVersion:
             type: string

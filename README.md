@@ -10,6 +10,7 @@ Licensed under the [MIT License](LICENSE).
 
 | Path                          | Description                                                |
 | ----------------------------- | ---------------------------------------------------------- |
+| `WHAT-OUR-API-CAN-DO.md`      | Plain-words list of what the API can do, for people who do not read code. Update it with every API release                                        |
 | `openapi/partner-api.yaml`    | Partner API — `/api/*` (22 ops), Storefront `/api/stores` (26 ops), `/v2/webhooks` (12); OpenAPI 3.1. No other shopping routes (403 for API keys) |
 | `openapi/oauth-protocol.yaml` | OAuth / OIDC protocol — discovery, token, userinfo, revoke |
 | `openapi/widget.yaml`         | Widget API — every `/widget/*` route the embeddable widget calls (public key), and the widget.js events |
