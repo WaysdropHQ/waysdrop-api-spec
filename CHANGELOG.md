@@ -1,5 +1,14 @@
 # Changelog
 
+## Storefront API: every field explained, an example for every operation (2026-12-24)
+
+- **Who:** shops that use the Storefront API. Wording and examples only: no path, field, type or code changes.
+
+1. **All 26 `/api/stores` operations** carry a full made-up example answer, and a request body where they take one.
+2. **Every field of the Storefront schemas** says what it means, and when it is null. States and reasons (`StorefrontOrderStatus`, `StorefrontPaymentState`, `StorefrontLineIssueCode`, `StorefrontPodBlock`, `StorefrontReturnIneligibleReason`, a return's refund `status`) say what each value means.
+3. **Written down for the first time:** the reasons and limits behind `PRICE_OFFER_UNAVAILABLE`, `PRICE_OFFER_REFUSED` and `PRICE_OFFER_LIMIT`; the refund states `DECLINED` and `NEEDS_SUPPORT`; the staging sign-in code (always `000000`); a return quote lasts 15 minutes.
+4. **Corrected:** a `limit` outside 1-50 on `/api/stores` is a 400 without a code, not `VALIDATION_FAILED`.
+
 ## Price offers in the Storefront API (2026-12-23)
 
 - **Who:** shops that sell their own Waysdrop store on their own website. Additive: nothing existing changes. "Offers" in this API still means promotions; these are **price offers**.
