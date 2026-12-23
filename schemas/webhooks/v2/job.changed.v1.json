@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://api.waysdrop.com/schemas/webhooks/job.changed.v1.json",
   "title": "Waysdrop webhook: job.changed",
-  "description": "Envelope for `job.changed` (apiVersion 2026-11-25), sent to courier companies. The state, stops or pay of your job changed, or a request got more time. No customer details and no prices: read the job for those. Delivery is at least once: dedupe on `id`; drop events whose `sequence` is lower than one already seen for the same object.",
+  "description": "Envelope for `job.changed` (apiVersion 2026-11-25), sent to courier companies. The state, stops or pay of your job changed, or a request got more time or opened again. No customer details and no prices: read the job for those. Delivery is at least once: dedupe on `id`; drop events whose `sequence` is lower than one already seen for the same object.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -118,10 +118,11 @@
               "STATUS",
               "STOPS",
               "PAY",
-              "EXPIRES_AT"
+              "EXPIRES_AT",
+              "PAYMENT_MISSED"
             ]
           },
-          "description": "What changed. For PAY, read the job.",
+          "description": "What changed. For PAY, read the job. PAYMENT_MISSED: you accepted, the customer did not pay in time, and the request is open again.",
           "minItems": 1,
           "uniqueItems": true
         },

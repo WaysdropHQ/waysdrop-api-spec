@@ -36,7 +36,9 @@ info:
         3. `getJob` again (`standHere` is now the drop-off), `arriveAtStop`, `completeStop` with `practice.dropoffCode`.
         4. `listPracticeEvents` shows each event.
 
-        **See things go wrong, on purpose:** `wrongCode` gives `CODE_INVALID`, and five times `CODE_LOCKED` (for 60 seconds); `standTooFar` gives `TOO_FAR_FROM_STOP`; `another_courier_accepts` before you accept gives `ALREADY_ASSIGNED`; `customer_cancels` sends `job.cancelled`. Waits are seconds here, minutes in real life.
+        **A job the customer pays later:** make one with `price_offer`. `acceptJob` answers `PENDING_PAYMENT`; then play `customer_pays`, or `customer_misses_payment` to see it open again.
+
+        **See things go wrong, on purpose:** `wrongCode` gives `CODE_INVALID`, and five times `CODE_LOCKED` (for 60 seconds); `standTooFar` gives `TOO_FAR_FROM_STOP`; `another_courier_accepts`, then `acceptJob`, gives `OFFER_NOT_FOUND`; `customer_cancels` sends `job.cancelled`. Waits are seconds here, minutes in real life.
 
         **Go live:** the owner asks for live access on the website, Waysdrop checks the company once, the owner makes a live key and adds a live webhook address. You change only the key.
 
@@ -62,7 +64,7 @@ info:
         ## Keys and permissions
         - Send the key in the `api-key` header, from your server only. Never put it in an app or a web page.
         - Only the company's owner can make one, and ticks what it may do (`CourierScope`). A live key also needs a verified company.
-        - Nothing here moves money. A courier key can't withdraw or see bank details.
+        - No call can withdraw, send or spend money, or see bank details. Finishing a job pays the company as it does in the app.
         - A merchant or store key does not work here, and a courier key works nowhere else.
 
         ## Always say which rider
@@ -108,6 +110,7 @@ info:
         | `COMPANY_NOT_ACTIVE` | 403 | The company is suspended, closed or no longer verified. | The owner must contact Waysdrop support. |
         | `VALIDATION_FAILED` | 400 | The request has a missing, wrong or unknown field. | Fix each field listed in `details.errors`. |
         | `RATE_LIMITED` | 429 | Too many calls. `details.limit` names the limit. | Wait `Retry-After` seconds, then double the wait each time it happens again. |
+        | `SERVICE_BUSY` | 503 | We cannot check limits right now, so we do not take changes. Reads still work. | Wait `Retry-After` seconds, then send the same request with the same `Idempotency-Key`. Nothing was done. |
         | `INTERNAL_ERROR` | 500 | Something broke on our side. | Try again with the same `Idempotency-Key`, more slowly each time. If it stays, send us the `correlationId`. |
 
         An id that is not yours is 404, the same as one that does not exist. Send the `correlationId` when you write to support.
@@ -136,6 +139,7 @@ info:
         - Every call with a good key counts, also a failed one and a repeat. Test and live are counted apart.
         - `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (seconds) are about the limit closest to running out.
         - A 429 names the limit in `details.limit`. Wait `Retry-After` seconds, double the wait on each further 429, and add a random part of a second.
+        - If we can't check limits for a moment, changes answer 503 `SERVICE_BUSY` with `Retry-After`. Reads still work.
         - These are the starting numbers. `getCourierAccount` has yours.
 
         ## Lists, money and time
@@ -151,7 +155,7 @@ info:
         | `job.request_closed` | None of your riders can take it any more |
         | `job.assigned` | A rider of yours has the job, or it moved to another rider of yours |
         | `job.unassigned` | The job left your company |
-        | `job.changed` | Its state, stops or pay changed, or a request got more time. Also when a package is collected |
+        | `job.changed` | Its state, stops or pay changed, or a request got more time or opened again. Also when a package is collected |
         | `job.cancelled` | It was cancelled |
         | `job.completed` | It is over: delivered, partly delivered or returned |
         | `rider.updated` | A rider answered an invitation, left, or changed |
@@ -368,6 +372,7 @@ paths:
                                               amountMinor: "150000"
                                               currency: NGN
                                           customerPaysAfterAccept: false
+                                          waitingForPayment: null
                                           payOnDelivery: false
                                           isReturn: false
                                           timing:
@@ -641,7 +646,7 @@ paths:
             tags: [Jobs]
             operationId: getJob
             x-scope: "jobs:read"
-            x-error-codes: [API_KEY_SCOPE_REQUIRED, DELIVERY_NOT_FOUND]
+            x-error-codes: [API_KEY_SCOPE_REQUIRED, JOB_NOT_FOUND]
             x-billable: false
             x-rate-limit:
                 limit: 240
@@ -659,7 +664,7 @@ paths:
 
                 | Code | Status | Meaning | What to do |
                 |---|---|---|---|
-                | `DELIVERY_NOT_FOUND` | 404 | No request or job of yours has this id. | Check the id. The request may have ended, or the job may have left your company. |
+                | `JOB_NOT_FOUND` | 404 | No request or job of yours has this id. | Check the id. The request may have ended, or the job may have left your company. |
 
                 Any call can also give the errors in "Errors" at the top.
             parameters:
@@ -802,7 +807,7 @@ paths:
                 "403":
                     $ref: "#/components/responses/NotAllowed"
                 "404":
-                    description: "`DELIVERY_NOT_FOUND`"
+                    description: "`JOB_NOT_FOUND`"
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/XCorrelationId"
@@ -813,8 +818,8 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/ApiErrorResponse"
                             examples:
-                                DELIVERY_NOT_FOUND:
-                                    $ref: "#/components/examples/DELIVERY_NOT_FOUND"
+                                JOB_NOT_FOUND:
+                                    $ref: "#/components/examples/JOB_NOT_FOUND"
                 "429":
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
@@ -844,7 +849,7 @@ paths:
             description: |
                 Takes the job for one rider from the request's `offers`. The first stop is then on the way; you don't need to call anything for that.
 
-                Next: call `getJob` for the address and contacts, and tell the rider. If `status` is `PENDING_PAYMENT`, wait for a webhook first.
+                Next: call `getJob` for the address and contacts, and tell the rider. If `status` is `PENDING_PAYMENT`, the customer still has to pay (usually within 20 minutes): don't send the rider yet, and wait for `job.assigned`. If nobody pays in time, the request opens again; the second time, the job is cancelled.
 
                 **Permission:** `jobs:respond`.
 
@@ -852,7 +857,7 @@ paths:
 
                 | Code | Status | Meaning | What to do |
                 |---|---|---|---|
-                | `ALREADY_ASSIGNED` | 409 | Someone else took the job first. | Drop the request. With `details.reason: UNPAID` the request changed: read it again. |
+                | `ALREADY_ASSIGNED` | 409 | Someone else was first. | Drop the request. With `details.reason`: `PAYMENT_PENDING` means another courier accepted and the customer is paying, so it may open again; `UNPAID` means the request changed, so read it again. Null: it is gone. |
                 | `OFFER_NOT_FOUND` | 404 | This rider has no open offer on the job. | Read the request again: another rider may have one. `details.reason` can be `COURIER_BUSY` (has a job) or `COURIER_UNAVAILABLE` (cannot take jobs now). |
                 | `RIDER_NOT_ELIGIBLE` | 422 | This rider cannot take the job or vehicle. | See `details.reason` (`RiderIneligibleReason`) and fix it, or choose another rider. |
                 | `RIDER_NOT_FOUND` | 404 | No rider of yours has this id. | Use an `id` from `listRiders`. An invited rider has none until they accept. |
@@ -900,6 +905,7 @@ paths:
                                 message: Job accepted
                                 data:
                                     status: ASSIGNED
+                                    payBy: null
                                     job:
                                         jobId: "0193b2f4-0000-7000-8000-00000000d001"
                                         status: PACKAGE_ASSIGNED
@@ -977,6 +983,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
     /api/courier/jobs/{jobId}/decline:
         post:
             tags: [Jobs]
@@ -1084,6 +1092,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
     /api/courier/jobs/{jobId}/assign:
         post:
             tags: [Jobs]
@@ -1091,7 +1101,6 @@ paths:
             x-scope: "jobs:respond"
             x-error-codes:
                 - API_KEY_SCOPE_REQUIRED
-                - DELIVERY_NOT_FOUND
                 - IDEMPOTENCY_KEY_INVALID
                 - IDEMPOTENCY_KEY_REQUIRED
                 - IDEMPOTENCY_KEY_REUSED
@@ -1099,6 +1108,7 @@ paths:
                 - IDEMPOTENCY_RESPONSE_UNAVAILABLE
                 - JOB_ALREADY_COLLECTED
                 - JOB_NOT_ACTIVE
+                - JOB_NOT_FOUND
                 - JOB_RIDER_CHANGED
                 - ON_SORTING_ROUTE
                 - RIDER_NOT_ELIGIBLE
@@ -1121,9 +1131,9 @@ paths:
 
                 | Code | Status | Meaning | What to do |
                 |---|---|---|---|
-                | `DELIVERY_NOT_FOUND` | 404 | No request or job of yours has this id. | Check the id. The request may have ended, or the job may have left your company. |
                 | `JOB_ALREADY_COLLECTED` | 409 | A package was already collected. | The riders hand the job over in the Waysdrop app. |
                 | `JOB_NOT_ACTIVE` | 409 | The job is over. | Nothing to do. |
+                | `JOB_NOT_FOUND` | 404 | No request or job of yours has this id. | Check the id. The request may have ended, or the job may have left your company. |
                 | `JOB_RIDER_CHANGED` | 409 | Another rider has the job now. | Read the job, then decide again. `details.riderId` has it now. |
                 | `ON_SORTING_ROUTE` | 409 | The job goes through a sorting centre. | Run it in the Waysdrop app. |
                 | `RIDER_NOT_ELIGIBLE` | 422 | This rider cannot take the job or vehicle. | See `details.reason` (`RiderIneligibleReason`) and fix it, or choose another rider. |
@@ -1194,7 +1204,7 @@ paths:
                 "403":
                     $ref: "#/components/responses/NotAllowed"
                 "404":
-                    description: "`DELIVERY_NOT_FOUND`, `RIDER_NOT_FOUND`"
+                    description: "`JOB_NOT_FOUND`, `RIDER_NOT_FOUND`"
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/XCorrelationId"
@@ -1205,8 +1215,8 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/ApiErrorResponse"
                             examples:
-                                DELIVERY_NOT_FOUND:
-                                    $ref: "#/components/examples/DELIVERY_NOT_FOUND"
+                                JOB_NOT_FOUND:
+                                    $ref: "#/components/examples/JOB_NOT_FOUND"
                                 RIDER_NOT_FOUND:
                                     $ref: "#/components/examples/RIDER_NOT_FOUND"
                 "409":
@@ -1257,6 +1267,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
     /api/courier/stops/{stopId}/on-the-way:
         post:
             tags: [Stops]
@@ -1430,6 +1442,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
     /api/courier/stops/{stopId}/arrive:
         post:
             tags: [Stops]
@@ -1633,6 +1647,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
     /api/courier/stops/{stopId}/pickup-code:
         get:
             tags: [Stops]
@@ -1697,8 +1713,8 @@ paths:
                                     stopId: "0193b2f4-0000-7000-8000-00000000c001"
                                     riderId: "0193b2f4-0000-7000-8000-00000000a101"
                                     code: "0482"
-                                    qrText: example-qr-text
-                                    expiresAt: "2026-12-24T09:21:00.000Z"
+                                    qrText: v1.ZXhhbXBsZS1ub3QtYS1yZWFsLWNvZGU.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                                    expiresAt: "2026-12-24T09:20:50.000Z"
                                     confirmBy: CONTACT
                                     linkSent: true
                 "400":
@@ -1910,6 +1926,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
     /api/courier/stops/{stopId}/complete:
         post:
             tags: [Stops]
@@ -2155,12 +2173,14 @@ paths:
                 "500":
                     $ref: "#/components/responses/ServerError"
                 "503":
-                    description: "`CODE_UNAVAILABLE`"
+                    description: "`CODE_UNAVAILABLE`, `SERVICE_BUSY`"
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/XCorrelationId"
                         Waysdrop-Mode:
                             $ref: "#/components/headers/WaysdropMode"
+                        Retry-After:
+                            $ref: "#/components/headers/RetryAfter"
                     content:
                         application/json:
                             schema:
@@ -2168,6 +2188,8 @@ paths:
                             examples:
                                 CODE_UNAVAILABLE:
                                     $ref: "#/components/examples/CODE_UNAVAILABLE"
+                                SERVICE_BUSY:
+                                    $ref: "#/components/examples/SERVICE_BUSY"
     /api/courier/stops/{stopId}/fail:
         post:
             tags: [Stops]
@@ -2377,6 +2399,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
     /api/courier/practice/jobs:
         post:
             tags: [Practice]
@@ -2496,6 +2520,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
     /api/courier/practice/jobs/{jobId}/events:
         post:
             tags: [Practice]
@@ -2503,12 +2529,12 @@ paths:
             x-scope: "jobs:respond"
             x-error-codes:
                 - API_KEY_SCOPE_REQUIRED
-                - DELIVERY_NOT_FOUND
                 - IDEMPOTENCY_KEY_INVALID
                 - IDEMPOTENCY_KEY_REQUIRED
                 - IDEMPOTENCY_KEY_REUSED
                 - IDEMPOTENCY_REQUEST_IN_PROGRESS
                 - IDEMPOTENCY_RESPONSE_UNAVAILABLE
+                - JOB_NOT_FOUND
                 - PRACTICE_EVENT_NOT_POSSIBLE
                 - TEST_KEY_REQUIRED
             x-billable: false
@@ -2526,7 +2552,7 @@ paths:
 
                 | Code | Status | Meaning | What to do |
                 |---|---|---|---|
-                | `DELIVERY_NOT_FOUND` | 404 | No request or job of yours has this id. | Check the id. The request may have ended, or the job may have left your company. |
+                | `JOB_NOT_FOUND` | 404 | No request or job of yours has this id. | Check the id. The request may have ended, or the job may have left your company. |
                 | `PRACTICE_EVENT_NOT_POSSIBLE` | 409 | This cannot happen to the practice job in its current state. | Read the job, then choose an event that fits. |
                 | `TEST_KEY_REQUIRED` | 403 | Practice calls need a test key. | Use a key that starts with `wsc_test_`. |
 
@@ -2613,7 +2639,7 @@ paths:
                                 TEST_KEY_REQUIRED:
                                     $ref: "#/components/examples/TEST_KEY_REQUIRED"
                 "404":
-                    description: "`DELIVERY_NOT_FOUND`"
+                    description: "`JOB_NOT_FOUND`"
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/XCorrelationId"
@@ -2624,8 +2650,8 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/ApiErrorResponse"
                             examples:
-                                DELIVERY_NOT_FOUND:
-                                    $ref: "#/components/examples/DELIVERY_NOT_FOUND"
+                                JOB_NOT_FOUND:
+                                    $ref: "#/components/examples/JOB_NOT_FOUND"
                 "409":
                     description: "`IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_REQUEST_IN_PROGRESS`, `IDEMPOTENCY_RESPONSE_UNAVAILABLE`, `PRACTICE_EVENT_NOT_POSSIBLE`"
                     headers:
@@ -2652,6 +2678,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
     /api/courier/practice/events:
         get:
             tags: [Practice]
@@ -2989,6 +3017,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
     /api/courier/riders/{riderId}:
         get:
             tags: [Riders]
@@ -3208,6 +3238,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
         delete:
             tags: [Riders]
             operationId: removeRider
@@ -3326,6 +3358,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
     /api/courier/riders/locations:
         post:
             tags: [Riders]
@@ -3404,6 +3438,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
     /api/courier/vehicles:
         get:
             tags: [Vehicles]
@@ -3686,6 +3722,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
     /api/courier/vehicle-types:
         get:
             tags: [Vehicles]
@@ -3863,6 +3901,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
     /api/courier/vehicles/{vehicleId}:
         get:
             tags: [Vehicles]
@@ -4128,6 +4168,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
         delete:
             tags: [Vehicles]
             operationId: removeVehicle
@@ -4241,6 +4283,8 @@ paths:
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
                     $ref: "#/components/responses/ServerError"
+                "503":
+                    $ref: "#/components/responses/ServiceBusy"
 webhooks:
     job.requested:
         post:
@@ -4322,8 +4366,8 @@ webhooks:
         post:
             operationId: onJobChanged
             tags: [Webhooks]
-            summary: "The state, stops or pay of your job changed, or a request got more time."
-            description: "Sent when: the job or one of its stops moves to another state, stops are added or removed, the pay changes, or the deadline of a request moves. Not for a change that has its own event (assigned, cancelled, completed)."
+            summary: "The state, stops or pay of your job changed, or a request got more time or opened again."
+            description: "Sent when: the job or one of its stops moves to another state, stops are added or removed, the pay changes, the deadline of a request moves, or an accepted request is not paid in time and opens again. Not for a change that has its own event (assigned, cancelled, completed)."
             security: []
             requestBody:
                 required: true
@@ -4709,9 +4753,25 @@ components:
                     examples:
                         INTERNAL_ERROR:
                             $ref: "#/components/examples/INTERNAL_ERROR"
+        ServiceBusy:
+            description: "`SERVICE_BUSY`"
+            headers:
+                X-Correlation-Id:
+                    $ref: "#/components/headers/XCorrelationId"
+                Waysdrop-Mode:
+                    $ref: "#/components/headers/WaysdropMode"
+                Retry-After:
+                    $ref: "#/components/headers/RetryAfter"
+            content:
+                application/json:
+                    schema:
+                        $ref: "#/components/schemas/ApiErrorResponse"
+                    examples:
+                        SERVICE_BUSY:
+                            $ref: "#/components/examples/SERVICE_BUSY"
     examples:
         ALREADY_ASSIGNED:
-            summary: Someone else took the job first.
+            summary: Someone else was first.
             value:
                 statusCode: 409
                 correlationId: "0f9a6c1e-7b8d-4c2a-9e51-3d2f1a7b6c90"
@@ -4721,7 +4781,8 @@ components:
                 message: This job was just taken by another courier.
                 details:
                     code: ALREADY_ASSIGNED
-                    nextStep: "Drop the request. With `details.reason: UNPAID` the request changed: read it again."
+                    nextStep: "Drop the request. With `details.reason`: `PAYMENT_PENDING` means another courier accepted and the customer is paying, so it may open again; `UNPAID` means the request changed, so read it again. Null: it is gone."
+                    reason: null
         API_KEY_EXPIRED:
             summary: The key is past its end date.
             value:
@@ -4932,18 +4993,6 @@ components:
                 details:
                     code: COMPANY_NOT_ACTIVE
                     nextStep: The owner must contact Waysdrop support.
-        DELIVERY_NOT_FOUND:
-            summary: No request or job of yours has this id.
-            value:
-                statusCode: 404
-                correlationId: "0f9a6c1e-7b8d-4c2a-9e51-3d2f1a7b6c90"
-                method: POST
-                timestamp: "2026-12-24T10:20:00.000Z"
-                path: "/api/courier/…"
-                message: Job not found.
-                details:
-                    code: DELIVERY_NOT_FOUND
-                    nextStep: "Check the id. The request may have ended, or the job may have left your company."
         IDEMPOTENCY_KEY_INVALID:
             summary: "The `Idempotency-Key` has a wrong format."
             value:
@@ -5053,6 +5102,18 @@ components:
                     code: JOB_NOT_ACTIVE
                     nextStep: Nothing to do.
                     status: CANCELLED
+        JOB_NOT_FOUND:
+            summary: No request or job of yours has this id.
+            value:
+                statusCode: 404
+                correlationId: "0f9a6c1e-7b8d-4c2a-9e51-3d2f1a7b6c90"
+                method: POST
+                timestamp: "2026-12-24T10:20:00.000Z"
+                path: "/api/courier/…"
+                message: Job not found.
+                details:
+                    code: JOB_NOT_FOUND
+                    nextStep: "Check the id. The request may have ended, or the job may have left your company."
         JOB_RIDER_CHANGED:
             summary: Another rider has the job now.
             value:
@@ -5243,6 +5304,19 @@ components:
                     code: RIDER_NOT_FOUND
                     nextStep: "Use an `id` from `listRiders`. An invited rider has none until they accept."
                     field: riderId
+        SERVICE_BUSY:
+            summary: "We cannot check limits right now, so we do not take changes. Reads still work."
+            value:
+                statusCode: 503
+                correlationId: "0f9a6c1e-7b8d-4c2a-9e51-3d2f1a7b6c90"
+                method: POST
+                timestamp: "2026-12-24T10:20:00.000Z"
+                path: "/api/courier/…"
+                message: We cannot take changes right now. Reading still works.
+                details:
+                    code: SERVICE_BUSY
+                    nextStep: "Wait `Retry-After` seconds, then send the same request with the same `Idempotency-Key`. Nothing was done."
+                    retryAfterSeconds: 10
         STOPS_INVALID_INPUT:
             summary: "A value cannot be used, for example a missing location."
             value:
@@ -5626,6 +5700,7 @@ components:
                 - `NO_LOCATION`: no position yet: call `sendRiderLocations`
                 - `LOCATION_STALE`: their last position is over 24 hours old
                 - `SENDER_OR_THEIR_ORG`: they are the sender or work for them
+                - `TOO_MANY_UNPAID`: they accepted as many jobs as allowed that the customers have not paid yet
                 - `PERMISSION_OFF`: the owner switched this work off for them in Waysdrop
                 - `OWNS_VEHICLE`: they own a vehicle, so you cannot give them one
             enum:
@@ -5640,6 +5715,7 @@ components:
                 - NO_LOCATION
                 - LOCATION_STALE
                 - SENDER_OR_THEIR_ORG
+                - TOO_MANY_UNPAID
                 - PERMISSION_OFF
                 - OWNS_VEHICLE
         CollectStatus:
@@ -5711,7 +5787,7 @@ components:
                             type: string
                             description: "One of `CourierErrorCode`. New codes can appear."
                             pattern: "^[A-Z][A-Z0-9_]{2,63}$"
-                            example: DELIVERY_NOT_FOUND
+                            example: JOB_NOT_FOUND
                         errors:
                             type: array
                             description: "Only with `VALIDATION_FAILED`: one entry per bad field."
@@ -5768,7 +5844,7 @@ components:
 
                 | Code | Status | Meaning | What to do |
                 |---|---|---|---|
-                | `ALREADY_ASSIGNED` | 409 | Someone else took the job first. | Drop the request. With `details.reason: UNPAID` the request changed: read it again. |
+                | `ALREADY_ASSIGNED` | 409 | Someone else was first. | Drop the request. With `details.reason`: `PAYMENT_PENDING` means another courier accepted and the customer is paying, so it may open again; `UNPAID` means the request changed, so read it again. Null: it is gone. |
                 | `API_KEY_EXPIRED` | 401 | The key is past its end date. | Make a new one. |
                 | `API_KEY_INVALID` | 401 | We do not know this key. | Check it, or make a new one. |
                 | `API_KEY_IN_BROWSER` | 403 | The call came from a web page, where anyone can copy the key. | Call from your server, and replace this key. |
@@ -5786,7 +5862,6 @@ components:
                 | `CODE_UNAVAILABLE` | 503 | The receiver had no working code, so a new one was just sent. | Ask the receiver for the new code and send it. |
                 | `COLLECTION_CONFIRM_REQUIRED` | 409 | This pickup is finished by the sender confirming the rider's code, not by this call. | Show the code from `getPickupCode`, or send `photoFallback` if nobody can confirm. |
                 | `COMPANY_NOT_ACTIVE` | 403 | The company is suspended, closed or no longer verified. | The owner must contact Waysdrop support. |
-                | `DELIVERY_NOT_FOUND` | 404 | No request or job of yours has this id. | Check the id. The request may have ended, or the job may have left your company. |
                 | `IDEMPOTENCY_KEY_INVALID` | 400 | The `Idempotency-Key` has a wrong format. | Use 1 to 255 letters, digits, `_`, `.`, `:` or `-`. A UUID is best. |
                 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | The `Idempotency-Key` header is missing. | Add it, with a new value for each action. |
                 | `IDEMPOTENCY_KEY_REUSED` | 409 | This key was used for a different request. | Use a new key for a new action. |
@@ -5796,6 +5871,7 @@ components:
                 | `INVALID_CURSOR` | 400 | The `cursor` is not one we gave for this list. | Start again without a cursor. |
                 | `JOB_ALREADY_COLLECTED` | 409 | A package was already collected. | The riders hand the job over in the Waysdrop app. |
                 | `JOB_NOT_ACTIVE` | 409 | The job is over. | Nothing to do. |
+                | `JOB_NOT_FOUND` | 404 | No request or job of yours has this id. | Check the id. The request may have ended, or the job may have left your company. |
                 | `JOB_RIDER_CHANGED` | 409 | Another rider has the job now. | Read the job, then decide again. `details.riderId` has it now. |
                 | `OFFER_NOT_FOUND` | 404 | This rider has no open offer on the job. | Read the request again: another rider may have one. `details.reason` can be `COURIER_BUSY` (has a job) or `COURIER_UNAVAILABLE` (cannot take jobs now). |
                 | `ON_SORTING_ROUTE` | 409 | The job goes through a sorting centre. | Run it in the Waysdrop app. |
@@ -5811,6 +5887,7 @@ components:
                 | `RIDER_IS_OWNER` | 409 | This is the company owner. | The owner cannot be invited, changed or removed. |
                 | `RIDER_NOT_ELIGIBLE` | 422 | This rider cannot take the job or vehicle. | See `details.reason` (`RiderIneligibleReason`) and fix it, or choose another rider. |
                 | `RIDER_NOT_FOUND` | 404 | No rider of yours has this id. | Use an `id` from `listRiders`. An invited rider has none until they accept. |
+                | `SERVICE_BUSY` | 503 | We cannot check limits right now, so we do not take changes. Reads still work. | Wait `Retry-After` seconds, then send the same request with the same `Idempotency-Key`. Nothing was done. |
                 | `STOPS_INVALID_INPUT` | 400 | A value cannot be used, for example a missing location. | Fix the field in `details.field`. |
                 | `STOP_NOT_FOUND` | 404 | No such stop, or this rider does not have its job. | Read the job: check `riderId` and the stop ids. |
                 | `STOP_OUT_OF_ORDER` | 409 | Another stop comes first. | Work on the job's `nextStopId`. |
@@ -5846,7 +5923,6 @@ components:
                 - CODE_UNAVAILABLE
                 - COLLECTION_CONFIRM_REQUIRED
                 - COMPANY_NOT_ACTIVE
-                - DELIVERY_NOT_FOUND
                 - IDEMPOTENCY_KEY_INVALID
                 - IDEMPOTENCY_KEY_REQUIRED
                 - IDEMPOTENCY_KEY_REUSED
@@ -5856,6 +5932,7 @@ components:
                 - INVALID_CURSOR
                 - JOB_ALREADY_COLLECTED
                 - JOB_NOT_ACTIVE
+                - JOB_NOT_FOUND
                 - JOB_RIDER_CHANGED
                 - OFFER_NOT_FOUND
                 - ON_SORTING_ROUTE
@@ -5871,6 +5948,7 @@ components:
                 - RIDER_IS_OWNER
                 - RIDER_NOT_ELIGIBLE
                 - RIDER_NOT_FOUND
+                - SERVICE_BUSY
                 - STOPS_INVALID_INPUT
                 - STOP_NOT_FOUND
                 - STOP_OUT_OF_ORDER
@@ -5902,6 +5980,7 @@ components:
                 - COMPANY_NOT_ACTIVE
                 - INTERNAL_ERROR
                 - RATE_LIMITED
+                - SERVICE_BUSY
                 - VALIDATION_FAILED
         CourierAccount:
             type: object
@@ -6205,6 +6284,21 @@ components:
                     description: "Do not come after this. Null: any time."
                     format: date-time
                     example: "2026-12-24T14:00:00.000Z"
+        WaitingForPayment:
+            type: object
+            description: An accepted request that the customer still has to pay.
+            required: [riderId, payBy]
+            properties:
+                riderId:
+                    type: string
+                    description: Your rider who accepted.
+                    format: uuid
+                    example: "0193b2f4-0000-7000-8000-00000000a101"
+                payBy:
+                    type: string
+                    description: The customer has until then. It can move a little later.
+                    format: date-time
+                    example: "2026-12-24T09:22:00.000Z"
         JobRequest:
             type: object
             description: "A job your riders can take. Nothing about the customer is in it: accept first."
@@ -6217,6 +6311,7 @@ components:
                 - offers
                 - pay
                 - customerPaysAfterAccept
+                - waitingForPayment
                 - payOnDelivery
                 - isReturn
                 - timing
@@ -6260,6 +6355,11 @@ components:
                     type: boolean
                     description: "True: accepting agrees the price, and the job is yours only once the customer has paid."
                     example: false
+                waitingForPayment:
+                    description: "A rider of yours accepted and the customer has not paid yet. Null: nobody of yours is waiting."
+                    anyOf:
+                        - $ref: "#/components/schemas/WaitingForPayment"
+                        - type: "null"
                 payOnDelivery:
                     type: boolean
                     description: "True: a receiver pays for the goods on their own phone before you hand them over."
@@ -6646,8 +6746,9 @@ components:
                 - `simple`: one pickup, one drop-off
                 - `three_drops`: one pickup, three drop-offs
                 - `pay_on_delivery`: the receiver pays before you hand over
+                - `price_offer`: the customer pays only after you accept, so `acceptJob` answers `PENDING_PAYMENT`
                 - `return`: the drop-off fails and the goods go back
-            enum: [simple, three_drops, pay_on_delivery, return]
+            enum: [simple, three_drops, pay_on_delivery, price_offer, return]
         PracticeEvent:
             type: string
             description: |
@@ -6655,6 +6756,8 @@ components:
 
                 - `sender_confirms_pickup`: the sender confirms the rider's code, once the rider has arrived
                 - `receiver_pays`: the receiver pays, in a `pay_on_delivery` job, once the goods are collected
+                - `customer_pays`: the customer pays, in a `price_offer` job you accepted. The job is then yours
+                - `customer_misses_payment`: the customer does not pay in time. The request opens again; the second time the job is cancelled
                 - `customer_changes_address`: a drop-off moves
                 - `customer_cancels`: the customer cancels
                 - `another_courier_accepts`: someone else takes the request
@@ -6662,6 +6765,8 @@ components:
             enum:
                 - sender_confirms_pickup
                 - receiver_pays
+                - customer_pays
+                - customer_misses_payment
                 - customer_changes_address
                 - customer_cancels
                 - another_courier_accepts
@@ -6725,13 +6830,18 @@ components:
         AcceptJobResult:
             type: object
             description: What accepting did.
-            required: [status, job]
+            required: [status, payBy, job]
             properties:
                 status:
                     type: string
                     enum: [ASSIGNED, PENDING_PAYMENT]
-                    description: "`ASSIGNED`: the job is yours. `PENDING_PAYMENT`: the customer pays now; wait for `job.assigned` (yours) or `job.request_closed` (not paid)."
+                    description: "`ASSIGNED`: the job is yours. `PENDING_PAYMENT`: the price is agreed and the customer pays now. Wait for `job.assigned` (paid, it is yours). If they miss `payBy`, you get `job.changed` and the request opens again; accept again if you still want it. `job.request_closed` means it is gone."
                     example: ASSIGNED
+                payBy:
+                    type: [string, "null"]
+                    description: "With `PENDING_PAYMENT`: the customer has until then. Else null."
+                    format: date-time
+                    example: "2026-12-24T09:22:00.000Z"
                 job:
                     description: "The job. Null with `PENDING_PAYMENT`. Call `getJob` for the address and contacts."
                     anyOf:
@@ -6982,11 +7092,13 @@ components:
                     example: "0482"
                 qrText:
                     type: string
-                    description: Draw exactly this text as a QR code. Works once.
-                    example: example-qr-text
+                    description: "Draw exactly this text as a QR code, unchanged: the same one the Waysdrop app shows. Works once. About 230 characters, so use the low error correction level (L), dark on a white background, and no logo."
+                    pattern: "^v1\\.[A-Za-z0-9_-]{1,400}\\.[A-Za-z0-9_-]{43}$"
+                    maxLength: 512
+                    example: v1.ZXhhbXBsZS1ub3QtYS1yZWFsLWNvZGU.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
                 expiresAt:
                     type: string
-                    description: "The QR stops working then. Ask again for a new one, about every 30 seconds while it is on screen. The digits stay the same."
+                    description: "The QR stops working then, about 45 seconds after you asked. Ask again for a new one, about every 30 seconds while it is on screen. The digits stay the same."
                     format: date-time
                     example: "2026-12-24T09:21:00.000Z"
                 confirmBy:
