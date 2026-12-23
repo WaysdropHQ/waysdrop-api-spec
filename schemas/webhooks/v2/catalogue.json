@@ -322,7 +322,7 @@
       "object": "job",
       "audience": "courier",
       "description": "The state, stops or pay of your job changed, or a request got more time or opened again.",
-      "emittedWhen": "The job or one of its stops moves to another state, stops are added or removed, the pay changes, the deadline of a request moves, or an accepted request is not paid in time and opens again. Not for a change that has its own event (assigned, cancelled, completed).",
+      "emittedWhen": "The job or one of its stops moves to another state, stops are added or removed, the pay changes, the deadline of a request moves, or an accepted request is not paid in time and opens again, or staff decide about the pay of a failed pickup. Not for a change that has its own event (assigned, cancelled, completed).",
       "status": "reserved",
       "schema": "job.changed.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/job.changed.json"
@@ -362,7 +362,7 @@
       "object": "vehicle",
       "audience": "courier",
       "description": "A vehicle changed.",
-      "emittedWhen": "A vehicle is added, changed, approved or refused, given to a rider, taken back or removed.",
+      "emittedWhen": "A vehicle is added, changed, given to a rider, taken back or removed, or Waysdrop staff block it or allow it again.",
       "status": "reserved",
       "schema": "vehicle.updated.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/vehicle.updated.json"

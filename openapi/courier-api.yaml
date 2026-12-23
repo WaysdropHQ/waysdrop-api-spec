@@ -64,7 +64,7 @@ info:
         ## Keys and permissions
         - Send the key in the `api-key` header, from your server only. Never put it in an app or a web page.
         - Only the company's owner can make one, and ticks what it may do (`CourierScope`). A live key also needs a verified company.
-        - No call can withdraw, send or spend money, or see bank details. Finishing a job pays the company as it does in the app.
+        - No call can withdraw, send or spend money, or see bank details. Finishing a job pays the company as it does in the app. Pay for a failed pickup can wait for a check by staff (`failStop`).
         - A merchant or store key does not work here, and a courier key works nowhere else.
 
         ## Always say which rider
@@ -155,11 +155,11 @@ info:
         | `job.request_closed` | None of your riders can take it any more |
         | `job.assigned` | A rider of yours has the job, or it moved to another rider of yours |
         | `job.unassigned` | The job left your company |
-        | `job.changed` | Its state, stops or pay changed, or a request got more time or opened again. Also when a package is collected |
+        | `job.changed` | Its state, stops or pay changed, or a request got more time or opened again. Also when a package is collected, and when staff decide about the pay of a failed pickup |
         | `job.cancelled` | It was cancelled |
         | `job.completed` | It is over: delivered, partly delivered or returned |
         | `rider.updated` | A rider answered an invitation, left, or changed |
-        | `vehicle.updated` | A vehicle or its approval changed |
+        | `vehicle.updated` | A vehicle changed, or Waysdrop staff blocked it or allowed it again |
 
         The owner adds your web address on the courier website and gets a secret for checking signatures. No key can read or change webhook addresses. Answer with any 2xx within 10 seconds, then do your work. The bodies are under `webhooks` in this file.
 
@@ -204,7 +204,7 @@ tags:
 
           **The life of an invitation:** `PENDING`, then `ACTIVE` (accepted), `DECLINED` or `EXPIRED` (after 7 days). An active rider who leaves is `DETACHED`.
     - name: Vehicles
-      description: "Your vehicles and who rides them. A rider needs one that is `AVAILABLE` and `VERIFIED` to get jobs."
+      description: "Your vehicles and who rides them. A vehicle can be used as soon as you add it. A rider needs one that is `AVAILABLE` to get jobs."
     - name: Practice
       description: "Made-up jobs for test keys, so you can run everything alone. A live key gets 403 `TEST_KEY_REQUIRED`."
     - name: Webhooks
@@ -301,7 +301,7 @@ paths:
             description: |
                 Jobs waiting for an answer. Each is listed once, with the riders of yours who can take it (`offers`) and when each offer ends.
 
-                Waysdrop chooses who is asked. A rider is asked only when they are `ACTIVE`, ride a vehicle that is `AVAILABLE` and `VERIFIED`, keep job requests switched on in the app, and sent a position in the last 24 hours (`sendRiderLocations`). **An empty list usually means one of these is missing.**
+                Waysdrop chooses who is asked. A rider is asked only when they are `ACTIVE`, ride a vehicle that is `AVAILABLE`, keep job requests switched on in the app, and sent a position in the last 24 hours (`sendRiderLocations`). **An empty list usually means one of these is missing.**
 
                 A request leaves the list when it is taken, declined, cancelled or out of time. Use the `job.requested` webhook to hear about new ones at once.
 
@@ -573,6 +573,8 @@ paths:
                                                 arrivedAt: null
                                                 completedAt: null
                                                 failedReason: null
+                                                tripPay: null
+                                                tripPayReview: null
                                                 graceEndsAt: null
                                               - id: "0193b2f4-0000-7000-8000-00000000c002"
                                                 kind: DROPOFF
@@ -597,6 +599,8 @@ paths:
                                                 arrivedAt: null
                                                 completedAt: null
                                                 failedReason: null
+                                                tripPay: null
+                                                tripPayReview: null
                                                 graceEndsAt: null
                                           createdAt: "2026-12-24T09:00:00.000Z"
                                           updatedAt: "2026-12-24T09:02:00.000Z"
@@ -765,6 +769,8 @@ paths:
                                           arrivedAt: null
                                           completedAt: null
                                           failedReason: null
+                                          tripPay: null
+                                          tripPayReview: null
                                           graceEndsAt: null
                                         - id: "0193b2f4-0000-7000-8000-00000000c002"
                                           kind: DROPOFF
@@ -797,6 +803,8 @@ paths:
                                           arrivedAt: null
                                           completedAt: null
                                           failedReason: null
+                                          tripPay: null
+                                          tripPayReview: null
                                           graceEndsAt: null
                                     createdAt: "2026-12-24T09:00:00.000Z"
                                     updatedAt: "2026-12-24T09:02:00.000Z"
@@ -1374,6 +1382,7 @@ paths:
                                     returnStopIds: []
                                     skippedStopIds: []
                                     tripPay: null
+                                    tripPayReview: null
                 "400":
                     $ref: "#/components/responses/InvalidWrite"
                 "401":
@@ -1559,6 +1568,7 @@ paths:
                                     returnStopIds: []
                                     skippedStopIds: []
                                     tripPay: null
+                                    tripPayReview: null
                 "400":
                     description: "`IDEMPOTENCY_KEY_INVALID`, `IDEMPOTENCY_KEY_REQUIRED`, `STOPS_INVALID_INPUT`, `VALIDATION_FAILED`"
                     headers:
@@ -2062,6 +2072,7 @@ paths:
                                     returnStopIds: []
                                     skippedStopIds: []
                                     tripPay: null
+                                    tripPayReview: null
                 "400":
                     description: "`IDEMPOTENCY_KEY_INVALID`, `IDEMPOTENCY_KEY_REQUIRED`, `STOPS_INVALID_INPUT`, `VALIDATION_FAILED`"
                     headers:
@@ -2226,6 +2237,12 @@ paths:
 
                 A failed drop-off adds a `RETURN` stop: take the goods back. A failed pickup skips the drop-offs that needed it, and ends the job (`CANCELLED`) when nothing is left. A return can't fail: contact support.
 
+                **Pay for a failed pickup.** The trip can still earn pay. If only your API calls said where the rider was, and the rider's own Waysdrop app did not, staff check the trip before we pay it. We can also check other trips. While they check, `tripPay` is null and `tripPayReview` is:
+                ```
+                { "status": "UNDER_REVIEW", "amount": { "amountMinor": "50000", "currency": "NGN" } }
+                ```
+                You see it in this answer when the pickup fails at once, and always on the stop in `getJob`, also after the job is over. You need to do nothing: `job.changed` comes when it is `APPROVED` (paid, and `tripPay` is filled in) or `REJECTED` (not paid). This check is not needed when the rider had the Waysdrop app open at the pickup.
+
                 **Permission:** `jobs:run`.
 
                 **Errors to handle**
@@ -2311,6 +2328,7 @@ paths:
                                     returnStopIds: []
                                     skippedStopIds: []
                                     tripPay: null
+                                    tripPayReview: null
                 "400":
                     description: "`IDEMPOTENCY_KEY_INVALID`, `IDEMPOTENCY_KEY_REQUIRED`, `STOPS_INVALID_INPUT`, `VALIDATION_FAILED`"
                     headers:
@@ -3582,8 +3600,10 @@ paths:
             description: |
                 1. `listVehicleTypes` for the type's id.
                 2. `uploadVehiclePhoto` for the `imageUrl`.
-                3. Call this. The same check as in the app applies: read `approval`. Only `VERIFIED` vehicles get jobs, and `vehicle.updated` tells you when it changes.
-                4. Give it to a rider with `updateVehicle`.
+                3. Call this. The vehicle is ready at once, as in the app.
+                4. Give it to a rider with `updateVehicle`. With `status: AVAILABLE` it can get jobs straight away.
+
+                Waysdrop staff can block a vehicle later: `approval` is then `UNVERIFIED`, and it gets no new jobs until they allow it again.
 
                 Papers (insurance, licences) are added in the app for now.
 
@@ -4025,7 +4045,7 @@ paths:
                 scope: Per key.
             summary: Change a vehicle or its rider
             description: |
-                Send only what changes. `riderId` gives it to a rider, null takes it back. Its rider and status can't change while it is on a job. The type can't change: remove it and add the right one.
+                Send only what changes. `riderId` gives it to a rider, null takes it back. Its rider and status can't change while it is on a job. The type can't change: remove it and add the right one. The change counts at once.
 
                 **Permission:** `vehicles:manage`.
 
@@ -4367,7 +4387,7 @@ webhooks:
             operationId: onJobChanged
             tags: [Webhooks]
             summary: "The state, stops or pay of your job changed, or a request got more time or opened again."
-            description: "Sent when: the job or one of its stops moves to another state, stops are added or removed, the pay changes, the deadline of a request moves, or an accepted request is not paid in time and opens again. Not for a change that has its own event (assigned, cancelled, completed)."
+            description: "Sent when: the job or one of its stops moves to another state, stops are added or removed, the pay changes, the deadline of a request moves, or an accepted request is not paid in time and opens again, or staff decide about the pay of a failed pickup. Not for a change that has its own event (assigned, cancelled, completed)."
             security: []
             requestBody:
                 required: true
@@ -4443,7 +4463,7 @@ webhooks:
             operationId: onVehicleUpdated
             tags: [Webhooks]
             summary: A vehicle changed.
-            description: "Sent when: a vehicle is added, changed, approved or refused, given to a rider, taken back or removed."
+            description: "Sent when: a vehicle is added, changed, given to a rider, taken back or removed, or Waysdrop staff block it or allow it again."
             security: []
             requestBody:
                 required: true
@@ -5602,12 +5622,11 @@ components:
         VehicleApproval:
             type: string
             description: |
-                Waysdrop's check of the vehicle. You can't set it.
+                Whether Waysdrop allows the vehicle. You can't set it. A vehicle you add is `VERIFIED` at once, and changing it does not alter this.
 
-                - `PENDING`: waiting for the check; gets no jobs
-                - `VERIFIED`: approved; gets jobs
-                - `UNVERIFIED`: not approved; gets no jobs. Do: fix it in the app or contact support
-            enum: [PENDING, VERIFIED, UNVERIFIED]
+                - `VERIFIED`: allowed; it can get jobs
+                - `UNVERIFIED`: Waysdrop staff blocked it. It gets no new jobs until they allow it again. Do: contact support
+            enum: [VERIFIED, UNVERIFIED]
         JobAction:
             type: string
             description: |
@@ -5693,7 +5712,7 @@ components:
                 - `PROFILE_NOT_ACTIVE`: their account is not active
                 - `ACCOUNT_NOT_IN_GOOD_STANDING`: they or the company are suspended or not verified
                 - `MATCHING_OFF`: they switched job requests off in the app
-                - `NO_ELIGIBLE_VEHICLE`: no approved, available vehicle of a type the job allows
+                - `NO_ELIGIBLE_VEHICLE`: no vehicle that is `AVAILABLE`, not blocked, and of a type the job allows
                 - `PAPERS_EXPIRED`: a vehicle paper is past its date
                 - `MISSING_PACKAGE_TYPES`: they do not carry this kind of goods
                 - `PAY_ON_DELIVERY_OFF`: they cannot take pay-on-delivery jobs
@@ -6434,6 +6453,26 @@ components:
                     type: string
                     description: Its type.
                     example: Documents
+        TripPayReviewStatus:
+            type: string
+            description: |
+                Where the check of the trip pay is.
+
+                - `UNDER_REVIEW`: staff are checking it; nothing is paid yet. Next: `APPROVED` or `REJECTED`. Do: nothing, wait for `job.changed`
+                - `APPROVED`: final. It was paid to your company
+                - `REJECTED`: final. It is not paid. Contact support if you have a question
+            enum: [UNDER_REVIEW, APPROVED, REJECTED]
+        TripPayReview:
+            type: object
+            description: The check of the pay for a failed pickup.
+            required: [status, amount]
+            properties:
+                status:
+                    $ref: "#/components/schemas/TripPayReviewStatus"
+                    description: Where the check is.
+                amount:
+                    $ref: "#/components/schemas/MoneyWire"
+                    description: "What your company gets if it is approved, after commission."
         JobStop:
             type: object
             description: One stop of a job.
@@ -6453,6 +6492,8 @@ components:
                 - arrivedAt
                 - completedAt
                 - failedReason
+                - tripPay
+                - tripPayReview
                 - graceEndsAt
             properties:
                 id:
@@ -6523,6 +6564,16 @@ components:
                     description: "Why it failed. Null unless it failed, or while `graceEndsAt` runs."
                     anyOf:
                         - $ref: "#/components/schemas/StopFailReason"
+                        - type: "null"
+                tripPay:
+                    description: "What the trip to this failed pickup earns, after commission. Null when it earns nothing, while staff check it, and when they reject it."
+                    anyOf:
+                        - $ref: "#/components/schemas/MoneyWire"
+                        - type: "null"
+                tripPayReview:
+                    description: "Set when Waysdrop staff check that pay first. It stays here after the job is over. Null: no check."
+                    anyOf:
+                        - $ref: "#/components/schemas/TripPayReview"
                         - type: "null"
                 graceEndsAt:
                     type: [string, "null"]
@@ -7041,7 +7092,7 @@ components:
         StopActionResult:
             type: object
             description: What the action did.
-            required: [stopId, job, returnStopIds, skippedStopIds, tripPay]
+            required: [stopId, job, returnStopIds, skippedStopIds, tripPay, tripPayReview]
             properties:
                 stopId:
                     type: string
@@ -7066,9 +7117,14 @@ components:
                         type: string
                         format: uuid
                 tripPay:
-                    description: "What the trip to a failed pickup earns, before commission. Null otherwise, and while staff check it."
+                    description: "What the trip to a failed pickup earns, after commission. Null when it earns nothing, while staff check it, and when they reject it."
                     anyOf:
                         - $ref: "#/components/schemas/MoneyWire"
+                        - type: "null"
+                tripPayReview:
+                    description: "Set when Waysdrop staff check the trip pay of a failed pickup before paying it. Null: no check."
+                    anyOf:
+                        - $ref: "#/components/schemas/TripPayReview"
                         - type: "null"
         PickupCode:
             type: object
@@ -7459,7 +7515,7 @@ components:
                     description: Whether it can work.
                 approval:
                     $ref: "#/components/schemas/VehicleApproval"
-                    description: "Waysdrop's check."
+                    description: "`VERIFIED` unless Waysdrop staff blocked it."
                 registrationNumber:
                     type: [string, "null"]
                     description: Number plate. Null when not given.

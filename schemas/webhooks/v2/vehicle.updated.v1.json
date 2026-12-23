@@ -106,11 +106,10 @@
         },
         "approval": {
           "enum": [
-            "PENDING",
             "VERIFIED",
             "UNVERIFIED"
           ],
-          "description": "Waysdrop's check."
+          "description": "VERIFIED unless Waysdrop staff blocked it (UNVERIFIED)."
         },
         "riderId": {
           "anyOf": [

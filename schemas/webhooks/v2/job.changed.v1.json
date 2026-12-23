@@ -95,9 +95,13 @@
             "ASSIGNING",
             "PACKAGE_ASSIGNED",
             "PACKAGE_COLLECTED",
-            "IN_TRANSIT"
+            "IN_TRANSIT",
+            "DELIVERED",
+            "PARTIALLY_DELIVERED",
+            "RETURNED",
+            "CANCELLED"
           ],
-          "description": "Where the job is now. ASSIGNING: still a request."
+          "description": "Where the job is now. ASSIGNING: still a request. A final state comes here only with TRIP_PAY_REVIEW."
         },
         "riderId": {
           "anyOf": [
@@ -119,10 +123,11 @@
               "STOPS",
               "PAY",
               "EXPIRES_AT",
-              "PAYMENT_MISSED"
+              "PAYMENT_MISSED",
+              "TRIP_PAY_REVIEW"
             ]
           },
-          "description": "What changed. For PAY, read the job. PAYMENT_MISSED: you accepted, the customer did not pay in time, and the request is open again.",
+          "description": "What changed. For PAY, read the job. PAYMENT_MISSED: you accepted, the customer did not pay in time, and the request is open again. TRIP_PAY_REVIEW: staff decided about the pay of a failed pickup; read the job. This one can come after the job is over.",
           "minItems": 1,
           "uniqueItems": true
         },
