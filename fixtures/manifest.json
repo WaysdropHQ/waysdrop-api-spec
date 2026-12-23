@@ -28,6 +28,21 @@
     },
     {
       "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/StorePriceOffersSummary",
+      "at": "/storeSummary"
+    },
+    {
+      "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/StorePriceOfferCategories",
+      "at": "/storeCategories"
+    },
+    {
+      "fixture": "fixtures/price-offers.json",
+      "schema": "schemas/responses.json#/$defs/StoreProductsOffersResult",
+      "at": "/productsOffersResult"
+    },
+    {
+      "fixture": "fixtures/price-offers.json",
       "schema": "schemas/responses.json#/$defs/CheckoutLinePriceOfferFields",
       "at": "/checkoutLine"
     },

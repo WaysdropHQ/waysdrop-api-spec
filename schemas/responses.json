@@ -1090,9 +1090,58 @@
                             "COUNTER",
                             "DECLINE",
                             "WITHDRAW",
+                            "BUY_NOW",
                             "ADD_TO_CART"
                         ]
                     }
+                },
+                "checkoutOrderId": {
+                    "description": "The accepted price is in this unfinished order: finish or cancel it first.",
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "uuid"
+                },
+                "tryAgain": {
+                    "description": "Ended offers: whether another may be made on this item, and from when. Null while open, once used and when the product is gone.",
+                    "anyOf": [
+                        {
+                            "type": "object",
+                            "properties": {
+                                "allowed": {
+                                    "type": "boolean"
+                                },
+                                "from": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "format": "date-time"
+                                },
+                                "reason": {
+                                    "description": "A PriceOfferLimitCode, ALREADY_OPEN or NOT_OFFERED; null when allowed.",
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "left": {
+                                    "description": "Tries left today on this product.",
+                                    "type": "integer",
+                                    "minimum": 0
+                                }
+                            },
+                            "required": [
+                                "allowed",
+                                "from",
+                                "reason"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 },
                 "history": {
                     "type": "array",
@@ -1162,6 +1211,26 @@
                     ]
                 },
                 "customerLastYouGet": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "customerLastTotal": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/PriceOfferMoney"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "customerLastYouGetTotal": {
                     "anyOf": [
                         {
                             "$ref": "#/$defs/PriceOfferMoney"
@@ -1246,7 +1315,7 @@
                     ]
                 },
                 "counterRange": {
-                    "description": "A counter is sent as what the store gets (`youGetMinor`), inside this range.",
+                    "description": "The one counter this store may make: send `customerPaysMinor` inside minCustomerPays to maxCustomerPays (or, older, `youGetMinor` inside the other two). Null when it can't.",
                     "anyOf": [
                         {
                             "type": "object",
@@ -1255,6 +1324,12 @@
                                     "$ref": "#/$defs/PriceOfferMoney"
                                 },
                                 "maxYouGet": {
+                                    "$ref": "#/$defs/PriceOfferMoney"
+                                },
+                                "minCustomerPays": {
+                                    "$ref": "#/$defs/PriceOfferMoney"
+                                },
+                                "maxCustomerPays": {
                                     "$ref": "#/$defs/PriceOfferMoney"
                                 }
                             },
@@ -1267,6 +1342,45 @@
                             "type": "null"
                         }
                     ]
+                },
+                "fee": {
+                    "$ref": "#/$defs/PriceOfferFee"
+                },
+                "answeredBy": {
+                    "description": "Who on this store's team last answered it. Null when nobody did, \"Answer for me\" did, or they are not on the team now. Never sent to the customer.",
+                    "anyOf": [
+                        {
+                            "type": "object",
+                            "properties": {
+                                "name": {
+                                    "type": "string"
+                                },
+                                "action": {
+                                    "type": "string",
+                                    "enum": [
+                                        "ACCEPT",
+                                        "COUNTER",
+                                        "DECLINE"
+                                    ]
+                                },
+                                "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                }
+                            },
+                            "required": [
+                                "name",
+                                "action",
+                                "at"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "canCounter": {
+                    "type": "boolean"
                 },
                 "actions": {
                     "type": "array",
@@ -1335,6 +1449,130 @@
                 "actions",
                 "history",
                 "createdAt"
+            ]
+        },
+        "PriceOfferFee": {
+            "description": "The fee terms frozen on an offer, enough to show \"You get\" while a price is typed. fee(g) = max(floor((g * rateBps + 5000) / 10000), minFeeMinor). youGet = the largest whole g, at least 1, with g + fee(g) <= the typed price; the customer then pays g + fee(g): the typed price, or 1 minor unit less when it can't be split exactly. Integer arithmetic only, wider than 53 bits. A preview: the server's answer is the truth.",
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "$ref": "enums.json#/definitions/PriceOfferCommissionMode"
+                },
+                "rateBps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000
+                },
+                "minFeeMinor": {
+                    "type": "string",
+                    "pattern": "^\\d+$"
+                }
+            },
+            "required": [
+                "mode",
+                "rateBps",
+                "minFeeMinor"
+            ]
+        },
+        "StorePriceOffersSummary": {
+            "description": "Answer of `GET /v2/store/price-offers/summary`: the counts of the TO_ANSWER and WITH_CUSTOMER tabs and the first deadline to answer.",
+            "type": "object",
+            "properties": {
+                "toAnswer": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "withCustomer": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "firstReplyBy": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "date-time"
+                }
+            },
+            "required": [
+                "toAnswer",
+                "withCustomer",
+                "firstReplyBy"
+            ]
+        },
+        "StorePriceOfferCategories": {
+            "description": "Answer of `GET /v2/store/price-offer-settings/categories`: the store's main categories, biggest first, over the products the bulk switch covers (drafts included). Products with no category count in the totals only. `onDeal`: no offers on these until the deal ends.",
+            "type": "object",
+            "properties": {
+                "products": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "takingOffers": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            },
+                            "products": {
+                                "type": "integer",
+                                "minimum": 0
+                            },
+                            "takingOffers": {
+                                "type": "integer",
+                                "minimum": 0
+                            },
+                            "onDeal": {
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "products",
+                            "takingOffers",
+                            "onDeal"
+                        ]
+                    }
+                }
+            },
+            "required": [
+                "products",
+                "takingOffers",
+                "categories"
+            ]
+        },
+        "StoreProductsOffersResult": {
+            "description": "Answer of `PUT /v2/store/price-offer-settings/products`. `skipped`: products that can't take offers (no price entered in a currency).",
+            "type": "object",
+            "properties": {
+                "changed": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "alreadySet": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "skipped": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "storeTakesOffers": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "changed",
+                "alreadySet",
+                "skipped",
+                "storeTakesOffers"
             ]
         },
         "PriceOfferPage": {
@@ -1466,6 +1704,32 @@
                 },
                 "holdHours": {
                     "type": "number"
+                },
+                "triesLeft": {
+                    "description": "Offers the buyer can still make on this product today, after every daily limit. With 0 left, `from` is when the next one opens (null: when they close an open offer).",
+                    "type": "object",
+                    "properties": {
+                        "left": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "max": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "from": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "date-time"
+                        }
+                    },
+                    "required": [
+                        "left",
+                        "max",
+                        "from"
+                    ]
                 }
             },
             "required": [

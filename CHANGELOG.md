@@ -1,5 +1,15 @@
 # Changelog
 
+## Price offers, phase 2 (2026-12-23)
+
+- **Who:** first-party clients (app, store and customer sites). Additive; no partner route changes. A client treats a missing new field as "not known" and hides that part; it never guesses a figure.
+
+1. **The store counters with what the customer pays:** `POST /v2/store/price-offers/{offerId}/counter` takes exactly one of `customerPaysMinor` (what the customer pays per unit) or `youGetMinor` (deprecated: what the store gets, kept until no client sends it). Both or neither is 400. `StorePriceOffer` gains `fee` (`PriceOfferFee`, with the rounding rule), and `counterRange` its `minCustomerPays` and `maxCustomerPays`. A price that can't be split exactly makes the customer pay 1 minor unit less, never more.
+2. **The store's tabs:** `GET /v2/store/price-offers?view=TO_ANSWER|WITH_CUSTOMER|CLOSED` (the first two soonest deadline first, closed ones newest first; `status` still works, not together with `view`). `GET /v2/store/price-offers/summary` (`StorePriceOffersSummary`), with the list's permission. `StorePriceOffer.answeredBy` names the teammate who answered.
+3. **Take offers:** `GET /v2/store/price-offer-settings/categories` (`StorePriceOfferCategories`) and `PUT /v2/store/price-offer-settings/products` (`{ acceptsOffers, category?, subCategory?, subSubCategory?, storeTakesOffers? }`, `StoreProductsOffersResult`), both `Products.Manage`.
+4. **The buyer:** `PriceOfferBounds.triesLeft` and `CustomerPriceOffer.tryAgain` (with `left`). `GET /v2/price-offers/{offerId}/similar` answers `{ items }`: up to 10 discovery product cards priced near what they offered, in the offer's currency; their own offers only (404 otherwise).
+5. **Notices:** titles and bodies follow the new design. Reminders go 1 hour before an answer is due and 2 hours before a held price ends. An offer on a product that can no longer be bought ends as CANCELLED. `metadata` keeps its field names.
+
 ## Store holidays and "ask this courier first" (2026-12-21)
 
 - **Who:** partners using the Storefront API (additive fields) and the first-party store app (new routes). Nothing removed.
