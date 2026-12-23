@@ -267,6 +267,15 @@
       "status": "emitted",
       "schema": "store.updated.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/store.updated.json"
+    },
+    {
+      "type": "price_offer.updated",
+      "object": "price_offer",
+      "description": "A price offer at your store was made, countered, accepted, declined, withdrawn or used, or it ended.",
+      "emittedWhen": "With each change, in its transaction (never merged). Not when an unpaid order is cancelled and lets the agreed price go.",
+      "status": "emitted",
+      "schema": "price_offer.updated.v1.json",
+      "fixture": "../../../fixtures/webhooks/v2/price_offer.updated.json"
     }
   ]
 }

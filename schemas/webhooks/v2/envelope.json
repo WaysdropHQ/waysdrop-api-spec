@@ -81,7 +81,8 @@
                 "product",
                 "inventory",
                 "offer",
-                "store"
+                "store",
+                "price_offer"
               ]
             },
             "id": {
@@ -130,7 +131,8 @@
         "product.deleted",
         "inventory.updated",
         "offer.updated",
-        "store.updated"
+        "store.updated",
+        "price_offer.updated"
       ]
     }
   }

@@ -2379,7 +2379,7 @@ paths:
             tags: [Storefront]
             operationId: quoteStorefrontBag
             x-billable: false
-            x-error-codes: [ADDRESS_PIN_MISMATCH, DELIVERY_OPTIONS_INVALID, ITEM_REQUIRED, PICKUP_BRANCH_MISMATCH, PRODUCT_NOT_FOUND, PROMO_RATE_LIMITED, QUOTE_RATE_LIMITED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [ADDRESS_PIN_MISMATCH, DELIVERY_OPTIONS_INVALID, ITEM_REQUIRED, PICKUP_BRANCH_MISMATCH, PRICE_OFFER_NOT_FOUND, PRODUCT_NOT_FOUND, PROMO_RATE_LIMITED, QUOTE_RATE_LIMITED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING]
             x-rate-limit:
                 limit: 120
                 windowSeconds: 60
@@ -2405,6 +2405,12 @@ paths:
                 first-order offers, Waysdrop promo codes and vouchers) work only in the Waysdrop app: such a code comes back
                 in `refusedCodes` with `reasonCode` `STORE_FUNDED_ONLY`. With a shopper token (optional), offers the
                 shopper qualifies for are included (for example `PAST_BUYERS`).
+
+                **An agreed price.** An item with a `priceOfferId` is priced at that offer's agreed price and needs the shopper
+                token (401 `SHOPPER_TOKEN_INVALID` without one). One that is not this shopper's at this store is 404
+                `PRICE_OFFER_NOT_FOUND` with `details.item`. One that cannot be used now gives `orderable: false` and
+                `PRICE_OFFER_UNAVAILABLE` on the line with a `reason`, never the full price as if nothing happened. If the item
+                now costs less, the shopper pays the lower price and keeps the offer (`priceSource` is not `PRICE_OFFER`).
 
                 **A store that cannot trade** (suspended by Waysdrop or switched off) is 403 `STORE_NOT_TRADING`. A store set
                 to "Unavailable" still quotes, with `STORE_UNAVAILABLE` on its lines and `orderable: false`.
@@ -2624,12 +2630,494 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+    /api/stores/{storeId}/price-offers:
+        get:
+            tags: [Storefront]
+            operationId: listStorefrontPriceOffers
+            x-billable: false
+            x-error-codes: [INVALID_CURSOR, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND]
+            x-rate-limit:
+                limit: 120
+                windowSeconds: 60
+                scope: Per route, keyed on the client IP for API-key callers.
+            summary: The shopper's price offers at this store
+            description: |
+                Newest first (keyset page), those the shopper made in the Waysdrop app included. Works with any sign-in, and while
+                the store cannot trade.
+
+                **Errors:** 400 `INVALID_CURSOR`; 401 `SHOPPER_TOKEN_INVALID`; 404 `STORE_NOT_FOUND`; auth as `createOrUpdatePackage`.
+            security:
+                - ApiKeyAuth: []
+                  ShopperToken: []
+            parameters:
+                - $ref: "#/components/parameters/StoreId"
+                - $ref: "#/components/parameters/PageLimit"
+                - $ref: "#/components/parameters/PageCursor"
+            responses:
+                "200":
+                    description: Price offers
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/ApiSuccessResponse"
+                                    - type: object
+                                      required: [data]
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/StorefrontPriceOfferPage"
+                "400":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "401":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "402":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "403":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "404":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "429":
+                    $ref: "#/components/responses/ErrorEnvelope"
+        post:
+            tags: [Storefront]
+            operationId: makeStorefrontPriceOffer
+            x-billable: false
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, ITEM_REQUIRED, PHONE_REQUIRED, PRICE_OFFER_LIMIT, PRICE_OFFER_REFUSED, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-rate-limit:
+                limit: 60
+                windowSeconds: 60
+                scope: Per route, keyed on the client IP for API-key callers.
+            summary: Offer the store a price for an item
+            description: |
+                Offers the store `unitPriceMinor` for **one** of an item whose `takesPriceOffers` is true. The price the two sides agree
+                is for exactly this variant, options and quantity. Ask `getStorefrontPriceOfferBounds` first for what may be offered.
+                The store answers in Waysdrop, never through this API: read the offer again, or subscribe to `price_offer.updated`.
+                The store may have set an automatic answer, so the offer can come back already answered.
+
+                **Needs** a phone sign-in (403 `PHONE_REQUIRED` otherwise) and an `Idempotency-Key`: a retry with the same key and
+                body returns the first answer.
+
+                **Errors:** 401 `SHOPPER_TOKEN_INVALID`; 403 `PHONE_REQUIRED`, `STORE_NOT_TRADING`; 404 `STORE_NOT_FOUND`,
+                `PRODUCT_NOT_FOUND`; 409 `PRICE_OFFER_UNAVAILABLE` (`details.reason`), `PRICE_OFFER_REFUSED` (`details.reason`; also
+                422 for a price out of range); 422 `ITEM_REQUIRED`; 429 `PRICE_OFFER_LIMIT` (`details.limit`); the idempotency codes;
+                auth as `createOrUpdatePackage`.
+            security:
+                - ApiKeyAuth: []
+                  ShopperToken: []
+            parameters:
+                - $ref: "#/components/parameters/StoreId"
+                - $ref: "#/components/parameters/IdempotencyKey"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/StorefrontMakePriceOfferRequest"
+            responses:
+                "201":
+                    description: Price offer made (or the one this key already made)
+                    headers:
+                        Idempotent-Replayed:
+                            $ref: "#/components/headers/IdempotentReplayed"
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/ApiSuccessResponse"
+                                    - type: object
+                                      required: [data]
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/StorefrontPriceOffer"
+                "400":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "401":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "402":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "403":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "404":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "409":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "422":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "429":
+                    $ref: "#/components/responses/ErrorEnvelope"
+    /api/stores/{storeId}/price-offers/bounds:
+        get:
+            tags: [Storefront]
+            operationId: getStorefrontPriceOfferBounds
+            x-billable: false
+            x-error-codes: [ITEM_REQUIRED, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-rate-limit:
+                limit: 120
+                windowSeconds: 60
+                scope: Per route, keyed on the client IP for API-key callers.
+            summary: The prices the shopper may offer for an item
+            description: |
+                The lowest and highest price for one, the step between prices, the offers the shopper has left today and how long each
+                side gets to answer. The minimum is Waysdrop's rule for every store, never the store's own lowest price.
+
+                Send `variantId`, or `productId` for a product without variants.
+
+                **Errors:** 400 validation; 401 `SHOPPER_TOKEN_INVALID`; 403 `STORE_NOT_TRADING`; 404 `STORE_NOT_FOUND`,
+                `PRODUCT_NOT_FOUND`; 409 `PRICE_OFFER_UNAVAILABLE` (`details.reason`); 422 `ITEM_REQUIRED`; auth as `createOrUpdatePackage`.
+            security:
+                - ApiKeyAuth: []
+                  ShopperToken: []
+            parameters:
+                - $ref: "#/components/parameters/StoreId"
+                - name: variantId
+                  in: query
+                  required: false
+                  schema:
+                      type: string
+                      format: uuid
+                - name: productId
+                  in: query
+                  required: false
+                  schema:
+                      type: string
+                      format: uuid
+                - name: quantity
+                  in: query
+                  required: true
+                  schema:
+                      type: integer
+                      minimum: 1
+                      maximum: 999
+            responses:
+                "200":
+                    description: Price offer bounds
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/ApiSuccessResponse"
+                                    - type: object
+                                      required: [data]
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/StorefrontPriceOfferBounds"
+                "400":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "401":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "402":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "403":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "404":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "409":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "422":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "429":
+                    $ref: "#/components/responses/ErrorEnvelope"
+    /api/stores/{storeId}/price-offers/{offerId}:
+        get:
+            tags: [Storefront]
+            operationId: getStorefrontPriceOffer
+            x-billable: false
+            x-error-codes: [PRICE_OFFER_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND]
+            x-rate-limit:
+                limit: 120
+                windowSeconds: 60
+                scope: Per route, keyed on the client IP for API-key callers.
+            summary: One price offer
+            description: |
+                `actions` says what the shopper can do now. `canOrder: true`: send `priceOfferId` with the item to `quoteStorefrontBag`
+                and `createStorefrontOrder` before `holdUntil`. While an unpaid order holds the price, `canOrder` is false and `orderId`
+                names that order.
+
+                Only this shopper's offers at this store: anything else is 404 `PRICE_OFFER_NOT_FOUND`, the same as an id that does not
+                exist. Works with any sign-in, and while the store cannot trade.
+
+                **Errors:** 401 `SHOPPER_TOKEN_INVALID`; 404 `PRICE_OFFER_NOT_FOUND`, `STORE_NOT_FOUND`; auth as `createOrUpdatePackage`.
+            security:
+                - ApiKeyAuth: []
+                  ShopperToken: []
+            parameters:
+                - $ref: "#/components/parameters/StoreId"
+                - $ref: "#/components/parameters/PriceOfferId"
+            responses:
+                "200":
+                    description: Price offer
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/ApiSuccessResponse"
+                                    - type: object
+                                      required: [data]
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/StorefrontPriceOffer"
+                "400":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "401":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "402":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "403":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "404":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "429":
+                    $ref: "#/components/responses/ErrorEnvelope"
+    /api/stores/{storeId}/price-offers/{offerId}/accept:
+        post:
+            tags: [Storefront]
+            operationId: acceptStorefrontPriceOffer
+            x-billable: false
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-rate-limit:
+                limit: 60
+                windowSeconds: 60
+                scope: Per route, keyed on the client IP for API-key callers.
+            summary: Accept the store's price
+            description: |
+                Agrees to `storeLastPrice`. The price is held until `holdUntil`. Only when `actions` lists `ACCEPT`.
+
+                **Needs** a phone sign-in and an `Idempotency-Key`.
+
+                **Errors:** 401 `SHOPPER_TOKEN_INVALID`; 403 `PHONE_REQUIRED`, `STORE_NOT_TRADING`; 404 `PRICE_OFFER_NOT_FOUND`,
+                `STORE_NOT_FOUND`; 409 `PRICE_OFFER_CHANGED` (it moved first: read it again), `PRICE_OFFER_REFUSED` (`details.reason`;
+                400 or 422 for a bad amount, reason or note); the idempotency codes; auth as `createOrUpdatePackage`.
+            security:
+                - ApiKeyAuth: []
+                  ShopperToken: []
+            parameters:
+                - $ref: "#/components/parameters/StoreId"
+                - $ref: "#/components/parameters/PriceOfferId"
+                - $ref: "#/components/parameters/IdempotencyKey"
+            responses:
+                "200":
+                    description: The price offer after the move
+                    headers:
+                        Idempotent-Replayed:
+                            $ref: "#/components/headers/IdempotentReplayed"
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/ApiSuccessResponse"
+                                    - type: object
+                                      required: [data]
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/StorefrontPriceOffer"
+                "400":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "401":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "402":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "403":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "404":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "409":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "422":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "429":
+                    $ref: "#/components/responses/ErrorEnvelope"
+    /api/stores/{storeId}/price-offers/{offerId}/counter:
+        post:
+            tags: [Storefront]
+            operationId: counterStorefrontPriceOffer
+            x-billable: false
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-rate-limit:
+                limit: 60
+                windowSeconds: 60
+                scope: Per route, keyed on the client IP for API-key callers.
+            summary: Answer the store with another price
+            description: |
+                `unitPriceMinor` must be within `counterRange`. The store then accepts or declines. Only when `actions` lists `COUNTER`.
+
+                **Needs** a phone sign-in and an `Idempotency-Key`.
+
+                **Errors:** 401 `SHOPPER_TOKEN_INVALID`; 403 `PHONE_REQUIRED`, `STORE_NOT_TRADING`; 404 `PRICE_OFFER_NOT_FOUND`,
+                `STORE_NOT_FOUND`; 409 `PRICE_OFFER_CHANGED` (it moved first: read it again), `PRICE_OFFER_REFUSED` (`details.reason`;
+                400 or 422 for a bad amount, reason or note); the idempotency codes; auth as `createOrUpdatePackage`.
+            security:
+                - ApiKeyAuth: []
+                  ShopperToken: []
+            parameters:
+                - $ref: "#/components/parameters/StoreId"
+                - $ref: "#/components/parameters/PriceOfferId"
+                - $ref: "#/components/parameters/IdempotencyKey"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/StorefrontCounterPriceOfferRequest"
+            responses:
+                "200":
+                    description: The price offer after the move
+                    headers:
+                        Idempotent-Replayed:
+                            $ref: "#/components/headers/IdempotentReplayed"
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/ApiSuccessResponse"
+                                    - type: object
+                                      required: [data]
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/StorefrontPriceOffer"
+                "400":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "401":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "402":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "403":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "404":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "409":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "422":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "429":
+                    $ref: "#/components/responses/ErrorEnvelope"
+    /api/stores/{storeId}/price-offers/{offerId}/decline:
+        post:
+            tags: [Storefront]
+            operationId: declineStorefrontPriceOffer
+            x-billable: false
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-rate-limit:
+                limit: 60
+                windowSeconds: 60
+                scope: Per route, keyed on the client IP for API-key callers.
+            summary: Decline the store's price
+            description: |
+                Ends the offer. `reason` and `note` are optional (send `{}` with neither); a `note` needs a `reason`. Only when `actions` lists `DECLINE`.
+
+                **Needs** a phone sign-in and an `Idempotency-Key`.
+
+                **Errors:** 401 `SHOPPER_TOKEN_INVALID`; 403 `PHONE_REQUIRED`, `STORE_NOT_TRADING`; 404 `PRICE_OFFER_NOT_FOUND`,
+                `STORE_NOT_FOUND`; 409 `PRICE_OFFER_CHANGED` (it moved first: read it again), `PRICE_OFFER_REFUSED` (`details.reason`;
+                400 or 422 for a bad amount, reason or note); the idempotency codes; auth as `createOrUpdatePackage`.
+            security:
+                - ApiKeyAuth: []
+                  ShopperToken: []
+            parameters:
+                - $ref: "#/components/parameters/StoreId"
+                - $ref: "#/components/parameters/PriceOfferId"
+                - $ref: "#/components/parameters/IdempotencyKey"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/StorefrontDeclinePriceOfferRequest"
+            responses:
+                "200":
+                    description: The price offer after the move
+                    headers:
+                        Idempotent-Replayed:
+                            $ref: "#/components/headers/IdempotentReplayed"
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/ApiSuccessResponse"
+                                    - type: object
+                                      required: [data]
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/StorefrontPriceOffer"
+                "400":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "401":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "402":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "403":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "404":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "409":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "422":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "429":
+                    $ref: "#/components/responses/ErrorEnvelope"
+    /api/stores/{storeId}/price-offers/{offerId}/withdraw:
+        post:
+            tags: [Storefront]
+            operationId: withdrawStorefrontPriceOffer
+            x-billable: false
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-rate-limit:
+                limit: 60
+                windowSeconds: 60
+                scope: Per route, keyed on the client IP for API-key callers.
+            summary: Take the offer back
+            description: |
+                Ends an offer the store has not answered, or gives up an agreed price no order holds. Only when `actions` lists `WITHDRAW`.
+
+                **Needs** a phone sign-in and an `Idempotency-Key`.
+
+                **Errors:** 401 `SHOPPER_TOKEN_INVALID`; 403 `PHONE_REQUIRED`, `STORE_NOT_TRADING`; 404 `PRICE_OFFER_NOT_FOUND`,
+                `STORE_NOT_FOUND`; 409 `PRICE_OFFER_CHANGED` (it moved first: read it again), `PRICE_OFFER_REFUSED` (`details.reason`;
+                400 or 422 for a bad amount, reason or note); the idempotency codes; auth as `createOrUpdatePackage`.
+            security:
+                - ApiKeyAuth: []
+                  ShopperToken: []
+            parameters:
+                - $ref: "#/components/parameters/StoreId"
+                - $ref: "#/components/parameters/PriceOfferId"
+                - $ref: "#/components/parameters/IdempotencyKey"
+            responses:
+                "200":
+                    description: The price offer after the move
+                    headers:
+                        Idempotent-Replayed:
+                            $ref: "#/components/headers/IdempotentReplayed"
+                    content:
+                        application/json:
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/ApiSuccessResponse"
+                                    - type: object
+                                      required: [data]
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/StorefrontPriceOffer"
+                "400":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "401":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "402":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "403":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "404":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "409":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "422":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "429":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/stores/{storeId}/orders:
         post:
             tags: [Storefront]
             operationId: createStorefrontOrder
             x-billable: true
-            x-error-codes: [ADDRESS_PIN_MISMATCH, ADDRESS_REQUIRED, DELIVERY_OPTIONS_INVALID, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_STOCK, ITEM_REQUIRED, PAYMENT_START_FAILED, PAYMENT_UNAVAILABLE, PHONE_REQUIRED, PICKUP_BRANCH_MISMATCH, POD_UNAVAILABLE, PRODUCT_NOT_FOUND, PROMO_RATE_LIMITED, RETURN_URL_NOT_ALLOWED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, TOTAL_CHANGED]
+            x-error-codes: [ADDRESS_PIN_MISMATCH, ADDRESS_REQUIRED, DELIVERY_OPTIONS_INVALID, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_STOCK, ITEM_REQUIRED, PAYMENT_START_FAILED, PAYMENT_UNAVAILABLE, PHONE_REQUIRED, PICKUP_BRANCH_MISMATCH, POD_UNAVAILABLE, PRICE_OFFER_IN_USE, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, PROMO_RATE_LIMITED, RETURN_URL_NOT_ALLOWED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, TOTAL_CHANGED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -2654,6 +3142,9 @@ paths:
                 - `payOnDelivery: true` works only when every shipment of the quote has `payOnDelivery.available`
                   (422 `POD_UNAVAILABLE` otherwise).
                 - Delivery needs `delivery.address` (422 `ADDRESS_REQUIRED`).
+                - An item with a `priceOfferId` is sold at the agreed price or not at all: 409 `PRICE_OFFER_UNAVAILABLE`
+                  (`details.item`, `details.reason`) or `PRICE_OFFER_IN_USE`, and nothing is placed. The unpaid order holds
+                  the price; if it is cancelled the price is free again.
 
                 Send the shopper to `paymentUrl`. **Stock is held for 30 minutes** (`payBefore`); an order not paid by then
                 is cancelled and its stock goes back on sale. Items sold by different branches become one order each, paid
@@ -3880,6 +4371,13 @@ components:
             in: path
             required: true
             description: A branch of the store, or the store's own id for its main address.
+            schema:
+                type: string
+                format: uuid
+        PriceOfferId:
+            name: offerId
+            in: path
+            required: true
             schema:
                 type: string
                 format: uuid
@@ -7352,7 +7850,7 @@ components:
                         type: string
         StorefrontProduct:
             type: object
-            required: [id, slug, name, sku, description, images, category, attributes, options, variants, needsChoices, weightGrams, updatedAt]
+            required: [id, slug, name, sku, description, images, category, attributes, options, variants, needsChoices, takesPriceOffers, weightGrams, updatedAt]
             properties:
                 id:
                     type: string
@@ -7391,6 +7889,9 @@ components:
                 needsChoices:
                     type: boolean
                     description: The buyer must pick an add-on first, which this API does not list.
+                takesPriceOffers:
+                    type: boolean
+                    description: A signed-in shopper can offer a lower price now (`makeStorefrontPriceOffer`).
                 weightGrams:
                     type: integer
                 updatedAt:
@@ -7856,6 +8357,277 @@ components:
                         $ref: "#/components/schemas/StorefrontBranchStock"
                 page:
                     $ref: "#/components/schemas/PageInfo"
+        StorefrontPriceOfferPage:
+            type: object
+            required: [items, page]
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/StorefrontPriceOffer"
+                page:
+                    $ref: "#/components/schemas/PageInfo"
+        StorefrontPriceSource:
+            type: string
+            description: "What set a line's price: the store's price, a promotion (deal, offer or gift), or a price offer the shopper agreed."
+            enum: [LIST, OFFER, PRICE_OFFER]
+        StorefrontPriceOfferMissReason:
+            type: string
+            description: |
+                Why a price offer cannot be used on a line. `EXPIRED`: the agreed price ran out or was used. `QUANTITY_CHANGED`:
+                not the agreed quantity. `PRODUCT_CHANGED`: another variant or options, or the item changed. `CURRENCY`: agreed
+                in another currency. `IN_USE`: an order that is not paid holds it. New values can appear.
+            enum: [EXPIRED, QUANTITY_CHANGED, PRODUCT_CHANGED, CURRENCY, IN_USE]
+        StorefrontPriceOfferStatus:
+            type: string
+            description: |
+                Open: `AWAITING_STORE`, `AWAITING_CUSTOMER`, `ACCEPTED`. Ended: `USED` (its order was paid), `LAPSED` (not used in
+                time), `DECLINED`, `WITHDRAWN`, `EXPIRED` (nobody answered in time), `CANCELLED` (the product can no longer be
+                bought). Treat an unknown value as ended.
+            enum: [AWAITING_STORE, AWAITING_CUSTOMER, ACCEPTED, USED, LAPSED, DECLINED, WITHDRAWN, EXPIRED, CANCELLED]
+        StorefrontPriceOfferWindows:
+            type: object
+            description: How long each side has to answer, and how long an agreed price is held.
+            required: [storeReplyHours, customerReplyHours, holdHours]
+            properties:
+                storeReplyHours:
+                    type: integer
+                customerReplyHours:
+                    type: integer
+                holdHours:
+                    type: integer
+        StorefrontPriceOfferBounds:
+            type: object
+            required: [productId, variantId, quantity, listUnitPrice, minUnitPrice, maxUnitPrice, step, triesLeft, windows]
+            properties:
+                productId:
+                    type: string
+                    format: uuid
+                variantId:
+                    type: [string, "null"]
+                    format: uuid
+                quantity:
+                    type: integer
+                listUnitPrice:
+                    $ref: "#/components/schemas/MoneyWire"
+                minUnitPrice:
+                    description: Waysdrop's rule for every store, never the store's own lowest price.
+                    $ref: "#/components/schemas/MoneyWire"
+                maxUnitPrice:
+                    $ref: "#/components/schemas/MoneyWire"
+                step:
+                    $ref: "#/components/schemas/MoneyWire"
+                triesLeft:
+                    type: object
+                    description: Offers the shopper can still make on this product today.
+                    required: [left, max, from]
+                    properties:
+                        left:
+                            type: integer
+                        max:
+                            type: integer
+                        from:
+                            type: [string, "null"]
+                            format: date-time
+                            description: With none left, when the next one opens.
+                windows:
+                    $ref: "#/components/schemas/StorefrontPriceOfferWindows"
+        StorefrontPriceOffer:
+            type: object
+            description: |
+                A price negotiated for one item. Never what the store receives, its lowest price, whether one is set, or who
+                answered.
+            required: [id, status, branchId, productId, variantId, name, image, variantNames, options, quantity, listUnitPrice, shopperLastPrice, storeLastPrice, agreedUnitPrice, replyBy, holdUntil, windows, declineReason, counterRange, actions, canOrder, orderId, tryAgain, history, createdAt]
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                status:
+                    $ref: "#/components/schemas/StorefrontPriceOfferStatus"
+                branchId:
+                    type: string
+                    format: uuid
+                    description: The store or branch that sells the item.
+                productId:
+                    type: string
+                    format: uuid
+                variantId:
+                    type: [string, "null"]
+                    format: uuid
+                name:
+                    type: string
+                image:
+                    type: [string, "null"]
+                variantNames:
+                    type: array
+                    items:
+                        type: string
+                options:
+                    type: array
+                    description: The add-ons the offer was made with. Send them back to buy.
+                    items:
+                        type: object
+                        required: [optionId, itemIds]
+                        properties:
+                            optionId:
+                                type: string
+                                format: uuid
+                            itemIds:
+                                type: array
+                                items:
+                                    type: string
+                                    format: uuid
+                quantity:
+                    type: integer
+                    description: The price is only for exactly this many.
+                listUnitPrice:
+                    $ref: "#/components/schemas/MoneyWire"
+                shopperLastPrice:
+                    anyOf:
+                        - $ref: "#/components/schemas/MoneyWire"
+                        - type: "null"
+                storeLastPrice:
+                    anyOf:
+                        - $ref: "#/components/schemas/MoneyWire"
+                        - type: "null"
+                agreedUnitPrice:
+                    anyOf:
+                        - $ref: "#/components/schemas/MoneyWire"
+                        - type: "null"
+                replyBy:
+                    type: [string, "null"]
+                    format: date-time
+                    description: Whoever's turn it is answers before this.
+                holdUntil:
+                    type: [string, "null"]
+                    format: date-time
+                    description: The agreed price can be bought until this.
+                windows:
+                    $ref: "#/components/schemas/StorefrontPriceOfferWindows"
+                declineReason:
+                    type: [string, "null"]
+                    description: "`PRICE_TOO_LOW`, `OUT_OF_STOCK`, `NOT_AVAILABLE`, `PRICE_TOO_HIGH` or `OTHER`. Show an unknown value as `OTHER`."
+                counterRange:
+                    description: The prices the shopper may answer with; null when they cannot.
+                    anyOf:
+                        - type: "null"
+                        - type: object
+                          required: [min, max]
+                          properties:
+                              min:
+                                  $ref: "#/components/schemas/MoneyWire"
+                              max:
+                                  $ref: "#/components/schemas/MoneyWire"
+                actions:
+                    type: array
+                    description: What the shopper can do now.
+                    items:
+                        type: string
+                        enum: [ACCEPT, COUNTER, DECLINE, WITHDRAW]
+                canOrder:
+                    type: boolean
+                    description: Send `priceOfferId` with the item to buy at the agreed price.
+                orderId:
+                    type: [string, "null"]
+                    format: uuid
+                    description: The unpaid order that holds the agreed price. If it is cancelled the price is free again.
+                tryAgain:
+                    description: Whether the shopper can make another offer on the item; null unless this one ended without a sale.
+                    anyOf:
+                        - type: "null"
+                        - type: object
+                          required: [allowed, from, reason, left]
+                          properties:
+                              allowed:
+                                  type: boolean
+                              from:
+                                  type: [string, "null"]
+                                  format: date-time
+                              reason:
+                                  type: [string, "null"]
+                                  description: "`ALREADY_OPEN`, `NOT_OFFERED` or a `details.limit` value of `PRICE_OFFER_LIMIT`."
+                              left:
+                                  type: integer
+                history:
+                    type: array
+                    description: Oldest first; each price, then how it ended.
+                    items:
+                        type: object
+                        required: [by, action, unitPrice, at]
+                        properties:
+                            by:
+                                type: string
+                                enum: [SHOPPER, STORE, SYSTEM]
+                            action:
+                                type: string
+                                enum: [OFFER, COUNTER, ACCEPT, DECLINE, WITHDRAW, EXPIRE, LAPSE, CANCEL, USE]
+                            unitPrice:
+                                anyOf:
+                                    - $ref: "#/components/schemas/MoneyWire"
+                                    - type: "null"
+                            at:
+                                type: string
+                                format: date-time
+                createdAt:
+                    type: string
+                    format: date-time
+        StorefrontMakePriceOfferRequest:
+            type: object
+            additionalProperties: false
+            description: A `variantId`, or a `productId` for a product without variants (`ITEM_REQUIRED` otherwise).
+            required: [quantity, unitPriceMinor]
+            properties:
+                variantId:
+                    type: string
+                    format: uuid
+                productId:
+                    type: string
+                    format: uuid
+                quantity:
+                    type: integer
+                    minimum: 1
+                    maximum: 999
+                options:
+                    type: array
+                    maxItems: 20
+                    items:
+                        type: object
+                        additionalProperties: false
+                        required: [optionId, itemIds]
+                        properties:
+                            optionId:
+                                type: string
+                                format: uuid
+                            itemIds:
+                                type: array
+                                maxItems: 20
+                                items:
+                                    type: string
+                                    format: uuid
+                unitPriceMinor:
+                    type: string
+                    pattern: "^[1-9][0-9]{0,14}$"
+                    description: The price for one, in minor units of the listed price's currency.
+        StorefrontCounterPriceOfferRequest:
+            type: object
+            additionalProperties: false
+            required: [unitPriceMinor]
+            properties:
+                unitPriceMinor:
+                    type: string
+                    pattern: "^[1-9][0-9]{0,14}$"
+                    description: The price for one, in minor units of the listed price's currency.
+        StorefrontDeclinePriceOfferRequest:
+            type: object
+            additionalProperties: false
+            properties:
+                reason:
+                    type: string
+                    enum: [PRICE_TOO_HIGH, OTHER]
+                note:
+                    type: string
+                    maxLength: 200
+                    description: Needs a `reason`.
         StorefrontAddressInput:
             type: object
             additionalProperties: false
@@ -7936,6 +8708,12 @@ components:
                                 items:
                                     type: string
                                     format: uuid
+                priceOfferId:
+                    type: string
+                    format: uuid
+                    description: |
+                        Buy at the price agreed on this offer (`StorefrontPriceOffer.canOrder`). Needs the shopper's token,
+                        and the variant, options and quantity of the offer. Never falls back to the full price.
         StorefrontDeliveryMethod:
             type: string
             enum: [DELIVERY, PICKUP]
@@ -8024,10 +8802,10 @@ components:
         StorefrontLineIssueCode:
             type: string
             description: Why a line or shipment cannot be bought as quoted. New values can appear.
-            enum: [INSUFFICIENT_STOCK, PRODUCT_UNAVAILABLE, STORE_UNAVAILABLE, DELIVERY_BLOCKED, PICKUP_UNAVAILABLE, INVALID_OPTIONS]
+            enum: [INSUFFICIENT_STOCK, PRODUCT_UNAVAILABLE, STORE_UNAVAILABLE, DELIVERY_BLOCKED, PICKUP_UNAVAILABLE, INVALID_OPTIONS, PRICE_OFFER_UNAVAILABLE]
         StorefrontBagLine:
             type: object
-            required: [item, productId, variantId, name, quantity, unitPrice, gross, discount, net, giftOfferId, issue]
+            required: [item, productId, variantId, name, quantity, unitPrice, gross, discount, net, priceSource, priceOfferId, giftOfferId, issue]
             properties:
                 item:
                     type: [integer, "null"]
@@ -8050,6 +8828,12 @@ components:
                     $ref: "#/components/schemas/MoneyWire"
                 net:
                     $ref: "#/components/schemas/MoneyWire"
+                priceSource:
+                    $ref: "#/components/schemas/StorefrontPriceSource"
+                priceOfferId:
+                    type: [string, "null"]
+                    format: uuid
+                    description: The price offer this line is sold at; null unless `priceSource` is `PRICE_OFFER`.
                 giftOfferId:
                     type: [string, "null"]
                     format: uuid
@@ -8065,6 +8849,9 @@ components:
                                   type: string
                               available:
                                   type: [integer, "null"]
+                              reason:
+                                  description: On `PRICE_OFFER_UNAVAILABLE`, what is wrong with the price offer.
+                                  $ref: "#/components/schemas/StorefrontPriceOfferMissReason"
         StorefrontPickupPlace:
             type: object
             required: [addressLine1, area, landmark, countryCode, lat, lon]
@@ -8408,7 +9195,7 @@ components:
                           type: array
                           items:
                               type: object
-                              required: [orderItemId, productId, variantId, name, quantity, gift, total]
+                              required: [orderItemId, productId, variantId, name, quantity, gift, priceSource, priceOfferId, total]
                               properties:
                                   orderItemId:
                                       type: string
@@ -8425,6 +9212,11 @@ components:
                                       type: integer
                                   gift:
                                       type: boolean
+                                  priceSource:
+                                      $ref: "#/components/schemas/StorefrontPriceSource"
+                                  priceOfferId:
+                                      type: [string, "null"]
+                                      format: uuid
                                   total:
                                       description: After discounts; null on an order from before exact amounts.
                                       anyOf:
@@ -8726,6 +9518,7 @@ components:
                 - inventory
                 - offer
                 - store
+                - price_offer
             description: The `data.object.object` kind an event type carries.
         WebhookEventCatalogueEntry:
             type: object
@@ -9287,6 +10080,7 @@ components:
                 - inventory.updated
                 - offer.updated
                 - store.updated
+                - price_offer.updated
         ErrorCode:
             type: string
             description: |
@@ -9355,6 +10149,12 @@ components:
                 - PICKUP_BRANCH_MISMATCH
                 - POD_UNAVAILABLE
                 - PRICING_UNAVAILABLE
+                - PRICE_OFFER_CHANGED
+                - PRICE_OFFER_IN_USE
+                - PRICE_OFFER_LIMIT
+                - PRICE_OFFER_NOT_FOUND
+                - PRICE_OFFER_REFUSED
+                - PRICE_OFFER_UNAVAILABLE
                 - PRODUCT_NOT_FOUND
                 - PROMO_RATE_LIMITED
                 - QUOTE_CONSUMED
@@ -9471,6 +10271,12 @@ components:
                 PICKUP_BRANCH_MISMATCH: "422: Storefront bag: some items are not sold by the pickup branch (details.branchId, details.soldBy)."
                 POD_UNAVAILABLE: "422: Pay on delivery cannot be used (details.reason). On POST /api/request: OVER_DROP_LIMIT, with details.limitUsd. On multi-stop quote and create: a drop-off that cannot be set up (details.field)."
                 PRICING_UNAVAILABLE: "422: The route cannot be priced (details.reason: NO_TIER, ZERO_PRICE, BLOCKED, FX_UNAVAILABLE)."
+                PRICE_OFFER_CHANGED: "409: Storefront: the price offer moved in the meantime. Read it again."
+                PRICE_OFFER_IN_USE: "409: Storefront: another order took this agreed price at the same moment."
+                PRICE_OFFER_LIMIT: "429: Storefront: a limit on price offers for this shopper or store (details.limit)."
+                PRICE_OFFER_NOT_FOUND: "404: Storefront: not one of this shopper's price offers at this store (details.item on a bag)."
+                PRICE_OFFER_REFUSED: "400, 409 or 422: Storefront: the price is out of range, it is not the shopper's turn, or one is already open (details.reason)."
+                PRICE_OFFER_UNAVAILABLE: "409: Storefront: the item takes no price offer now, or an agreed price cannot be used for the order (details.reason)."
                 PRODUCT_NOT_FOUND: "404: Storefront: the store does not sell that product (details.item on a bag)."
                 PROMO_RATE_LIMITED: "429: Too many different codes tried with this API key in 10 minutes."
                 QUOTE_CONSUMED: "409: The quote already made a delivery."
