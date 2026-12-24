@@ -1,5 +1,12 @@
 # Changelog
 
+## Courier API: an invitation can still be read after it is accepted (2026-12-24)
+
+- **Who:** nobody yet, the Courier API is still a draft. No field changes.
+
+1. **`getRider` with an `invitationId`** answers the rider once they accept. It was 404 `RIDER_NOT_FOUND`. Withdrawing with it works only while the invitation is open, as before.
+2. **Practice jobs:** the job's `pay` now leaves out a failed drop-off that waits for a check, as real jobs do.
+
 ## Courier API: staff also check a failed drop-off that only your server reported (2026-12-24)
 
 - **Who:** nobody yet, the Courier API is still a draft. **No field or value is new:** `tripPay` and `tripPayReview` can now be set on a drop-off too.
