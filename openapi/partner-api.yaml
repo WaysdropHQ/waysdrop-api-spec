@@ -69,8 +69,8 @@ info:
 
         ## Rate limits
         Every limit answers 429 with `Retry-After` (seconds). On `/api/*` its `details` has `code`,
-        `retryAfterSeconds` and `nextStep`. One has no wait: `PRICE_OFFER_LIMIT` with `details.limit`
-        `TOO_MANY_LIVE`, which only an answer or a withdrawal clears. `RATE_LIMITED` and
+        `retryAfterSeconds` and `nextStep`. One has no wait, only a `nextStep`: `PRICE_OFFER_LIMIT` with
+        `details.limit` `TOO_MANY_LIVE`, which an answer or a withdrawal clears. `RATE_LIMITED` and
         `QUOTA_EXCEEDED` also have `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`
         (seconds): the limit that is closest to running out.
         - **Global throttle**: 180 requests per minute per client IP (API-key requests are keyed on
@@ -88,7 +88,7 @@ info:
         - **Our side**: 503 `SERVICE_BUSY` with `Retry-After` means we could not check your key, check a
           shopper's sign-in or send a sign-in code right now. Try again; keep the key and the shopper token.
         - **Maintenance**: 503 `MAINTENANCE` with `Retry-After`, on every call while the server is in
-          maintenance, and on every call but a GET while it is read-only. `Retry-After` is 300. Nothing was
+          maintenance, and on every call but a GET while it is read-only. `Retry-After` is 300, and `details.nextStep` says what to do. Nothing was
           done: send it again after the wait, with the same `Idempotency-Key`.
 
         ## When a key is refused
@@ -2965,7 +2965,7 @@ paths:
             tags: [Storefront]
             operationId: sendStorefrontShopperCode
             x-billable: false
-            x-error-codes: [CONTACT_REQUIRED, LOGIN_RATE_LIMITED, PHONE_COUNTRY_NOT_SUPPORTED, SERVICE_BUSY, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [CONTACT_REQUIRED, LOGIN_RATE_LIMITED, PHONE_COUNTRY_UNAVAILABLE, SERVICE_BUSY, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 30
                 windowSeconds: 60
@@ -2983,7 +2983,7 @@ paths:
                 cannot use up your allowance.
 
                 **Errors:** 400 `CONTACT_REQUIRED`, validation (`phone must start with + and the country code`, bad email
-                or IP); 403 `STORE_NOT_TRADING`; 404 `STORE_NOT_FOUND`; 422 `PHONE_COUNTRY_NOT_SUPPORTED` (we do not text
+                or IP); 403 `STORE_NOT_TRADING`; 404 `STORE_NOT_FOUND`; 422 `PHONE_COUNTRY_UNAVAILABLE` (we do not text
                 numbers of this country: let the shopper sign in with an email); 429 `LOGIN_RATE_LIMITED`; 503 `SERVICE_BUSY`
                 (the code could not be sent). Both have `Retry-After`. Auth as `createOrUpdatePackage`.
             security:
@@ -5916,7 +5916,7 @@ components:
                     properties:
                         nextStep:
                             type: string
-                            description: What to do now, in English. On every refused key, 429 and 503 `SERVICE_BUSY`, and some other errors. For the developer, not the shopper.
+                            description: What to do now, in English. On every refused key, 429, 503 `SERVICE_BUSY` and 503 `MAINTENANCE`, and some other errors. For the developer, not the shopper.
                         retryAfterSeconds:
                             type: integer
                             minimum: 1
@@ -12072,7 +12072,7 @@ components:
                 - PAYMENT_START_FAILED
                 - PAYMENT_UNAVAILABLE
                 - PHONE_REQUIRED
-                - PHONE_COUNTRY_NOT_SUPPORTED
+                - PHONE_COUNTRY_UNAVAILABLE
                 - PICKUP_BRANCH_MISMATCH
                 - PICKUP_UNAVAILABLE
                 - POD_UNAVAILABLE
@@ -12249,7 +12249,7 @@ components:
                 PAYMENT_START_FAILED: "503: Storefront order: the order is kept but its payment page did not open; retry with the same Idempotency-Key."
                 PAYMENT_UNAVAILABLE: "422: The payment provider refused the charge (for example under its minimum); the checkout is cancelled."
                 PHONE_REQUIRED: "403: Storefront: placing an order or booking a return needs a phone sign-in."
-                PHONE_COUNTRY_NOT_SUPPORTED: "422: Storefront sign-in: we do not text numbers of this country. Let the shopper sign in with an email."
+                PHONE_COUNTRY_UNAVAILABLE: "422: Storefront sign-in: we do not text numbers of this country. Let the shopper sign in with an email."
                 PICKUP_BRANCH_MISMATCH: "422: Storefront bag: some items are not sold by the pickup branch (details.branchId, details.soldBy)."
                 PICKUP_UNAVAILABLE: "422: Storefront bag: this store's orders cannot be collected. Use DELIVERY."
                 POD_UNAVAILABLE: "422: Pay on delivery cannot be used (details.reason). For example OVER_DROP_LIMIT, with details.limitMinor and details.currency. On multi-stop quote and create: a drop-off that cannot be set up (details.field). 409 on a storefront order: it was switched off since the quote."
