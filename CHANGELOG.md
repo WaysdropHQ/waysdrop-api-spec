@@ -2,15 +2,23 @@
 
 ## Storefront and delivery errors: every code written down (2026-12-24)
 
-- **Who:** shops that use the Storefront API, and partners who create deliveries with `POST /api/request`. **Additive:** the codes in points 1 to 3 were already sent. Points 4 and 5 come with the next server release.
+- **Who:** shops that use the Storefront API, and partners who create deliveries with `POST /api/request`. Every code here comes with the next server release; most were already sent, only not written down. **A few change on the Storefront routes** (point 8).
 
-1. **Storefront orders and quotes** list every code they can answer, with what to do. New in the list: `PRODUCT_UNAVAILABLE`, `VARIANT_UNAVAILABLE`, `PRICE_UNAVAILABLE`, `STORE_UNAVAILABLE`, `INVALID_VARIANT`, `INVALID_OPTIONS`, `PICKUP_UNAVAILABLE`, `INVALID_DELIVERY_SLOT`, `STORE_OUT_OF_RANGE`, `DELIVERY_UNAVAILABLE`, `FLASH_LIMIT_REACHED`, `FLASH_SOLD_OUT`, `FLASH_ENDED`, `PROMO_INVALID`, `PROMO_CONFLICT`, `OWN_STORE_PURCHASE`, `CHECKOUT_STORE_LIMIT`, `CHECKOUT_SESSION_EXPIRED`. Quote and order also list `MAPS_UPSTREAM_UNAVAILABLE`. **`PRICING_UNAVAILABLE`** is 503 here (try again) and 422 on deliveries (it won't help).
-2. **Shopper sign-in:** `ACCOUNT_CLOSED` and `IDENTITY_BLOCKED` (400), `ACCOUNT_BANNED` and `ACCOUNT_UNAVAILABLE` (403), all only after the right code. **Price offers:** `OWN_STORE_PURCHASE` and `PRICING_UNAVAILABLE` on `bounds` and `make`, `PRICE_OFFER_UNAVAILABLE` on `accept`.
+1. **Storefront orders and quotes** list every code they can answer, with what to do. New in the list: `PRODUCT_UNAVAILABLE`, `STORE_UNAVAILABLE`, `INVALID_OPTIONS`, `PICKUP_UNAVAILABLE`, `INVALID_DELIVERY_SLOT`, `STORE_OUT_OF_RANGE`, `DELIVERY_UNAVAILABLE`, `FLASH_LIMIT_REACHED`, `FLASH_SOLD_OUT`, `FLASH_ENDED`, `PROMO_INVALID`, `PROMO_CONFLICT`, `OWN_STORE_PURCHASE`, `CHECKOUT_STORE_LIMIT`, `CHECKOUT_SESSION_EXPIRED`. Quote and order also list `MAPS_UPSTREAM_UNAVAILABLE`, `ADDRESS_NOT_FOUND` and `ADDRESS_OUT_OF_SERVICE_AREA`. `quoteStorefrontReturn` lists what stops a way back from being priced. **`PRICING_UNAVAILABLE`** is 503 here (try again) and 422 on deliveries (it won't help).
+2. **Shopper sign-in:** `ACCOUNT_CLOSED`, `IDENTITY_BLOCKED`, `ACCOUNT_BANNED` and `ACCOUNT_UNAVAILABLE`, all 403 and only after the right code. **Price offers:** `OWN_STORE_PURCHASE` and `PRICING_UNAVAILABLE` on `bounds` and `make`, `PRICE_OFFER_UNAVAILABLE` on `accept`.
 3. **`POST /api/request`:** `PAYMENT_METHOD_NOT_SUPPORTED` and `DELIVERY_TYPE_NOT_SUPPORTED` are in the code list, and the answer's `engine`, `payment` and `quote` have schemas.
-4. **Maintenance is 503 `MAINTENANCE` with `Retry-After`**, also for writes while the server is read-only. It was written as 400.
-5. **Limits:** `LOGIN_RATE_LIMITED`, `QUOTE_RATE_LIMITED` and `PROMO_RATE_LIMITED` have `Retry-After`. `PRICE_OFFER_LIMIT` has it when the wait is known. A sign-in code that could not be sent is 503 `SERVICE_BUSY`.
+4. **Maintenance is 503 `MAINTENANCE` with `Retry-After: 300`**, also for writes while the server is read-only: that was a 400 before. The Courier API answers both with 503 `SERVICE_BUSY`.
+5. **Limits:** every 429 has `Retry-After`, `details.retryAfterSeconds` and `details.nextStep`, except `PRICE_OFFER_LIMIT` with `limit` `TOO_MANY_LIVE`: only an answer or a withdrawal clears that one. The `X-RateLimit-*` headers belong to `RATE_LIMITED` and `QUOTA_EXCEEDED` only. A sign-in code that could not be sent is 503 `SERVICE_BUSY`; a number in a country we do not text is 422 `PHONE_COUNTRY_NOT_SUPPORTED`.
 6. **A quote line's `issue.reason`** is always there, null unless the problem is a price offer.
 7. **Refused keys:** `API_KEY_ROUTE_NOT_ALLOWED` is in the text, and when `API_KEY_PUBLIC_NOT_ALLOWED` is 401 instead of 403.
+8. **Changed on the Storefront routes only:**
+   - A country we do not serve is 422 `ADDRESS_OUT_OF_SERVICE_AREA`. It was 503 `PRICING_UNAVAILABLE`, which now always means "try again".
+   - An address we cannot find is 422 `ADDRESS_NOT_FOUND`. It was a plain 400 (`VALIDATION_FAILED`).
+   - `ACCOUNT_CLOSED` and `IDENTITY_BLOCKED` are 403. They were 400.
+   - An order names a problem with an item as the quote does: `PRODUCT_UNAVAILABLE` for `VARIANT_UNAVAILABLE` and `PRICE_UNAVAILABLE`, `INVALID_OPTIONS` for `INVALID_VARIANT`. `INSUFFICIENT_STOCK` always has `details.stores`.
+   - `CHECKOUT_STORE_LIMIT` is answered by the quote too, not only by the order.
+9. **`POST /api/request` again with the same key:** `payment.method` is what the delivery was paid with, not what the retry's body says. It is left out when you owed nothing.
+10. **Deprecated:** `fx.source` in a wallet debit of `createMultiStopDelivery`. It is still sent. Do not use it.
 
 ## Courier API: a job can be without a rider; an invitation says if we tell them (2026-12-24)
 
@@ -46,7 +54,7 @@
 - **Who:** every partner. **Additive:** every status and message stays.
 
 1. **`details.code` and `details.nextStep`** on every refused key, limit and unpaid balance on `/api/*`: 15 new `ErrorCode`s, listed under "When a key is refused" and "Rate limits". On `/v2` `code` stays and the exact one is `details.reason`.
-2. **Limits:** every 429 has `Retry-After`, `details.retryAfterSeconds` and the `X-RateLimit-*` headers; a quota sends them too.
+2. **Limits:** `RATE_LIMITED` and `QUOTA_EXCEEDED` have `Retry-After`, `details.retryAfterSeconds` and the `X-RateLimit-*` headers.
 3. **`503 SERVICE_BUSY`** when we could not check the key. It was a 401, which read as a wrong key.
 4. **`CURRENCY_UNAVAILABLE`** (422) on `createDeliveryRequest`, `createMultiStopDelivery` and `createOrUpdatePackage` for a currency we do not know, before anything is created or charged.
 5. **`*Display` amounts are no longer `required`** on a created or read delivery and package: with no rate, a create still works and leaves them out.

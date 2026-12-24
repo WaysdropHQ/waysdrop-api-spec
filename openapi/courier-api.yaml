@@ -116,7 +116,7 @@ info:
         | `COMPANY_NOT_ACTIVE` | 403 | The company is paused, suspended, closed or, for a live key, no longer verified. | The owner must contact Waysdrop support. |
         | `VALIDATION_FAILED` | 400 | The request has a missing, wrong or unknown field. | Fix each field listed in `details.errors`. |
         | `RATE_LIMITED` | 429 | Too many calls. `details.limit` names the limit. | Wait `Retry-After` seconds, then double the wait each time it happens again. |
-        | `SERVICE_BUSY` | 503 | We cannot take this change right now. Reads still work. | Wait `Retry-After` seconds, then send the same request again (with the same `Idempotency-Key`, on the calls that take one). Nothing was done. |
+        | `SERVICE_BUSY` | 503 | We cannot take this call right now. Reads often still work; in maintenance nothing does. | Wait `Retry-After` seconds, then send the same request again (with the same `Idempotency-Key`, on the calls that take one). Nothing was done. |
         | `INTERNAL_ERROR` | 500 | Something broke on our side. | Try again with the same `Idempotency-Key`, more slowly each time. If it stays, send us the `correlationId`. |
 
         Some errors come before we read your fields. A JSON body over 5 MB is 413 `UPLOAD_TOO_LARGE`: send less at a time. JSON nested more than 32 levels deep is `VALIDATION_FAILED`. An encoding or charset we don't take is `VALIDATION_FAILED` with status 415: send plain JSON in UTF-8, with `Content-Type: application/json`.
@@ -155,7 +155,7 @@ info:
         - `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (seconds) are about the limit closest to running out.
         - A 429 names the limit in `details.limit`. Wait `Retry-After` seconds, double the wait on each further 429, and add a random part of a second.
         - The two rows about an internet address count by address, whatever key is sent. They answer 429 `RATE_LIMITED` with `details.limit` `requests_per_ip` or `refused_keys_per_address`, `details.max` and `details.retryAfterSeconds`. A refused key is one that is unknown, switched off or expired; after 30 of them the next one gets this 429 instead of its 401. Good keys from that address still work.
-        - If we can't check limits for a moment, changes answer 503 `SERVICE_BUSY` with `Retry-After`. Reads still work. Too many practice changes of your company at once answer the same.
+        - If we can't check limits for a moment, changes answer 503 `SERVICE_BUSY` with `Retry-After`. Reads still work. Maintenance answers the same code with `Retry-After: 300`: on every call, or only on changes while Waysdrop is read-only. Too many practice changes of your company at once answer the same.
         - These are the starting numbers. `getCourierAccount` has yours.
 
         ## Lists, money and time
@@ -6035,7 +6035,7 @@ components:
                 | `RIDER_NOT_ELIGIBLE` | 422 | This rider cannot take the job or vehicle. | See `details.reason` (`RiderIneligibleReason`) and fix it, or choose another rider. |
                 | `RIDER_NOT_FOUND` | 404 | No rider of yours has this id. | Use an `id` from `listRiders`. An invited rider has none until they accept. |
                 | `SECRET_KEY_IN_BROWSER` | 403 | The call came from a web page, where anyone can copy the key. | Call from your server, and replace this key. |
-                | `SERVICE_BUSY` | 503 | We cannot take this change right now. Reads still work. | Wait `Retry-After` seconds, then send the same request again (with the same `Idempotency-Key`, on the calls that take one). Nothing was done. |
+                | `SERVICE_BUSY` | 503 | We cannot take this call right now. Reads often still work; in maintenance nothing does. | Wait `Retry-After` seconds, then send the same request again (with the same `Idempotency-Key`, on the calls that take one). Nothing was done. |
                 | `STOPS_INVALID_INPUT` | 400 | A value cannot be used here, for example an old `location.capturedAt`, or a `code` at a pickup. | Fix the field in `details.field`. |
                 | `STOP_NOT_FOUND` | 404 | No such stop, or this rider does not have its job. | Read the job: check `riderId` and the stop ids. |
                 | `STOP_OUT_OF_ORDER` | 409 | Another stop comes first. | Work on the job's `nextStopId`. |
