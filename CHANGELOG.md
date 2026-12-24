@@ -1,5 +1,13 @@
 # Changelog
 
+## `POST /api/request`: old notes corrected (2026-12-24)
+
+- **Who:** partners who create deliveries with `POST /api/request`. Wording only: no path, field, type or server change. Every create has run on the V2 engine since B115; the notes still described the old one.
+
+1. **No longer true, removed:** `SPLIT` with `WALLET` failing after the debit; `RECIPIENT` always failing; `note`, `externalReference` and the `require*ProofCode` flags being dropped on `CHECKOUT`; a `CHECKOUT` answer without a delivery id.
+2. **Errors** are now the ones the V2 engine sends, for example 402 `INSUFFICIENT_FUNDS` (was written as 422 `Insufficient balance`), and `OVER_DROP_LIMIT` with `limitMinor` and `currency` (was written as `limitUsd`).
+3. **Written down:** `CARD`, `BANK_ACCOUNT` and `type` `DROP_OFF` are refused; `WALLET` needs `wallet:spend`; which errors can come after the delivery exists.
+
 ## Courier API, first draft (2026-12-24)
 
 - **Who:** courier companies that want to run their Waysdrop jobs from their own system. **Nothing here is live yet: the server has none of it.** Version 1 covers package deliveries only. Nothing existing changes.
