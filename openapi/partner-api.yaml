@@ -12285,7 +12285,7 @@ components:
                 SHOPPER_TOKEN_INVALID: "401: Storefront: the X-Shopper-Token is missing, expired, for another key or store, or its account can no longer sign in."
                 STOPS_INVALID_INPUT: "400: A cross-field rule of the multi-stop request is broken (details.field)."
                 STORE_NOT_FOUND: "404: Storefront: not a main store of your account."
-                STORE_NOT_TRADING: "403: Storefront: the store is suspended or switched off, so its catalogue, stock and product-sync routes, shopper sign-in, quotes and orders are all refused. The store list stays open."
+                STORE_NOT_TRADING: "403: Storefront: the store is suspended or switched off, so its catalogue, stock and product-sync routes, shopper sign-in, quotes and new orders are all refused. The store list, reading orders, returns and price offers, `getStorefrontShopper` and signing out stay open."
                 STORE_OUT_OF_RANGE: "422: Storefront order: the address is farther than the store delivers. Use another address, or pickup."
                 STORE_UNAVAILABLE: "409: Storefront order: the seller takes no orders now. Quote again later."
                 TIME_WINDOW_INFEASIBLE: "422: The stops cannot be visited inside their time windows."
