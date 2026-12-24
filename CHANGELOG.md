@@ -1,5 +1,12 @@
 # Changelog
 
+## Courier API 1.0.0: live (2026-12-24)
+
+- **Who:** courier companies. The API answers on `https://api.waysdrop.com/api/courier/*`. No field, code or operation changed from the last draft.
+
+1. **Practice** needs no approval: the company's owner creates a test key on the courier website.
+2. **A live key** needs a verified company, and Waysdrop approves the company once.
+
 ## Courier API: an invitation can still be read after it is accepted (2026-12-24)
 
 - **Who:** nobody yet, the Courier API is still a draft. No field changes.

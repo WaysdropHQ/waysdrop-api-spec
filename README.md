@@ -14,13 +14,13 @@ Licensed under the [MIT License](LICENSE).
 | `openapi/partner-api.yaml`    | Partner API — `/api/*` (22 ops), Storefront `/api/stores` (28 ops), `/v2/webhooks` (12); OpenAPI 3.1. No other shopping routes (403 for API keys) |
 | `openapi/oauth-protocol.yaml` | OAuth / OIDC protocol — discovery, token, userinfo, revoke |
 | `openapi/widget.yaml`         | Widget API — every `/widget/*` route the embeddable widget calls (public key), and the widget.js events |
-| `openapi/courier-api.yaml`    | Courier API: `/api/courier/*` (29 ops), for courier companies with a courier key. **Draft: not live** |
+| `openapi/courier-api.yaml`    | Courier API: `/api/courier/*` (29 ops), for courier companies with a courier key |
 | `schemas/common.json`         | Shared types (`DisplayMoney`, envelopes, errors)           |
 | `schemas/enums.json`          | Route types, delivery status, package size, etc.           |
 | `schemas/responses.json`      | Response DTO shapes                                        |
 | `schemas/oauth/`              | OAuth discovery, token, userinfo, error schemas            |
 | `schemas/webhooks/`           | Legacy `{event, data}` webhook envelope + event payloads   |
-| `schemas/webhooks/v2/`        | Webhooks v2: envelope, catalogue, 39 per-type schemas (9 are the courier events, not sent yet), signature docs (`README.md`) |
+| `schemas/webhooks/v2/`        | Webhooks v2: envelope, catalogue, 39 per-type schemas (9 are the courier events), signature docs (`README.md`) |
 | `schemas/fixtures/`           | Schemas of the shared test-vector files                    |
 | `fixtures/`                   | Shared test vectors (signatures, OAuth, envelopes, errors, webhook v2 events); `manifest.json` maps each to its schema |
 | `scripts/`                    | Zero-dependency validation (`selftest`, `lint-openapi`, `validate-fixtures`, signature vectors) and export helpers |

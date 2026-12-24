@@ -5,7 +5,7 @@ An API lets another company's software use Waysdrop by itself, without a person 
 - **API key:** a private password for that company's software, so we know who is asking. It is created in our developer dashboard. Some keys must stay secret; a second kind is safe to use on a website.
 - **Webhook:** a message we send to their software by itself when something happens, such as "the package was delivered".
 
-Everything in the "today" lists is live now. Courier companies are under "Coming next".
+Everything in the "today" lists is live now.
 
 ## Businesses sending deliveries (today)
 
@@ -160,9 +160,9 @@ A button on another company's website or app.
 - Book or pay for anything on a person's behalf through "Sign in with Waysdrop"
 - Send a message when a payment fails (not sent yet)
 
-## Coming next: courier companies (built, not open yet)
+## Courier companies (today)
 
-A courier company can run its Waysdrop jobs from its own system, while the app keeps working as it does today. **It is built and on our test system. It opens to companies when it goes live.**
+A courier company can run its Waysdrop jobs from its own system, while the app keeps working as it does today.
 
 ### Jobs
 
