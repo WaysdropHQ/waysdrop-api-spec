@@ -2917,6 +2917,8 @@ paths:
 
                 They need a Waysdrop courier profile, a verified identity, the invited phone or email verified, and no vehicle of their own. If they have no account yet, ask them to make one with that phone or email. `rider.updated` tells you their answer: match it by `invitationId`.
 
+                `notice` says whether we tell them. If not, tell them yourself. It never tells whether the phone or email has a Waysdrop account.
+
                 Inviting the same phone or email again replaces the earlier invitation. Riders get the normal rider permissions; only the owner can change those, in Waysdrop.
 
                 **Permission:** `riders:manage`.
@@ -2967,7 +2969,7 @@ paths:
                                       required: [data]
                                       properties:
                                           data:
-                                              $ref: "#/components/schemas/Rider"
+                                              $ref: "#/components/schemas/InvitedRider"
                             example:
                                 success: true
                                 message: Rider invited
@@ -2983,6 +2985,7 @@ paths:
                                     lastSeenAt: null
                                     inviteExpiresAt: "2026-12-08T08:00:00.000Z"
                                     createdAt: "2026-12-01T08:00:00.000Z"
+                                    notice: EMAIL
                 "400":
                     description: "`IDEMPOTENCY_KEY_INVALID`, `IDEMPOTENCY_KEY_REQUIRED`, `RIDER_CONTACT_REQUIRED`, `VALIDATION_FAILED`"
                     headers:
@@ -5598,6 +5601,15 @@ components:
                 - `SKIPPED`: final. Not visited, because its packages were never collected
                 - `CANCELLED`: final. Removed with the job or by the sender
             enum: [PENDING, EN_ROUTE, ARRIVED, COMPLETED, FAILED, SKIPPED, CANCELLED]
+        InvitationNotice:
+            type: string
+            description: |
+                Whether we tell a rider about your invitation. It never tells whether the phone or email has a Waysdrop account.
+
+                - `EMAIL`: we are emailing them
+                - `NO_EMAIL`: no email this time, for example when they had one today. Do: tell them yourself
+                - `PHONE_ONLY`: we do not text phone numbers. Do: tell them yourself
+            enum: [EMAIL, NO_EMAIL, PHONE_ONLY]
         RiderStatus:
             type: string
             description: |
@@ -7290,6 +7302,79 @@ components:
                     description: When they were invited or joined.
                     format: date-time
                     example: "2026-12-01T08:00:00.000Z"
+        InvitedRider:
+            type: object
+            description: "The invitation you sent, and whether we tell them about it."
+            required:
+                - id
+                - invitationId
+                - status
+                - role
+                - name
+                - title
+                - vehicleId
+                - activeJobIds
+                - lastSeenAt
+                - inviteExpiresAt
+                - createdAt
+                - notice
+            properties:
+                id:
+                    type: [string, "null"]
+                    description: "The rider. This is the `riderId` in every other call. Null until they accept the invitation."
+                    format: uuid
+                    example: "0193b2f4-0000-7000-8000-00000000a101"
+                invitationId:
+                    type: [string, "null"]
+                    description: "The invitation. It stays after they accept, so you can match the two. Null for the owner."
+                    format: uuid
+                    example: "0193b2f4-0000-7000-8000-00000000a901"
+                status:
+                    $ref: "#/components/schemas/RiderStatus"
+                    description: Where they are with your company.
+                role:
+                    type: string
+                    enum: [OWNER, MEMBER]
+                    description: "`OWNER`: the company owner, who can ride too. `MEMBER`: everyone else."
+                    example: MEMBER
+                name:
+                    type: [string, "null"]
+                    description: "Their name on Waysdrop, or the one you invited. Null when you gave none."
+                    example: Tunde Example
+                title:
+                    type: [string, "null"]
+                    description: Job title in your company. Null for the owner.
+                    example: Rider
+                vehicleId:
+                    type: [string, "null"]
+                    description: "The vehicle they ride. Null: none, so they get no jobs."
+                    format: uuid
+                    example: "0193b2f4-0000-7000-8000-00000000b201"
+                activeJobIds:
+                    type: array
+                    description: Jobs they have now.
+                    example: ["0193b2f4-0000-7000-8000-00000000d001"]
+                    items:
+                        type: string
+                        format: uuid
+                lastSeenAt:
+                    type: [string, "null"]
+                    description: "When we last got a position. Null: not in the last 24 hours, so they get no requests."
+                    format: date-time
+                    example: "2026-12-24T09:59:50.000Z"
+                inviteExpiresAt:
+                    type: [string, "null"]
+                    description: "When the invitation ends. Null unless `PENDING`."
+                    format: date-time
+                    example: "2026-12-24T14:00:00.000Z"
+                createdAt:
+                    type: string
+                    description: When they were invited or joined.
+                    format: date-time
+                    example: "2026-12-01T08:00:00.000Z"
+                notice:
+                    $ref: "#/components/schemas/InvitationNotice"
+                    description: "Whether we tell them. It never tells whether the phone or email has a Waysdrop account."
         RiderPage:
             type: object
             description: A page of riders.

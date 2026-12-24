@@ -1,10 +1,11 @@
 # Changelog
 
-## Courier API: a job can be without a rider (2026-12-24)
+## Courier API: a job can be without a rider; an invitation says if we tell them (2026-12-24)
 
 - **Who:** nobody yet, the Courier API is still a draft.
 
 1. **`Job.riderId` can be null**, while the job rests at a sorting centre, between two riders. The same in `job.cancelled`; `JobProgress` and `job.changed` could already be null and now say so for this case. `job.assigned` and `job.completed` always name a rider.
+2. **`inviteRider` answers `InvitedRider`**: every field of `Rider`, and `notice` (`EMAIL`, `NO_EMAIL`, `PHONE_ONLY`): whether we tell the rider, or you should.
 
 ## Courier API: one code for a secret key in a web page (2026-12-24)
 
