@@ -1,5 +1,13 @@
 # Changelog
 
+## Partner API: a maximum for payments in another currency (2026-12-25)
+
+- **Who:** partners who use `createPaymentCheckout` and take payments in another currency than their wallet's. Comes with the next server release. No field changed.
+
+1. **422 `TOP_UP_OVER_MAXIMUM`:** the payer would be charged in another currency than your wallet's, and the amount is above the current maximum for one payment. `details.maximum` gives it as `usd`, `credit` and `charge`, each `{ minor, currency }`. Read it from there, because it can change. Nothing is saved, and the reference stays free. Payments in your wallet's own currency have no maximum.
+2. **`credit`, now precise about time:** when the currencies differ, it is exact for a payment in full within one hour of opening the page. Afterwards your wallet gets the value on arrival, never more. A part payment gets the same share.
+3. **400 `VALIDATION_FAILED` for an `amount` with too many decimals:** more than its currency has, or more than two. Before, it was rounded.
+
 ## Partner API: when the payment page does not open (2026-12-24)
 
 - **Who:** partners who create deliveries with `CHECKOUT` on `POST /api/request` or `POST /api/deliveries`. Comes with the next server release. No field changed.

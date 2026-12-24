@@ -1102,7 +1102,7 @@ paths:
             tags: [API]
             operationId: createPaymentCheckout
             x-billable: false
-            x-error-codes: [PAYMENT_UNAVAILABLE, VALIDATION_FAILED]
+            x-error-codes: [PAYMENT_UNAVAILABLE, TOP_UP_OVER_MAXIMUM, VALIDATION_FAILED]
             summary: Start hosted checkout for customer payment
             description: |
                 Creates a PENDING payment (deposit) to your MERCHANT wallet and a hosted checkout
@@ -1121,6 +1121,9 @@ paths:
                   rather than waiting for the `payment.received` webhook.
                 - `credit` is what your wallet gets. It can differ from the charge, for example when the provider cannot
                   charge in your wallet's currency. Show the payer the charge, and use `credit` for your own books.
+                - When the two currencies differ, a payment in full within one hour of opening the page gets exactly
+                  `credit`, whatever the exchange rate does. Later, it gets the value on arrival, never more. A part
+                  payment gets the same share.
 
                 **Billing:** not billable. Accepts secret or public keys.
 
@@ -1132,6 +1135,13 @@ paths:
                   `Amount below minimum for <PROCESSOR> in <CUR>`; `No currency configured for country <CC>.`
                 - 422 `PAYMENT_UNAVAILABLE`: we cannot take a card or bank transfer into a wallet in this currency yet.
                   Trying again does not help. Nothing was saved, so the reference is still free.
+                - 422 `TOP_UP_OVER_MAXIMUM`: the payer would be charged in another currency than your wallet's, and the
+                  amount is above the current maximum for one such payment. The maximum is in `details.maximum`:
+                  `usd`, `credit` (your wallet's currency) and `charge` (the payer's), each `{ minor, currency }`. Read
+                  it from there, because it can change. Ask for that much or less. Nothing was saved, so the reference
+                  is still free. Payments in your wallet's own currency have no maximum.
+                - 400 `VALIDATION_FAILED` naming `amount`: more decimals than its currency has, or more than two.
+                  Before, such an amount was rounded.
                 - 409 `A payment with this external reference already exists`.
                 - 429 `There is currently an ongoing payment checkout in your account. Try again later..`
                   (one checkout at a time per API key; plain-string exception, no `details`).
@@ -6528,8 +6538,9 @@ components:
                     type: number
                     exclusiveMinimum: 0
                     description: |
-                        Amount in the payment currency (major units, JSON number). Rounded to 2 decimals by the
-                        server. No maximum is validated.
+                        Amount in the payment currency (major units, JSON number), with no more decimals than the
+                        currency has, and at most two. There is a maximum only when the payer is charged in another
+                        currency than your wallet's (422 `TOP_UP_OVER_MAXIMUM`).
                     example: 5000
                 customerEmail:
                     type: string
@@ -8866,8 +8877,10 @@ components:
                     description: USD value credited to the ledger (JSON number, float).
                 credit:
                     description: |
-                        What your wallet gets when the payment succeeds, exact. Can differ from `charge_amount` and
-                        `charge_currency`, which the payer pays. `null` when the amount is finer than its currency's
+                        What your wallet gets when the payment is made in full. Can differ from `charge_amount` and
+                        `charge_currency`, which the payer pays. In another currency than the charge, it is exact for a
+                        payment within one hour of opening the page; afterwards the wallet gets the value on arrival,
+                        never more. `null` when the amount is finer than its currency's
                         smallest unit. Absent from servers before 2026-12-24.
                     oneOf:
                         - type: "null"
@@ -12161,6 +12174,7 @@ components:
                 - STORE_UNAVAILABLE
                 - TIME_WINDOW_INFEASIBLE
                 - TOO_MANY_STOPS
+                - TOP_UP_OVER_MAXIMUM
                 - TOTAL_CHANGED
                 - UNAUTHENTICATED
                 - UNPROCESSABLE_ENTITY
@@ -12338,6 +12352,7 @@ components:
                 STORE_UNAVAILABLE: "409: Storefront order: the seller takes no orders now. Quote again later."
                 TIME_WINDOW_INFEASIBLE: "422: The stops cannot be visited inside their time windows."
                 TOO_MANY_STOPS: "422: More than 10 pickups, 20 drop-offs or 21 stops (details.max)."
+                TOP_UP_OVER_MAXIMUM: "422: createPaymentCheckout: the payer would be charged in another currency than your wallet's, and the amount is above the current maximum (details.maximum: usd, credit, charge, each minor and currency). Ask for that much or less."
                 TOTAL_CHANGED: "409: Storefront order: the total is no longer the quoted one (details.total); nothing was placed."
                 UNAUTHENTICATED: "401: no credential; an api-key that is not wsp_(live|staging)_<64 hex> (every public key wsp_pub_… lands here); an unknown key; caller IP not in the key's allowedIps"
                 UNPROCESSABLE_ENTITY: "422: Generic business-rule refusal."
