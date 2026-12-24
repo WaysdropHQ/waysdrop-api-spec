@@ -282,7 +282,7 @@
       "object": "job",
       "audience": "courier",
       "description": "Your riders can take a job.",
-      "emittedWhen": "An offer reaches a rider of the company. One event per company and job, not per rider.",
+      "emittedWhen": "An offer reaches a rider of the company. One event per company and job, not per rider. It is sent again when a new round of offers starts after the request closed: treat the newest one as current.",
       "status": "reserved",
       "schema": "job.requested.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/job.requested.json"
@@ -292,7 +292,7 @@
       "object": "job",
       "audience": "courier",
       "description": "None of your riders can take the job any more.",
-      "emittedWhen": "The company's last open offer on the job ends without the job becoming its own.",
+      "emittedWhen": "The company's last open offer on the job ends without the job becoming its own. A request that simply ran out is announced when the next round of offers starts, not at the exact minute: go by `expiresAt`.",
       "status": "reserved",
       "schema": "job.request_closed.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/job.request_closed.json"
@@ -312,7 +312,7 @@
       "object": "job",
       "audience": "courier",
       "description": "The job left your company.",
-      "emittedWhen": "A handover in the app gives the job to a rider outside the company, or Waysdrop staff take it back.",
+      "emittedWhen": "A handover in the app gives the job to a rider outside the company. The reason `OTHER` is reserved, nothing sends it today.",
       "status": "reserved",
       "schema": "job.unassigned.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/job.unassigned.json"
@@ -322,7 +322,7 @@
       "object": "job",
       "audience": "courier",
       "description": "The state, stops or pay of your job changed, or a request got more time or opened again.",
-      "emittedWhen": "The job or one of its stops moves to another state, stops are added or removed, the pay changes, the deadline of a request moves, or an accepted request is not paid in time and opens again, or staff decide about the pay of a failed pickup. Not for a change that has its own event (assigned, cancelled, completed).",
+      "emittedWhen": "The job or one of its stops moves to another state, stops are added or removed, the pay changes, the deadline of a request moves, or an accepted request is not paid in time and opens again, or staff decide about the pay of a failed pickup. Not for a change that has its own event (assigned, cancelled, completed). One collection can send two events, first with STATUS and then with STOPS: read the job after each.",
       "status": "reserved",
       "schema": "job.changed.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/job.changed.json"

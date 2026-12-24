@@ -36,7 +36,7 @@ info:
         3. `getJob` again (`standHere` is now the drop-off), `arriveAtStop`, `completeStop` with `practice.dropoffCode`.
         4. `listPracticeEvents` shows each event.
 
-        **A job the customer pays later:** make one with `price_offer`. `acceptJob` answers `PENDING_PAYMENT`; then play `customer_pays`, or `customer_misses_payment` to see it open again.
+        **A job the customer pays later:** make one with `price_offer`. `acceptJob` answers `PENDING_PAYMENT`; then play `customer_pays`, or `customer_misses_payment` to see it open again. As in a real job, the rider who accepted can't accept it again: use another rider from `offers`, or make a new practice job.
 
         **See things go wrong, on purpose:** `wrongCode` gives `CODE_INVALID`, and five times `CODE_LOCKED` (for 60 seconds); `standTooFar` gives `TOO_FAR_FROM_STOP`; `another_courier_accepts`, then `acceptJob`, gives `OFFER_NOT_FOUND`; `customer_cancels` sends `job.cancelled`. Waits are seconds here, minutes in real life.
 
@@ -107,11 +107,13 @@ info:
         | `API_KEY_SCOPE_REQUIRED` | 403 | The key lacks the permission named in `x-scope`. | Ask the owner to add `details.scope` to the key on the courier website, under API. |
         | `SECRET_KEY_IN_BROWSER` | 403 | The call came from a web page, where anyone can copy the key. | Call from your server, and replace this key. |
         | `API_KEY_IP_NOT_ALLOWED` | 403 | The call came from an address that is not on the key's list. | The owner adds the address, or removes the list. |
-        | `COMPANY_NOT_ACTIVE` | 403 | The company is suspended, closed or no longer verified. | The owner must contact Waysdrop support. |
+        | `COMPANY_NOT_ACTIVE` | 403 | The company is paused, suspended, closed or, for a live key, no longer verified. | The owner must contact Waysdrop support. |
         | `VALIDATION_FAILED` | 400 | The request has a missing, wrong or unknown field. | Fix each field listed in `details.errors`. |
         | `RATE_LIMITED` | 429 | Too many calls. `details.limit` names the limit. | Wait `Retry-After` seconds, then double the wait each time it happens again. |
         | `SERVICE_BUSY` | 503 | We cannot check limits right now, so we do not take changes. Reads still work. | Wait `Retry-After` seconds, then send the same request with the same `Idempotency-Key`. Nothing was done. |
         | `INTERNAL_ERROR` | 500 | Something broke on our side. | Try again with the same `Idempotency-Key`, more slowly each time. If it stays, send us the `correlationId`. |
+
+        Two errors come before we read your fields. A JSON body over 5 MB is 413 `UPLOAD_TOO_LARGE`: send less at a time. An encoding or charset we don't take is `VALIDATION_FAILED` with status 415: send plain JSON in UTF-8, with `Content-Type: application/json`.
 
         An id that is not yours is 404, the same as one that does not exist. Send the `correlationId` when you write to support.
 
@@ -135,10 +137,13 @@ info:
         | Positions | 3,000 a minute |
         | Invitations, new vehicles | 20 and 50 a day |
         | `getJob` with customer details | 2,000 a day |
+        | One internet address, each call | 600 a minute, counted before the key is read |
+        | Refused keys from one internet address | 30 in 10 minutes |
 
         - Every call with a good key counts, also a failed one and a repeat. Test and live are counted apart.
         - `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (seconds) are about the limit closest to running out.
         - A 429 names the limit in `details.limit`. Wait `Retry-After` seconds, double the wait on each further 429, and add a random part of a second.
+        - The last two rows count by address, whatever key is sent. They answer 429 `RATE_LIMITED` with `details.limit` `requests_per_ip` or `refused_keys_per_address`, `details.max` and `details.retryAfterSeconds`. A refused key is one that is unknown, switched off or expired; after 30 of them the next one gets this 429 instead of its 401. Good keys from that address still work.
         - If we can't check limits for a moment, changes answer 503 `SERVICE_BUSY` with `Retry-After`. Reads still work.
         - These are the starting numbers. `getCourierAccount` has yours.
 
@@ -151,11 +156,11 @@ info:
         ## Webhooks
         | Event | When |
         |---|---|
-        | `job.requested` | Your riders can take a job. Once per job |
-        | `job.request_closed` | None of your riders can take it any more |
+        | `job.requested` | Your riders can take a job. One event per job, not per rider. It comes again if the request closed and Waysdrop asks your riders again: the newest one counts |
+        | `job.request_closed` | None of your riders can take it any more. When the time simply ran out, this comes when Waysdrop next asks for couriers, not at that minute: go by `expiresAt` |
         | `job.assigned` | A rider of yours has the job, or it moved to another rider of yours |
-        | `job.unassigned` | The job left your company |
-        | `job.changed` | Its state, stops or pay changed, or a request got more time or opened again. Also when a package is collected, and when staff decide about the pay of a failed pickup |
+        | `job.unassigned` | The job left your company. Treat every `reason` the same: tell the rider to stop |
+        | `job.changed` | Its state, stops or pay changed, or a request got more time or opened again. Also when a package is collected, and when staff decide about the pay of a failed pickup. One collection can send two: the status, then the stops |
         | `job.cancelled` | It was cancelled |
         | `job.completed` | It is over: delivered, partly delivered or returned |
         | `rider.updated` | A rider answered an invitation, left, or changed |
@@ -163,7 +168,17 @@ info:
 
         The owner adds your web address on the courier website and gets a secret for checking signatures. No key can read or change webhook addresses. Answer with any 2xx within 10 seconds, then do your work. The bodies are under `webhooks` in this file.
 
-        In `job.*` events, `data.object.id` is the job's id. Events have ids and states, never customer details or prices: call `getJob`. An event can come twice, so remember its `id`. Events can come out of order: `sequence` goes up for each job, rider or vehicle, so skip one lower than the last you used. It can jump. Check the signature first: `schemas/webhooks/v2/README.md` shows how. We retry for up to 3 days.
+        In `job.*` events, `data.object.id` is the job's id. Events have ids and states, never customer details or prices. Use an event as a signal: call `getJob` after it and work with that answer. An event can come twice, so remember its `id`. Events can come out of order: `sequence` goes up for each job, rider or vehicle, so skip one lower than the last you used. It can jump. We retry for up to 3 days.
+
+        ### Check the signature
+        Check it before you use an event. Each delivery has the header `Waysdrop-Signature: t=<unix seconds>,v1=<hex>[,v1=<hex>]`.
+
+        1. Take `t` and every `v1` from the header. Ignore other names.
+        2. Refuse the delivery when `t` is more than 300 seconds from your clock.
+        3. Compute HMAC-SHA256, as lowercase hex, over `t`, then `.`, then the body bytes exactly as they arrived. The key is your address's whole secret, `whsec_` included.
+        4. Accept when it equals any `v1`, compared in constant time. While you change a secret there are two `v1`, one for each.
+
+        Use the raw bytes: a body your framework parsed and wrote again will not match. Example: the secret `whsec_test_secret_1` and the body `{"id":"evt_1","type":"ping"}` at `t` 1764064800 give `v1` `2d8c9de56f2119e98f2d7a387ed72076c1ac7cc613657e59acbcd83540bc523f`.
 
         ## Not in version 1
         Store orders, errands, offering your own price, sorting-centre routes, handing a job over after collection, and border charges. Riders do these in the app. A package job on a sorting route is listed with `appOnly`.
@@ -857,7 +872,7 @@ paths:
             description: |
                 Takes the job for one rider from the request's `offers`. The first stop is then on the way; you don't need to call anything for that.
 
-                Next: call `getJob` for the address and contacts, and tell the rider. If `status` is `PENDING_PAYMENT`, the customer still has to pay (usually within 20 minutes): don't send the rider yet, and wait for `job.assigned`. If nobody pays in time, the request opens again; the second time, the job is cancelled.
+                Next: call `getJob` for the address and contacts, and tell the rider. If `status` is `PENDING_PAYMENT`, the customer still has to pay (usually within 20 minutes): don't send the rider yet, and wait for `job.assigned`. If nobody pays in time, the request opens again; the second time, the job is cancelled. The rider who accepted can't accept this job again, not even at a higher price. Another rider of yours can, while `getJob` lists them in `offers`. If it answers `JOB_NOT_FOUND`, none of your riders can.
 
                 **Permission:** `jobs:respond`.
 
@@ -1132,6 +1147,8 @@ paths:
                 Only when you change your mind: `acceptJob` already chose the first rider. It works while the job is `PACKAGE_ASSIGNED`. After collection the riders hand it over in the app.
 
                 The new rider must be free and able to take the job. The old rider's pickup code stops working at once, so ask for a new one with `getPickupCode`. The customer is told who comes. Your pay stays the same.
+
+                `JOB_RIDER_CHANGED` names the rider who has the job now in `details.riderId`. When the job changed during your call, `riderId` can be missing: read the job again.
 
                 **Permission:** `jobs:respond`.
 
@@ -1664,7 +1681,7 @@ paths:
             tags: [Stops]
             operationId: getPickupCode
             x-scope: "jobs:run"
-            x-error-codes: [API_KEY_SCOPE_REQUIRED, QR_NOT_COLLECTABLE, RIDER_NOT_FOUND, STOP_NOT_FOUND]
+            x-error-codes: [API_KEY_SCOPE_REQUIRED, QR_NOT_COLLECTABLE, RIDER_NOT_ELIGIBLE, RIDER_NOT_FOUND, STOP_NOT_FOUND]
             x-billable: false
             x-rate-limit:
                 limit: 30
@@ -1672,11 +1689,13 @@ paths:
                 scope: Per key and rider.
             summary: The code the rider shows at a pickup
             description: |
-                At a pickup the **rider shows** a code, and the person handing over scans or types it on their side. That finishes the pickup. You send nothing: wait for the `job.changed` webhook, or call `getJob` every 5 seconds until the stop is `COMPLETED`. In a practice job, play `sender_confirms_pickup`.
+                At a pickup the **rider shows** a code, and the person handing over scans or types it on their side. That finishes the pickup. You send nothing: wait for the `job.changed` webhook, or read `listJobs` every 5 seconds until the stop is `COMPLETED` (one read covers all your running jobs). Don't loop on `getJob`: each read with customer details counts against `jobDetailReadsPerDay`. In a practice job, play `sender_confirms_pickup`.
 
                 Show it on that rider's screen only. Don't store it, log it or send it to the sender. The answer is never cached. The first call may also send the pickup contact their link to confirm.
 
                 A stop that is not a pickup is `STOP_NOT_FOUND`.
+
+                A job on a sorting route has no code here: `QR_NOT_COLLECTABLE` with reason `NOT_READY`. Waiting doesn't change that. `getJob` shows `appOnly: SORTING_ROUTE`, and the rider runs the job in the Waysdrop app.
 
                 **Permission:** `jobs:run`.
 
@@ -1685,6 +1704,7 @@ paths:
                 | Code | Status | Meaning | What to do |
                 |---|---|---|---|
                 | `QR_NOT_COLLECTABLE` | 409 | There is no code to show now. | See `details.reason`: `NOT_ARRIVED` (arrive first), `NOT_READY` (wait), `ALREADY_COLLECTED` or `FINISHED` (read the job), `NO_PROOF_NEEDED` (call `completeStop`). |
+                | `RIDER_NOT_ELIGIBLE` | 422 | This rider cannot take the job or vehicle. | See `details.reason` (`RiderIneligibleReason`) and fix it, or choose another rider. |
                 | `RIDER_NOT_FOUND` | 404 | No rider of yours has this id. | Use an `id` from `listRiders`. An invited rider has none until they accept. |
                 | `STOP_NOT_FOUND` | 404 | No such stop, or this rider does not have its job. | Read the job: check `riderId` and the stop ids. |
 
@@ -1763,6 +1783,20 @@ paths:
                             examples:
                                 QR_NOT_COLLECTABLE:
                                     $ref: "#/components/examples/QR_NOT_COLLECTABLE"
+                "422":
+                    description: "`RIDER_NOT_ELIGIBLE`"
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/XCorrelationId"
+                        Waysdrop-Mode:
+                            $ref: "#/components/headers/WaysdropMode"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/ApiErrorResponse"
+                            examples:
+                                RIDER_NOT_ELIGIBLE:
+                                    $ref: "#/components/examples/RIDER_NOT_ELIGIBLE"
                 "429":
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
@@ -1780,6 +1814,7 @@ paths:
                 - IDEMPOTENCY_REQUEST_IN_PROGRESS
                 - IDEMPOTENCY_RESPONSE_UNAVAILABLE
                 - PROOF_LIMIT_REACHED
+                - RIDER_NOT_ELIGIBLE
                 - RIDER_NOT_FOUND
                 - STOP_NOT_FOUND
                 - UPLOAD_HEIC_UNSUPPORTED
@@ -1803,6 +1838,7 @@ paths:
                 | Code | Status | Meaning | What to do |
                 |---|---|---|---|
                 | `PROOF_LIMIT_REACHED` | 409 | This stop already has 5 unused proofs. | Use the ones you have, or wait until they expire. |
+                | `RIDER_NOT_ELIGIBLE` | 422 | This rider cannot take the job or vehicle. | See `details.reason` (`RiderIneligibleReason`) and fix it, or choose another rider. |
                 | `RIDER_NOT_FOUND` | 404 | No rider of yours has this id. | Use an `id` from `listRiders`. An invited rider has none until they accept. |
                 | `STOP_NOT_FOUND` | 404 | No such stop, or this rider does not have its job. | Read the job: check `riderId` and the stop ids. |
                 | `UPLOAD_HEIC_UNSUPPORTED` | 415 | HEIC photos are not accepted. | Convert the photo to JPG and send it again. |
@@ -1932,6 +1968,20 @@ paths:
                                     $ref: "#/components/examples/UPLOAD_HEIC_UNSUPPORTED"
                                 UPLOAD_NOT_AN_IMAGE:
                                     $ref: "#/components/examples/UPLOAD_NOT_AN_IMAGE"
+                "422":
+                    description: "`RIDER_NOT_ELIGIBLE`"
+                    headers:
+                        X-Correlation-Id:
+                            $ref: "#/components/headers/XCorrelationId"
+                        Waysdrop-Mode:
+                            $ref: "#/components/headers/WaysdropMode"
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/ApiErrorResponse"
+                            examples:
+                                RIDER_NOT_ELIGIBLE:
+                                    $ref: "#/components/examples/RIDER_NOT_ELIGIBLE"
                 "429":
                     $ref: "#/components/responses/TooManyRequests"
                 "500":
@@ -2324,7 +2374,7 @@ paths:
                                             - id: "0193b2f4-0000-7000-8000-00000000c002"
                                               kind: DROPOFF
                                               status: ARRIVED
-                                              actions: [COMPLETE, FAIL]
+                                              actions: [COMPLETE]
                                     returnStopIds: []
                                     skippedStopIds: []
                                     tripPay: null
@@ -2629,7 +2679,7 @@ paths:
                                         - id: "0193b2f4-0000-7000-8000-00000000c002"
                                           kind: DROPOFF
                                           status: EN_ROUTE
-                                          actions: [ARRIVE, FAIL]
+                                          actions: [ARRIVE]
                 "400":
                     $ref: "#/components/responses/InvalidWrite"
                 "401":
@@ -2917,6 +2967,8 @@ paths:
 
                 They need a Waysdrop courier profile, a verified identity, the invited phone or email verified, and no vehicle of their own. If they have no account yet, ask them to make one with that phone or email. `rider.updated` tells you their answer: match it by `invitationId`.
 
+                `notice` says whether we tell them. If not, tell them yourself. It never tells whether the phone or email has a Waysdrop account.
+
                 Inviting the same phone or email again replaces the earlier invitation. Riders get the normal rider permissions; only the owner can change those, in Waysdrop.
 
                 **Permission:** `riders:manage`.
@@ -2967,7 +3019,7 @@ paths:
                                       required: [data]
                                       properties:
                                           data:
-                                              $ref: "#/components/schemas/Rider"
+                                              $ref: "#/components/schemas/InvitedRider"
                             example:
                                 success: true
                                 message: Rider invited
@@ -2983,6 +3035,7 @@ paths:
                                     lastSeenAt: null
                                     inviteExpiresAt: "2026-12-08T08:00:00.000Z"
                                     createdAt: "2026-12-01T08:00:00.000Z"
+                                    notice: EMAIL
                 "400":
                     description: "`IDEMPOTENCY_KEY_INVALID`, `IDEMPOTENCY_KEY_REQUIRED`, `RIDER_CONTACT_REQUIRED`, `VALIDATION_FAILED`"
                     headers:
@@ -4311,7 +4364,7 @@ webhooks:
             operationId: onJobRequested
             tags: [Webhooks]
             summary: Your riders can take a job.
-            description: "Sent when: an offer reaches a rider of the company. One event per company and job, not per rider."
+            description: "Sent when: an offer reaches a rider of the company. One event per company and job, not per rider. It is sent again when a new round of offers starts after the request closed: treat the newest one as current."
             security: []
             requestBody:
                 required: true
@@ -4330,7 +4383,7 @@ webhooks:
             operationId: onJobRequestClosed
             tags: [Webhooks]
             summary: None of your riders can take the job any more.
-            description: "Sent when: the company's last open offer on the job ends without the job becoming its own."
+            description: "Sent when: the company's last open offer on the job ends without the job becoming its own. A request that simply ran out is announced when the next round of offers starts, not at the exact minute: go by `expiresAt`."
             security: []
             requestBody:
                 required: true
@@ -4368,7 +4421,7 @@ webhooks:
             operationId: onJobUnassigned
             tags: [Webhooks]
             summary: The job left your company.
-            description: "Sent when: a handover in the app gives the job to a rider outside the company, or Waysdrop staff take it back."
+            description: "Sent when: a handover in the app gives the job to a rider outside the company. The reason `OTHER` is reserved, nothing sends it today."
             security: []
             requestBody:
                 required: true
@@ -4387,7 +4440,7 @@ webhooks:
             operationId: onJobChanged
             tags: [Webhooks]
             summary: "The state, stops or pay of your job changed, or a request got more time or opened again."
-            description: "Sent when: the job or one of its stops moves to another state, stops are added or removed, the pay changes, the deadline of a request moves, or an accepted request is not paid in time and opens again, or staff decide about the pay of a failed pickup. Not for a change that has its own event (assigned, cancelled, completed)."
+            description: "Sent when: the job or one of its stops moves to another state, stops are added or removed, the pay changes, the deadline of a request moves, or an accepted request is not paid in time and opens again, or staff decide about the pay of a failed pickup. Not for a change that has its own event (assigned, cancelled, completed). One collection can send two events, first with STATUS and then with STOPS: read the job after each."
             security: []
             requestBody:
                 required: true
@@ -5598,6 +5651,15 @@ components:
                 - `SKIPPED`: final. Not visited, because its packages were never collected
                 - `CANCELLED`: final. Removed with the job or by the sender
             enum: [PENDING, EN_ROUTE, ARRIVED, COMPLETED, FAILED, SKIPPED, CANCELLED]
+        InvitationNotice:
+            type: string
+            description: |
+                Whether we tell a rider about your invitation. It never tells whether the phone or email has a Waysdrop account.
+
+                - `EMAIL`: we are emailing them
+                - `NO_EMAIL`: no email this time, for example when they had one today. Do: tell them yourself
+                - `PHONE_ONLY`: we do not text phone numbers. Do: tell them yourself
+            enum: [EMAIL, NO_EMAIL, PHONE_ONLY]
         RiderStatus:
             type: string
             description: |
@@ -5879,7 +5941,7 @@ components:
                 | `CODE_LOCKED` | 423 | Too many wrong codes for this stop. | Wait `details.retryAfterSeconds` seconds, then ask the receiver for their newest code. |
                 | `CODE_UNAVAILABLE` | 503 | The receiver had no working code, so a new one was just sent. | Ask the receiver for the new code and send it. |
                 | `COLLECTION_CONFIRM_REQUIRED` | 409 | This pickup is finished by the sender confirming the rider's code, not by this call. | Show the code from `getPickupCode`, or send `photoFallback` if nobody can confirm. |
-                | `COMPANY_NOT_ACTIVE` | 403 | The company is suspended, closed or no longer verified. | The owner must contact Waysdrop support. |
+                | `COMPANY_NOT_ACTIVE` | 403 | The company is paused, suspended, closed or, for a live key, no longer verified. | The owner must contact Waysdrop support. |
                 | `IDEMPOTENCY_KEY_INVALID` | 400 | The `Idempotency-Key` has a wrong format. | Use 1 to 255 letters, digits, `_`, `.`, `:` or `-`. A UUID is best. |
                 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | The `Idempotency-Key` header is missing. | Add it, with a new value for each action. |
                 | `IDEMPOTENCY_KEY_REUSED` | 409 | This key was used for a different request. | Use a new key for a new action. |
@@ -6055,7 +6117,10 @@ components:
                 liveAccess:
                     type: string
                     enum: [NOT_REQUESTED, REQUESTED, APPROVED]
-                    description: "`NOT_REQUESTED`: the owner has not asked for live access. `REQUESTED`: Waysdrop is checking the company. `APPROVED`: the owner can make live keys."
+                    description: |
+                        `NOT_REQUESTED`: the owner has not asked for live access, or Waysdrop said no (the courier website shows why, and the owner can ask again). `REQUESTED`: Waysdrop is checking the company. `APPROVED`: the owner can make live keys.
+
+                        There are no other values. A company that is paused, suspended, switched off or closed gets 403 `COMPANY_NOT_ACTIVE` on every call, this one included, with test and live keys. An approved company that is no longer verified gets the same 403 with a live key, while a test key still answers `APPROVED`.
                     example: NOT_REQUESTED
                 limits:
                     type: object
@@ -6617,8 +6682,8 @@ components:
                     $ref: "#/components/schemas/JobStatus"
                     description: Where it is now.
                 riderId:
-                    type: string
-                    description: The rider who has it. Send this id in every stop call.
+                    type: [string, "null"]
+                    description: "The rider who has it. Send this id in every stop call. Null while the job rests at a sorting centre, between two riders."
                     format: uuid
                     example: "0193b2f4-0000-7000-8000-00000000a101"
                 actions:
@@ -6722,7 +6787,7 @@ components:
                     description: Where the job is now.
                 riderId:
                     type: [string, "null"]
-                    description: The rider who has it. Null while it is a request.
+                    description: "The rider who has it. Null while it is a request, or while the job rests at a sorting centre, between two riders."
                     format: uuid
                     example: "0193b2f4-0000-7000-8000-00000000a101"
                 actions:
@@ -6808,7 +6873,7 @@ components:
                 - `sender_confirms_pickup`: the sender confirms the rider's code, once the rider has arrived
                 - `receiver_pays`: the receiver pays, in a `pay_on_delivery` job, once the goods are collected
                 - `customer_pays`: the customer pays, in a `price_offer` job you accepted. The job is then yours
-                - `customer_misses_payment`: the customer does not pay in time. The request opens again; the second time the job is cancelled
+                - `customer_misses_payment`: the customer does not pay in time. The request opens again, but the rider who accepted can't accept it again, as in a real job; the second time the job is cancelled
                 - `customer_changes_address`: a drop-off moves
                 - `customer_cancels`: the customer cancels
                 - `another_courier_accepts`: someone else takes the request
@@ -6886,7 +6951,7 @@ components:
                 status:
                     type: string
                     enum: [ASSIGNED, PENDING_PAYMENT]
-                    description: "`ASSIGNED`: the job is yours. `PENDING_PAYMENT`: the price is agreed and the customer pays now. Wait for `job.assigned` (paid, it is yours). If they miss `payBy`, you get `job.changed` and the request opens again; accept again if you still want it. `job.request_closed` means it is gone."
+                    description: "`ASSIGNED`: the job is yours. `PENDING_PAYMENT`: the price is agreed and the customer pays now. Wait for `job.assigned` (paid, it is yours). If they miss `payBy`, you get `job.changed` with `PAYMENT_MISSED` and the request opens again. The rider who accepted can't accept this job again, not even at a higher price. Another rider of yours can, while `getJob` lists them in `offers`. If it answers `JOB_NOT_FOUND`, none of your riders can. `job.request_closed` means it is gone."
                     example: ASSIGNED
                 payBy:
                     type: [string, "null"]
@@ -7290,6 +7355,79 @@ components:
                     description: When they were invited or joined.
                     format: date-time
                     example: "2026-12-01T08:00:00.000Z"
+        InvitedRider:
+            type: object
+            description: "The invitation you sent, and whether we tell them about it."
+            required:
+                - id
+                - invitationId
+                - status
+                - role
+                - name
+                - title
+                - vehicleId
+                - activeJobIds
+                - lastSeenAt
+                - inviteExpiresAt
+                - createdAt
+                - notice
+            properties:
+                id:
+                    type: [string, "null"]
+                    description: "The rider. This is the `riderId` in every other call. Null until they accept the invitation."
+                    format: uuid
+                    example: "0193b2f4-0000-7000-8000-00000000a101"
+                invitationId:
+                    type: [string, "null"]
+                    description: "The invitation. It stays after they accept, so you can match the two. Null for the owner."
+                    format: uuid
+                    example: "0193b2f4-0000-7000-8000-00000000a901"
+                status:
+                    $ref: "#/components/schemas/RiderStatus"
+                    description: Where they are with your company.
+                role:
+                    type: string
+                    enum: [OWNER, MEMBER]
+                    description: "`OWNER`: the company owner, who can ride too. `MEMBER`: everyone else."
+                    example: MEMBER
+                name:
+                    type: [string, "null"]
+                    description: "Their name on Waysdrop, or the one you invited. Null when you gave none."
+                    example: Tunde Example
+                title:
+                    type: [string, "null"]
+                    description: Job title in your company. Null for the owner.
+                    example: Rider
+                vehicleId:
+                    type: [string, "null"]
+                    description: "The vehicle they ride. Null: none, so they get no jobs."
+                    format: uuid
+                    example: "0193b2f4-0000-7000-8000-00000000b201"
+                activeJobIds:
+                    type: array
+                    description: Jobs they have now.
+                    example: ["0193b2f4-0000-7000-8000-00000000d001"]
+                    items:
+                        type: string
+                        format: uuid
+                lastSeenAt:
+                    type: [string, "null"]
+                    description: "When we last got a position. Null: not in the last 24 hours, so they get no requests."
+                    format: date-time
+                    example: "2026-12-24T09:59:50.000Z"
+                inviteExpiresAt:
+                    type: [string, "null"]
+                    description: "When the invitation ends. Null unless `PENDING`."
+                    format: date-time
+                    example: "2026-12-24T14:00:00.000Z"
+                createdAt:
+                    type: string
+                    description: When they were invited or joined.
+                    format: date-time
+                    example: "2026-12-01T08:00:00.000Z"
+                notice:
+                    $ref: "#/components/schemas/InvitationNotice"
+                    description: "Whether we tell them. It never tells whether the phone or email has a Waysdrop account."
         RiderPage:
             type: object
             description: A page of riders.

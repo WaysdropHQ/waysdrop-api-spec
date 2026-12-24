@@ -93,7 +93,7 @@
             "DECLINED",
             "CLOSED"
           ],
-          "description": "TAKEN: another company or rider has it. EXPIRED: nobody answered in time. DECLINED: your riders declined. CLOSED: it was cancelled, or changed so that your riders cannot take it."
+          "description": "TAKEN: another company or rider has it. EXPIRED: nobody answered in time; sent when the next round of offers starts, not at the exact minute. DECLINED: your riders declined. CLOSED: it was cancelled, or changed so that your riders cannot take it."
         },
         "updatedAt": {
           "type": "string",

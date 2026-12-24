@@ -113,7 +113,7 @@
               }
             }
           },
-          "description": "The riders of the company who can take it now.",
+          "description": "The riders of the company who can take it now. A newer job.requested for the same job replaces this list.",
           "minItems": 1
         },
         "expiresAt": {

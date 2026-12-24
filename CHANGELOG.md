@@ -1,5 +1,17 @@
 # Changelog
 
+## Courier API: a job can be without a rider; an invitation says if we tell them (2026-12-24)
+
+- **Who:** nobody yet, the Courier API is still a draft.
+
+1. **`Job.riderId` can be null**, while the job rests at a sorting centre, between two riders. The same in `job.cancelled`; `JobProgress` and `job.changed` could already be null and now say so for this case. `job.assigned` and `job.completed` always name a rider.
+2. **`inviteRider` answers `InvitedRider`**: every field of `Rider`, and `notice` (`EMAIL`, `NO_EMAIL`, `PHONE_ONLY`): whether we tell the rider, or you should.
+3. **`RIDER_NOT_ELIGIBLE`** (a suspended or banned rider) is listed on `getPickupCode` and `uploadProof` too. `getPickupCode` says what a job on a sorting route answers: `QR_NOT_COLLECTABLE`, reason `NOT_READY`.
+4. **After a missed payment** the rider who accepted can't accept the job again, also not at a higher price. Another rider in `offers` can.
+5. **Webhooks, wording:** `job.requested` can come again after the request closed; a request that ran out is announced at the next round; one collection can send two `job.changed`; `job.unassigned` reason `OTHER` is reserved. The `job.changed` example now shows one event as we send it.
+6. **Practice:** after `customer_misses_payment` the same rule holds: the rider who accepted can't accept that practice job again.
+7. **Errors, written down:** `JOB_RIDER_CHANGED` can come without `details.riderId`; a JSON body over 5 MB is `UPLOAD_TOO_LARGE`; an encoding or charset we don't take is `VALIDATION_FAILED` with status 415.
+
 ## Storefront API: sell from a branch, list your orders, stay signed in, clearer events and errors (2026-12-24)
 
 - **Who:** shops that use the Storefront API; points 5 and 6 also reach everyone who gets `order.*`, `payment.*` or `checkout.*` events, or a 400 from `/api/*`. **Additive:** nothing is removed or renamed, and every old field keeps its value.
