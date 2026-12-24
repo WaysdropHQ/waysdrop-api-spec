@@ -218,7 +218,7 @@
       "type": "ping",
       "object": "ping",
       "description": "A test event sent on request.",
-      "emittedWhen": "POST /v2/webhooks/endpoints/{id}/ping.",
+      "emittedWhen": "POST /v2/webhooks/endpoints/{id}/ping. For a courier company: the owner sends a test event from the courier website.",
       "status": "emitted",
       "schema": "ping.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/ping.json"
@@ -283,7 +283,7 @@
       "audience": "courier",
       "description": "Your riders can take a job.",
       "emittedWhen": "An offer reaches a rider of the company. One event per company and job, not per rider. It is sent again when a new round of offers starts after the request closed: treat the newest one as current.",
-      "status": "reserved",
+      "status": "emitted",
       "schema": "job.requested.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/job.requested.json"
     },
@@ -293,7 +293,7 @@
       "audience": "courier",
       "description": "None of your riders can take the job any more.",
       "emittedWhen": "The company's last open offer on the job ends without the job becoming its own. A request that simply ran out is announced when the next round of offers starts, not at the exact minute: go by `expiresAt`.",
-      "status": "reserved",
+      "status": "emitted",
       "schema": "job.request_closed.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/job.request_closed.json"
     },
@@ -303,7 +303,7 @@
       "audience": "courier",
       "description": "A rider of yours has the job.",
       "emittedWhen": "A rider of the company accepts, or the job moves to another of its riders, through the API or the app.",
-      "status": "reserved",
+      "status": "emitted",
       "schema": "job.assigned.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/job.assigned.json"
     },
@@ -313,7 +313,7 @@
       "audience": "courier",
       "description": "The job left your company.",
       "emittedWhen": "A handover in the app gives the job to a rider outside the company. The reason `OTHER` is reserved, nothing sends it today.",
-      "status": "reserved",
+      "status": "emitted",
       "schema": "job.unassigned.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/job.unassigned.json"
     },
@@ -322,8 +322,8 @@
       "object": "job",
       "audience": "courier",
       "description": "The state, stops or pay of your job changed, or a request got more time or opened again.",
-      "emittedWhen": "The job or one of its stops moves to another state, stops are added or removed, the pay changes, the deadline of a request moves, or an accepted request is not paid in time and opens again, or staff decide about the pay of a failed pickup. Not for a change that has its own event (assigned, cancelled, completed). One collection sends several events, with STATUS and with STOPS, in no promised order: read the job after each. With PAYMENT_MISSED and expiresAt null, none of your riders can take the job now.",
-      "status": "reserved",
+      "emittedWhen": "The job or one of its stops moves to another state, stops are added or removed, the pay changes, the deadline of a request moves, or an accepted request is not paid in time and opens again, or staff decide about the pay of a failed pickup. Not for a change that has its own event (assigned, cancelled, completed). A collection sends several events, first with STOPS and then with STATUS: read the job after each. With PAYMENT_MISSED and expiresAt null, none of your riders can take the job now; job.request_closed follows when the request ends.",
+      "status": "emitted",
       "schema": "job.changed.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/job.changed.json"
     },
@@ -333,7 +333,7 @@
       "audience": "courier",
       "description": "Your job was cancelled.",
       "emittedWhen": "The customer or Waysdrop cancels, or a failed pickup leaves nothing to deliver.",
-      "status": "reserved",
+      "status": "emitted",
       "schema": "job.cancelled.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/job.cancelled.json"
     },
@@ -343,7 +343,7 @@
       "audience": "courier",
       "description": "Your job is over.",
       "emittedWhen": "The last stop ends.",
-      "status": "reserved",
+      "status": "emitted",
       "schema": "job.completed.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/job.completed.json"
     },
@@ -353,7 +353,7 @@
       "audience": "courier",
       "description": "A rider or an invitation changed.",
       "emittedWhen": "An invitation is made, answered, withdrawn or runs out; a rider leaves or is removed; or their vehicle changes.",
-      "status": "reserved",
+      "status": "emitted",
       "schema": "rider.updated.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/rider.updated.json"
     },
@@ -363,7 +363,7 @@
       "audience": "courier",
       "description": "A vehicle changed.",
       "emittedWhen": "A vehicle is added, changed, given to a rider, taken back or removed, or Waysdrop staff block it or allow it again.",
-      "status": "reserved",
+      "status": "emitted",
       "schema": "vehicle.updated.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/vehicle.updated.json"
     }
