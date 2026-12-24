@@ -1,11 +1,9 @@
 openapi: "3.1.0"
 info:
     title: Waysdrop Courier API
-    version: "1.0.0-draft.1"
+    version: "1.0.0"
     description: |
         Run your courier company's Waysdrop jobs from your own system: get requests, accept them, send a rider, finish each stop. The Waysdrop app keeps working and shows the same jobs.
-
-        **Draft. Nothing here is live yet.**
 
         ## Words used here
         - **Company**: your courier company. The key belongs to it.
