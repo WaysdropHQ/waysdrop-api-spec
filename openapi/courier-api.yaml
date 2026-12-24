@@ -113,7 +113,7 @@ info:
         | `SERVICE_BUSY` | 503 | We cannot check limits right now, so we do not take changes. Reads still work. | Wait `Retry-After` seconds, then send the same request with the same `Idempotency-Key`. Nothing was done. |
         | `INTERNAL_ERROR` | 500 | Something broke on our side. | Try again with the same `Idempotency-Key`, more slowly each time. If it stays, send us the `correlationId`. |
 
-        Two errors come before we read your fields. A JSON body over 5 MB is 413 `UPLOAD_TOO_LARGE`: send less at a time. An encoding or charset we don't take is `VALIDATION_FAILED` with status 415: send plain JSON in UTF-8, with `Content-Type: application/json`.
+        Some errors come before we read your fields. A JSON body over 5 MB is 413 `UPLOAD_TOO_LARGE`: send less at a time. JSON nested more than 32 levels deep is `VALIDATION_FAILED`. An encoding or charset we don't take is `VALIDATION_FAILED` with status 415: send plain JSON in UTF-8, with `Content-Type: application/json`.
 
         An id that is not yours is 404, the same as one that does not exist. Send the `correlationId` when you write to support.
 
@@ -135,7 +135,8 @@ info:
         | All keys of the company | 600 calls a minute |
         | Each call | `x-rate-limit` on the call, for example 30 a minute for `acceptJob` |
         | Positions | 3,000 a minute |
-        | Invitations, new vehicles | 20 and 50 a day |
+        | Invitations, new vehicles | 20 and 50 a day. A vehicle's new registration number or VIN counts as a new vehicle |
+        | Files uploading at once | 5 for the company (`uploadProof`, `uploadVehiclePhoto`) |
         | `getJob` with customer details | 2,000 a day |
         | One internet address, each call | 600 a minute, counted before the key is read |
         | Refused keys from one internet address | 30 in 10 minutes |
@@ -1838,6 +1839,7 @@ paths:
                 | Code | Status | Meaning | What to do |
                 |---|---|---|---|
                 | `PROOF_LIMIT_REACHED` | 409 | This stop already has 5 unused proofs. | Use the ones you have, or wait until they expire. |
+                | `RATE_LIMITED` | 429 | Your company already has 5 files uploading. `details.limit` is `uploads_at_once`. | Send at most 5 at a time. Try again after `Retry-After` seconds. |
                 | `RIDER_NOT_ELIGIBLE` | 422 | This rider cannot take the job or vehicle. | See `details.reason` (`RiderIneligibleReason`) and fix it, or choose another rider. |
                 | `RIDER_NOT_FOUND` | 404 | No rider of yours has this id. | Use an `id` from `listRiders`. An invited rider has none until they accept. |
                 | `STOP_NOT_FOUND` | 404 | No such stop, or this rider does not have its job. | Read the job: check `riderId` and the stop ids. |
@@ -3886,6 +3888,7 @@ paths:
 
                 | Code | Status | Meaning | What to do |
                 |---|---|---|---|
+                | `RATE_LIMITED` | 429 | Your company already has 5 files uploading. `details.limit` is `uploads_at_once`. | Send at most 5 at a time. Try again after `Retry-After` seconds. |
                 | `UPLOAD_HEIC_UNSUPPORTED` | 415 | HEIC photos are not accepted. | Convert the photo to JPG and send it again. |
                 | `UPLOAD_NOT_AN_IMAGE` | 415 | The file is not a JPG, PNG, WebP or AVIF image. | Send a different file. |
                 | `UPLOAD_TOO_LARGE` | 413 | The file is over 9 MB. | Make it smaller and send it again. |
@@ -4106,6 +4109,7 @@ paths:
 
                 | Code | Status | Meaning | What to do |
                 |---|---|---|---|
+                | `RATE_LIMITED` | 429 | A new registration number or VIN counts as a new vehicle, and you have used today's 50. `details.limit` is `new_vehicles_per_day`. The same number sent again does not count. | Wait `Retry-After` seconds. Other changes still work. |
                 | `RIDER_NOT_ELIGIBLE` | 422 | This rider cannot take the job or vehicle. | See `details.reason` (`RiderIneligibleReason`) and fix it, or choose another rider. |
                 | `RIDER_NOT_FOUND` | 404 | No rider of yours has this id. | Use an `id` from `listRiders`. An invited rider has none until they accept. |
                 | `VEHICLE_ALREADY_EXISTS` | 409 | A vehicle with this registration number or VIN is already on Waysdrop. | Look for it with `listVehicles`. If it is not yours, contact support. |
@@ -4562,7 +4566,7 @@ components:
             name: cursor
             in: query
             required: false
-            description: "`page.nextCursor` of the page before. Leave it out for the first page. Keep the other filters the same."
+            description: "`page.nextCursor` of the page before. Leave it out for the first page. Keep the other filters the same. Anything we did not give answers `INVALID_CURSOR`."
             schema:
                 type: string
                 maxLength: 512
