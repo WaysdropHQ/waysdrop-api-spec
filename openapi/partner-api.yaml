@@ -463,29 +463,30 @@ paths:
         post:
             tags: [API]
             operationId: createDeliveryRequest
-            x-error-codes: [ADDRESS_PIN_MISMATCH, CHECKOUT_LINK_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE, POD_UNAVAILABLE]
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_STALE, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT]
             x-billable: true
             summary: Create a delivery request
             description: |
-                Creates a P2P delivery from your saved packages and charges your delivery-fee share.
-                Returns **201**. The `data` shape depends on the path taken (`ApiDeliveryRequestResult`):
+                Creates a P2P delivery from your saved packages: one pickup, one drop-off. Every create runs on the V2 engine.
+                Returns **201**. `data` is the created `P2pDelivery` with its `delivery` (including `origin` / `destination` as
+                `PartnerAddress`), `deliveryFee`, `matchingEligible`, `engine` (`V2`), `payment` and `quote`. `note`,
+                `externalReference` and the `require*ProofCode` flags are saved with the delivery, whichever way you pay, and
+                `delivery` shows them. `requireDeliveryProofCode` is ignored with `payOnDelivery`: that drop-off always needs its code.
 
-                - `paymentMethodType` `WALLET` (default): `ApiDeliveryRequestWalletResult`, the created
-                  `P2pDelivery` with `delivery` (including `origin` / `destination` as `PartnerAddress`),
-                  `deliveryFee`, `matchingEligible`. Your MERCHANT wallet (home currency) is debited.
-                  `delivery.deliveryNotes`, `delivery.externalReference` and the proof-code flags show their
-                  values from before `note` / `externalReference` / `require*ProofCode` were applied.
-                - `paymentMethodType` `CHECKOUT`: `ApiDeliveryRequestCheckoutResult`, a hosted checkout (snake_case
-                  keys) plus `deliveryFee`. It carries no delivery id, and `note`, `externalReference` and
-                  `require*ProofCode` are NOT applied on this path (known issue; fix pending).
+                - `paymentMethodType` `WALLET` (default): your share is taken from your MERCHANT wallet in the delivery's
+                  currency before the answer (`ApiDeliveryRequestWalletResult`). The key needs the `wallet:spend` scope.
+                - `paymentMethodType` `CHECKOUT`: the same answer plus the hosted checkout for your share (`checkout_url`,
+                  `reference` and the other snake_case keys of `ApiDeliveryRequestCheckoutResult`). If you owe nothing
+                  (`deliveryFeePayer` `RECIPIENT`), there is no checkout for you and these keys are absent.
                 - `externalReference` that already exists on one of your deliveries: `ApiDeliveryRequestReplay`
-                  (the stored delivery, no addresses), not an error. Only WALLET creates store the reference.
-                - `CARD` and `BANK_ACCOUNT` pass validation but are not supported flows; their shapes are not
-                  documented here Use `WALLET` or `CHECKOUT` only.
+                  (the stored delivery, no addresses), not an error. Nothing is priced, created or charged.
+                - `CARD` and `BANK_ACCOUNT` are refused (422 `PAYMENT_METHOD_NOT_SUPPORTED`), and so is `type` `DROP_OFF`
+                  (422 `DELIVERY_TYPE_NOT_SUPPORTED`).
 
-                `deliveryFeePayer` `RECIPIENT` (without `payPackageValue`) always fails with 400 through this API
-                today, and `SPLIT` with `WALLET` fails AFTER the delivery is created and your wallet debited (see
-                report).
+                **Who pays** (`deliveryFeePayer`). `CREATOR` (default): you pay all of it. `RECIPIENT`: you pay nothing.
+                `SPLIT`: half each, by `WALLET` or `CHECKOUT`. With `RECIPIENT` and `SPLIT` the recipient gets their own payment
+                link (`deliveryFee.recipient.checkoutUrl`), and we look for a courier once everyone has paid (`matchingEligible` is
+                false until then). A null link could not be opened yet: retry with the same `Idempotency-Key`.
 
                 **Idempotency (optional).** Send `Idempotency-Key` to make a retry safe. The same key from the same
                 API key returns the first delivery (same **201** and shape, nothing priced, created or charged again).
@@ -499,58 +500,42 @@ paths:
 
                 **Billing:** billable (each 2xx is metered). Secret key only.
 
-                **Errors (before anything is created):**
+                **Errors before anything is created or charged** (`details.code`, plus the extras named):
                 - 400 validation (`destinationContactPhone must be a valid phone number`, `podRemitTo must be one
-                  of the following values: ...`, ...); `currency must be a 3-letter ISO 4217 code`.
-                - 404 `No merchant specific couriers found. Please add a courier to your list on the merchant
-                  dashboard.` (`MERCHANT_SPECIAL_COURIERS`) · `Profile not found` · `Fleet type not found` ·
-                  `Origin address not found` · `Destination address not found` · `Courier profile not found`.
-                - 400 location: `Origin address is required` · `Destination address is required` · `Origin and
-                  destination cannot be the same` · `Origin and destination must be different locations` ·
-                  `Unable to determine delivery locations` · `Address is required when coordinates are zero` ·
-                  `Address, coordinates, or Google place id is required` · `Unregistered location` · `Invalid
-                  Location` · `googlePlaceId is required when pinSource is PLACE` · `lat and lon are required when
-                  pinSource is <SOURCE>`.
-                - 422 `ADDRESS_PIN_MISMATCH` (`details.field`: `origin` | `destination`).
-                - 400 scheduling: `urgencyType SCHEDULED requires deliveryDate and deliverySlot` · `deliveryDate and
-                  deliverySlot require urgencyType SCHEDULED` · `deliverySlot is required when deliveryDate is
-                  provided` · `deliveryDate is required when deliverySlot is provided` · `Invalid delivery slot
-                  format. Expected format: HH:mm - HH:mm` · `Invalid time values in delivery slot` · `End time must
-                  be after start time` · `Delivery slot must have at least 1 hour difference between start and end
-                  time` · `Delivery slot has already expired`.
-                - 400 packages / pricing: `One or more packages are invalid or already in a delivery` · `<name>
-                  quantity must be a whole number from 1 to 999` · `<name> has an invalid declared value. Edit the
-                  package and enter its value again.` · `Unable to determine distance` · `Profile is not a
-                  courier` · `DELIVERY_PRICING_BLOCKED` (`details.code`, `details.fleetTypeId`, `details.reason`).
-                - 400 courier: `Courier is required for specific matching` · `Courier profile is suspended` ·
-                  `Courier user is banned` · `Pay on delivery is not enabled on this courier profile.`;
-                  409 `You cannot request delivery with yourself`.
-                - 400 rules: `payPackageValue and payOnDelivery cannot both be enabled` · `podRemitTo is required
-                  when payOnDelivery is enabled` · `deliveryFeePayer could not be applied to this request` ·
-                  `paymentMethodType must not be set when the creator has no upfront payment` · `Destination
-                  contact phone and email are required when the recipient pays the delivery fee` · `Promo code
-                  could not be applied` (automatic promotion).
-                - 422 `POD_UNAVAILABLE` (`details.code`): `payOnDelivery` asks to collect more than one delivery may.
-                  `details.reason` is `OVER_DROP_LIMIT` and `details.limitUsd` the limit as a decimal string. API keys
-                  get the API limits (USD 10,000 per drop-off by default; Waysdrop can change them), compared at the
-                  declared value's USD equivalent. Nothing is created or charged.
-                - 422 `Insufficient balance` (WALLET; no `details.code`) — rolled back.
-                - 400 `Payment ledger missing` · `Invalid address payload` — rolled back.
-                - 429 `There is currently an ongoing p2p request creation in your account. Try again later..`
-                  (plain-string exception, no `details`).
+                  of the following values: ...`, ...); `currency must be a 3-letter ISO 4217 code`. `SCHEDULED` needs
+                  `deliveryDate` and `deliverySlot`; with any other `urgencyType` they are ignored.
+                - The errors of `quoteMultiStopDelivery` for the stops, packages, vehicle and price, with the same codes. An
+                  address problem names `origin` or `destination` in `details.field`; other fields keep the names used there.
+                - 400 `STOPS_INVALID_INPUT` (`details.field`): among others, a vehicle type that is not available
+                  (`fleetTypeId`); a pickup time that has passed (`details.reason` `SLOT_PAST`); the origin and
+                  destination in the same place; `SPECIFIC` without a courier; one named courier who is yourself
+                  (`COURIER_IS_SENDER`) or not available (`COURIER_UNAVAILABLE`); several `courierIds` that are not all on your
+                  saved list; `MERCHANT_SPECIAL_COURIERS` with no saved couriers (`NO_SAVED_COURIERS`); `payPackageValue` with
+                  `payOnDelivery`; a `SPLIT` fee too small to halve (`FEE_TOO_SMALL_TO_SPLIT`).
+                - 400 `Invalid callback URL` · `Callback URL must use http or https` · `Callback URL origin is not allowed`.
+                - 402 `INSUFFICIENT_FUNDS`: your merchant wallet cannot cover it.
+                - 403 `API_KEY_SCOPE_REQUIRED` (`details.scope` `wallet:spend`): always checked when you send `WALLET`; when you
+                  leave `paymentMethodType` out, only if this delivery takes money from your wallet.
+                - 404 `Profile not found`.
+                - 409 `QUOTE_STALE`: a package changed while we were booking. Send it again.
+                - 422 `PAYMENT_METHOD_UNAVAILABLE`: no merchant wallet in the delivery's currency, or `payPackageValue` by
+                  `CHECKOUT` when `deliveryFeePayer` is not `CREATOR` (`details.reason` `PAYER_NOT_CREATOR`).
+                - 422 `POD_UNAVAILABLE` (`details.reason`): `payOnDelivery` cannot be set up. `NO_DECLARED_VALUE`;
+                  `UNDER_MINIMUM` (`details.minimumMinor`, `details.currency`); `OVER_DROP_LIMIT` (`details.limitMinor`,
+                  `details.currency`; API keys get the API limits, USD 10,000 per drop-off by default, and Waysdrop can change them);
+                  `COURIER_NOT_ENABLED`; `POD_COURIER_INVALID` (`podCourierProfileId` is not an active courier);
+                  `POD_COURIER_MISMATCH` (`courierId` is not `podCourierProfileId`).
                 - 503 `MAPS_UPSTREAM_UNAVAILABLE`.
-                - 409 `CHECKOUT_LINK_UNAVAILABLE` (`details.deliveryId`, `details.reference`): a retry with the same `Idempotency-Key`
-                  of an unpaid `CHECKOUT` whose link was never kept (created before release 26). Cancel that delivery and create it again
-                  with a new key. From release 26 a retry answers with the same checkout link.
 
-                **Errors AFTER the delivery is committed** (the delivery exists; WALLET has been debited):
-                400 `Creator delivery fee was already paid; recipient checkout cannot be created in the same
-                request` (SPLIT + WALLET) · `POD session already exists for delivery` · `Recipient delivery fee
-                payment already exists for this delivery`; CHECKOUT only: 400 `Invalid callback URL` · `Callback URL
-                must use http or https` · `Callback URL origin is not allowed` · `Amount must be greater than zero` ·
-                `Amount below minimum for <PROCESSOR> in <CUR>` · `No currency configured for country <CC>.`;
-                500 on a concurrent duplicate `externalReference`, an unknown display `currency`, or (CHECKOUT) a
-                missing home-currency merchant wallet.
+                **On a retry:** 409 `CHECKOUT_LINK_UNAVAILABLE` (`details.deliveryId`, `details.reference`): the same
+                `Idempotency-Key` for an unpaid `CHECKOUT` whose link was never kept. Cancel that delivery and create it again with
+                a new key. Otherwise a retry answers with the same checkout link.
+
+                **Errors AFTER the delivery is created** (it exists, and `WALLET` has been debited). Send an `Idempotency-Key`, so
+                that a retry cannot create a second one:
+                - `CHECKOUT`: the payment page could not be opened, for example 400 `Amount below minimum for <PROCESSOR> in <CUR>`.
+                - 500 when `currency` is three letters but not a currency we have a rate for. Retry with the same key and a
+                  `currency` we support, or none.
 
                 Auth: as `createOrUpdatePackage`.
             security:
@@ -598,9 +583,8 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "422":
                     description: |
-                        `ADDRESS_PIN_MISMATCH` (`AddressPinMismatchError`, `details.code` set), `POD_UNAVAILABLE`
-                        (`ApiErrorResponse`, `details.code`, `details.reason`, `details.limitUsd`) or `Insufficient balance`
-                        (plain `ApiErrorResponse`, `details: { error: "Unprocessable Entity" }`, no `details.code`).
+                        `ADDRESS_PIN_MISMATCH` (`AddressPinMismatchError`) or one of the other 422 codes above
+                        (`ApiErrorResponse`, `details.code` and its extras).
                     content:
                         application/json:
                             schema:
@@ -5590,8 +5574,8 @@ components:
                 location is right, then resend that point (`details.field`) with
                 `pinSource: CONFIRMED_PIN` and the chosen coordinates. Only one mismatch is
                 reported per request; if the other point also mismatches, the retry returns it.
-                Other 422s on these endpoints (for example `Insufficient balance` on
-                `POST /api/request`) use the plain error envelope with no `details.code`.
+                Other 422s on these endpoints use the plain error envelope (`ApiErrorResponse`), with their
+                own `details.code` where they have one.
             content:
                 application/json:
                     schema:
@@ -6149,7 +6133,7 @@ components:
                           description: Validated only when `payOnDelivery` is true and `podRemitTo` is `COURIER_WALLET`.
                       paymentMethodType:
                           $ref: "#/components/schemas/ApiPayMethodType"
-                          description: Defaults to `WALLET`. Only `WALLET` and `CHECKOUT` are supported flows.
+                          description: Defaults to `WALLET`. Only `WALLET` and `CHECKOUT` are accepted; the others are 422 `PAYMENT_METHOD_NOT_SUPPORTED`.
                       courierSelection:
                           $ref: "#/components/schemas/CourierMatching"
                       courierId:
@@ -8602,9 +8586,8 @@ components:
                               - $ref: "#/components/schemas/PartnerAddress"
         ApiDeliveryRequestWalletResult:
             description: |
-                WALLET create. The created `P2pDelivery` row with its `delivery` (read inside the creating
-                transaction: `deliveryNotes`, `externalReference`, `requireCollectionProofCode` and
-                `requireDeliveryProofCode` do not yet reflect `note` / `externalReference` / the proof flags you sent).
+                WALLET create. The created `P2pDelivery` row with its `delivery`, which shows the `note`,
+                `externalReference` and proof flags you sent. Also carries `engine`, `payment` and `quote`.
             allOf:
                 - $ref: "#/components/schemas/ApiP2pDeliveryColumns"
                 - type: object
@@ -8628,7 +8611,8 @@ components:
         ApiDeliveryRequestCheckoutResult:
             description: |
                 CHECKOUT create. A hosted checkout for your delivery-fee share (snake_case keys) plus the fee
-                split. No delivery id or tracking id is returned.
+                split. Also carries everything `ApiDeliveryRequestWalletResult` has, so `deliveryId` and
+                `delivery` (with its tracking id) are there too.
             allOf:
                 - $ref: "#/components/schemas/ApiPaymentCheckout"
                 - type: object
@@ -8662,8 +8646,8 @@ components:
                               - $ref: "#/components/schemas/ApiP2pDeliveryRecord"
         ApiDeliveryRequestResult:
             description: |
-                `ApiDeliveryRequestWalletResult` (has `deliveryId` and `delivery`), `ApiDeliveryRequestCheckoutResult`
-                (has `processor` and `amount_usd`), or `ApiDeliveryRequestReplay` (has `trackingId` and `routeType`
+                `ApiDeliveryRequestCheckoutResult` (has `processor` and `amount_usd`), `ApiDeliveryRequestWalletResult`
+                (has `deliveryId` and `delivery`, but no `processor`), or `ApiDeliveryRequestReplay` (has `trackingId` and `routeType`
                 at the top level).
             oneOf:
                 - $ref: "#/components/schemas/ApiDeliveryRequestWalletResult"
@@ -11737,7 +11721,7 @@ components:
                 PAYMENT_UNAVAILABLE: "422: The payment provider refused the charge (for example under its minimum); the checkout is cancelled."
                 PHONE_REQUIRED: "403: Storefront: placing an order or booking a return needs a phone sign-in."
                 PICKUP_BRANCH_MISMATCH: "422: Storefront bag: some items are not sold by the pickup branch (details.branchId, details.soldBy)."
-                POD_UNAVAILABLE: "422: Pay on delivery cannot be used (details.reason). On POST /api/request: OVER_DROP_LIMIT, with details.limitUsd. On multi-stop quote and create: a drop-off that cannot be set up (details.field)."
+                POD_UNAVAILABLE: "422: Pay on delivery cannot be used (details.reason). For example OVER_DROP_LIMIT, with details.limitMinor and details.currency. On multi-stop quote and create: a drop-off that cannot be set up (details.field)."
                 PRICING_UNAVAILABLE: "422: The route cannot be priced (details.reason: NO_TIER, ZERO_PRICE, BLOCKED, FX_UNAVAILABLE)."
                 PRICE_OFFER_CHANGED: "409: Storefront: the price offer moved in the meantime. Read it again."
                 PRICE_OFFER_IN_USE: "409: Storefront: another order took this agreed price at the same moment."
