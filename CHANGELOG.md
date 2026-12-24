@@ -8,6 +8,15 @@
 2. **`credit`, now precise about time:** when the currencies differ, it is exact for a payment in full within one hour of opening the page. Afterwards your wallet gets the value on arrival, never more. A part payment gets the same share.
 3. **400 `VALIDATION_FAILED` for an `amount` with too many decimals:** more than its currency has, or more than two. Before, it was rounded.
 
+## Partner API: when the payment page does not open (2026-12-24)
+
+- **Who:** partners who create deliveries with `CHECKOUT` on `POST /api/request` or `POST /api/deliveries`. Comes with the next server release. No field changed.
+
+1. **Too small for a payment page:** 400 `Amount below minimum for <PROCESSOR> in <CUR>` now comes before anything is created. Before, a delivery nobody could pay was left behind.
+2. **We cannot take the payment:** 422 `PAYMENT_UNAVAILABLE`, also before anything is created.
+3. **The payment provider does not answer (5xx):** nothing is charged and the delivery is `CANCELLED`. Send the same request again: the same `Idempotency-Key`, `externalReference`, quote and packages can be used.
+4. **A delivery that ends unpaid** gives its packages back, so you can send the same `packageId` again.
+
 ## Partner API: a used `Idempotency-Key` with a different body is a 409 (2026-12-24)
 
 - **Who:** partners who create deliveries with `POST /api/request` or `POST /api/deliveries`. Comes with the next server release. Nothing to change if you use one key per delivery.
