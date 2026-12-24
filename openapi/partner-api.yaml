@@ -486,7 +486,7 @@ paths:
         post:
             tags: [API]
             operationId: createDeliveryRequest
-            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, CURRENCY_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, DELIVERY_TYPE_NOT_SUPPORTED, IDEMPOTENCY_KEY_REUSED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_NOT_SUPPORTED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_STALE, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, VALIDATION_FAILED]
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, CURRENCY_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, DELIVERY_TYPE_NOT_SUPPORTED, IDEMPOTENCY_KEY_REUSED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_NOT_SUPPORTED, PAYMENT_METHOD_UNAVAILABLE, PAYMENT_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_STALE, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, VALIDATION_FAILED]
             x-billable: true
             summary: Create a delivery request
             description: |
@@ -548,6 +548,9 @@ paths:
                   leave `paymentMethodType` out, only if this delivery takes money from your wallet.
                 - 404 `Profile not found`.
                 - 409 `QUOTE_STALE`: a package changed while we were booking. Send it again.
+                - 400 `Amount below minimum for <PROCESSOR> in <CUR>` (`CHECKOUT`): the price is less than the payment provider
+                  takes. Pay with `WALLET`.
+                - 422 `PAYMENT_UNAVAILABLE`: we cannot take a card or bank transfer for this delivery. Pay with `WALLET`.
                 - 422 `PAYMENT_METHOD_UNAVAILABLE`: no merchant wallet in the delivery's currency, or `payPackageValue` by
                   `CHECKOUT` when `deliveryFeePayer` is not `CREATOR` (`details.reason` `PAYER_NOT_CREATOR`).
                 - 422 `POD_UNAVAILABLE` (`details.reason`): `payOnDelivery` cannot be set up. `NO_DECLARED_VALUE`;
@@ -564,9 +567,9 @@ paths:
                 `Idempotency-Key` for an unpaid `CHECKOUT` whose link was never kept. Cancel that delivery and create it again with
                 a new key. Otherwise a retry answers with the same checkout link.
 
-                **Errors AFTER the delivery is created** (it exists, and `WALLET` has been debited). Send an `Idempotency-Key`, so
-                that a retry cannot create a second one:
-                - `CHECKOUT`: the payment page could not be opened, for example 400 `Amount below minimum for <PROCESSOR> in <CUR>`.
+                **When the payment page does not open** (`CHECKOUT`, a 5xx: the payment provider did not answer). Nothing is
+                charged. The delivery we had started is `CANCELLED` and nobody can pay it, so do not wait for it. Send the same
+                request again: the same `Idempotency-Key`, `externalReference` and packages make a new delivery.
 
                 Auth: as `createOrUpdatePackage`.
             security:
@@ -1494,7 +1497,7 @@ paths:
             tags: [API]
             operationId: createMultiStopDelivery
             x-billable: true
-            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, CURRENCY_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_CONSUMED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, QUOTE_STALE, RECIPIENT_PHONE_REQUIRED, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS, VALIDATION_FAILED]
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, CURRENCY_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, PAYMENT_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_CONSUMED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, QUOTE_STALE, RECIPIENT_PHONE_REQUIRED, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 10
                 windowSeconds: 60
@@ -1581,6 +1584,12 @@ paths:
                 - 402 `INSUFFICIENT_FUNDS`; 422 `PAYMENT_METHOD_UNAVAILABLE`; 403 `API_KEY_SCOPE_REQUIRED`.
                 - 422 `RECIPIENT_PHONE_REQUIRED` (`details.field` `dropoffs[i].recipient.phone`, `details.reason`
                   `DROP_CODE_UNREACHABLE`): a drop-off that needs its delivery code has no phone (see above).
+                - 400 `Amount below minimum for <PROCESSOR> in <CUR>` (`CHECKOUT`): the price is less than the payment provider
+                  takes. 422 `PAYMENT_UNAVAILABLE`: we cannot take a card or bank transfer for this delivery. Nothing is
+                  created or charged; pay with `WALLET`.
+                - 5xx on `CHECKOUT`: the payment page did not open. Nothing is charged and the delivery we had started is
+                  `CANCELLED`. Send the same request again with the same `Idempotency-Key`: the quote, the
+                  `externalReference` and the packages are free again.
                 - 400 `STOPS_INVALID_INPUT` with `details.field` `payment.walletCurrency` (`walletCurrency` with `CHECKOUT`),
                   `feePayer` / `details.reason` `FEE_TOO_SMALL_TO_SPLIT` (a `SPLIT` fee too small to halve), `includeOnTheWay`.
                 - 409 `CHECKOUT_LINK_UNAVAILABLE` (`details.deliveryId`, `details.reference`): a replay after the idempotency window of an
