@@ -68,20 +68,33 @@ info:
         Missing key on a required route: 400 `IDEMPOTENCY_KEY_REQUIRED`; malformed: 400 `IDEMPOTENCY_KEY_INVALID`.
 
         ## Rate limits
+        Every limit answers 429 with `Retry-After` (seconds). On `/api/*` `details` also has `code`,
+        `retryAfterSeconds` and `nextStep`; `X-RateLimit-Limit`, `X-RateLimit-Remaining` and
+        `X-RateLimit-Reset` (seconds) show the limit that is closest to running out.
         - **Global throttle**: 180 requests per minute per client IP (API-key requests are keyed on
-          the IP, not the key); some operations set a lower `x-rate-limit`. Responses carry
-          `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (seconds); a 429 adds
-          `Retry-After` (seconds) and blocks the IP for 10 s. `/v2` code: `RATE_LIMITED`.
+          the IP, not the key); some operations set a lower `x-rate-limit`. Going over blocks the IP
+          for 10 s. `RATE_LIMITED` with `details.limit` `requests_per_ip` and `details.max`.
+        - **Public keys**: per key and client IP per minute (`PUBLIC_API_KEY_RATE_LIMIT_PER_MIN`,
+          default 60). `RATE_LIMITED` with `details.limit` `public_key_per_minute` and `details.max`.
         - **Quota** (secret keys, when the key has quota assignments set in the dashboard): checked
-          on every operation, billable or not; 429 "API quota exceeded" with
-          `details.quota` = `QuotaExceededDetails` (no rate-limit headers). Operations marked
-          `x-billable: false` are not charged as usage but are still refused while over quota.
+          on every operation, billable or not. `QUOTA_EXCEEDED` with `details.quota` =
+          `QuotaExceededDetails`. Operations marked `x-billable: false` are not charged as usage but
+          are still refused while over quota. The headers show a quota only when it can refuse you.
         - **Unpaid usage**: a secret key whose account owes API usage beyond its wallet balance
-          gets 402 on every operation (`/v2` code `HTTP_402`) until the balance is topped up.
+          gets 402 `API_BILLING_UNPAID` on every operation (`/v2` code `HTTP_402`) until the balance
+          is topped up.
+        - **Our side**: 503 `SERVICE_BUSY` with `Retry-After` means we could not check your key, or a
+          shopper's sign-in, right now. Try again; keep the key and the shopper token.
         - **Maintenance**: 400 "We're currently under maintenance. Please try again later." while
           the server is in maintenance mode; in read-only mode every non-GET is 400.
-        - **Public keys**: per key and client IP per minute (`PUBLIC_API_KEY_RATE_LIMIT_PER_MIN`,
-          default 60): 429 "Public API key rate limit exceeded".
+
+        ## When a key is refused
+        `details.code` says which of these it is, and `details.nextStep` what to do:
+        `API_KEY_MISSING`, `API_KEY_WRONG_HEADER`, `API_KEY_MALFORMED`, `API_KEY_WRONG_TYPE`, `API_KEY_INVALID`,
+        `API_KEY_WRONG_ENVIRONMENT`, `API_KEY_IP_NOT_ALLOWED` (401); `API_KEY_INACTIVE`, `API_KEY_EXPIRED`,
+        `API_KEY_PUBLIC_NOT_ALLOWED`, `API_KEY_ORIGIN_NOT_ALLOWED`, `SECRET_KEY_IN_BROWSER` (403).
+        On `/v2` `code` stays the general one (`UNAUTHENTICATED`, `FORBIDDEN`, `HTTP_402`, `RATE_LIMITED`,
+        `SERVICE_UNAVAILABLE`) and the exact one is `details.reason`, beside `details.nextStep`.
 
         ## Correlation
         Every response has `X-Correlation-Id`. Send your own (`X-Correlation-Id` or `X-Request-Id`,
@@ -464,10 +477,13 @@ paths:
         post:
             tags: [API]
             operationId: createDeliveryRequest
-            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_STALE, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, VALIDATION_FAILED]
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, CURRENCY_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_STALE, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, VALIDATION_FAILED]
             x-billable: true
             summary: Create a delivery request
             description: |
+                An unknown `currency` is 422 `CURRENCY_UNAVAILABLE` before anything is created or charged. When we have no
+                rate for a currency we do know, the call works and the answer has no `*Display` amounts.
+
                 Creates a P2P delivery from your saved packages: one pickup, one drop-off. Every create runs on the V2 engine.
                 Returns **201**. `data` is the created `P2pDelivery` with its `delivery` (including `origin` / `destination` as
                 `PartnerAddress`), `deliveryFee`, `matchingEligible`, `engine` (`V2`), `payment` and `quote`. `note`,
@@ -732,9 +748,12 @@ paths:
             tags: [API]
             operationId: createOrUpdatePackage
             x-billable: true
-            x-error-codes: [PACKAGE_SIZE_REMOVED, PACKAGE_TOO_HEAVY, PACKAGE_WEIGHT_INVALID, VALIDATION_FAILED]
+            x-error-codes: [CURRENCY_UNAVAILABLE, PACKAGE_SIZE_REMOVED, PACKAGE_TOO_HEAVY, PACKAGE_WEIGHT_INVALID, VALIDATION_FAILED]
             summary: Create or edit a package
             description: |
+                An unknown `currency` is 422 `CURRENCY_UNAVAILABLE` before anything is created or charged. When we have no
+                rate for a currency we do know, the call works and the answer has no `*Display` amounts.
+
                 Without `packageId`: creates a package (`name`, `quantity` and `weight` required).
                 With `packageId`: edits your unassigned package; every other field is optional and only the
                 fields sent change.
@@ -1449,13 +1468,16 @@ paths:
             tags: [API]
             operationId: createMultiStopDelivery
             x-billable: true
-            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_CONSUMED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, QUOTE_STALE, RECIPIENT_PHONE_REQUIRED, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS, VALIDATION_FAILED]
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, CURRENCY_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_CONSUMED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, QUOTE_STALE, RECIPIENT_PHONE_REQUIRED, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 10
                 windowSeconds: 60
                 scope: Per route, keyed on the client IP for API-key callers (not on the key or the account). Exceeding it answers 429 with Retry-After and X-RateLimit-Limit/Remaining/Reset headers.
             summary: Create a multi-stop delivery
             description: |
+                An unknown `currency` is 422 `CURRENCY_UNAVAILABLE` before anything is created or charged. When we have no
+                rate for a currency we do know, the call works and the answer has no `*Display` amounts.
+
                 Books a delivery of up to 10 pickups and 20 drop-offs (21 stops in all), and pays for it from
                 your **merchant wallet** (`payment.method` `WALLET`) or through a **hosted checkout** link
                 (`CHECKOUT`). Returns **201**. Secret key only.
@@ -2709,7 +2731,7 @@ paths:
             tags: [Storefront]
             operationId: quoteStorefrontBag
             x-billable: false
-            x-error-codes: [ADDRESS_PIN_MISMATCH, DELIVERY_OPTIONS_INVALID, ITEM_REQUIRED, PICKUP_BRANCH_MISMATCH, PRICE_OFFER_NOT_FOUND, PRODUCT_NOT_FOUND, PROMO_RATE_LIMITED, QUOTE_RATE_LIMITED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [ADDRESS_PIN_MISMATCH, DELIVERY_OPTIONS_INVALID, ITEM_REQUIRED, PICKUP_BRANCH_MISMATCH, PRICE_OFFER_NOT_FOUND, PRODUCT_NOT_FOUND, PROMO_RATE_LIMITED, QUOTE_RATE_LIMITED, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 120
                 windowSeconds: 60
@@ -2925,7 +2947,7 @@ paths:
             tags: [Storefront]
             operationId: sendStorefrontShopperCode
             x-billable: false
-            x-error-codes: [CONTACT_REQUIRED, LOGIN_RATE_LIMITED, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [CONTACT_REQUIRED, LOGIN_RATE_LIMITED, SERVICE_BUSY, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 30
                 windowSeconds: 60
@@ -2989,12 +3011,14 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/stores/{storeId}/shoppers/verify:
         post:
             tags: [Storefront]
             operationId: verifyStorefrontShopper
             x-billable: false
-            x-error-codes: [CONTACT_REQUIRED, LOGIN_CODE_INVALID, LOGIN_RATE_LIMITED, PASSWORD_LOGIN_REQUIRED, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [CONTACT_REQUIRED, LOGIN_CODE_INVALID, LOGIN_RATE_LIMITED, PASSWORD_LOGIN_REQUIRED, SERVICE_BUSY, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 30
                 windowSeconds: 60
@@ -3063,12 +3087,14 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/stores/{storeId}/shoppers/me:
         get:
             tags: [Storefront]
             operationId: getStorefrontShopper
             x-billable: false
-            x-error-codes: [INVALID_CURSOR, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
+            x-error-codes: [INVALID_CURSOR, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 120
                 windowSeconds: 60
@@ -3141,12 +3167,14 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/stores/{storeId}/shoppers/sign-out:
         post:
             tags: [Storefront]
             operationId: signOutStorefrontShopper
             x-billable: false
-            x-error-codes: [SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
+            x-error-codes: [SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -3157,7 +3185,7 @@ paths:
                 the token. Sign-ins of the same shopper on other devices, on other shops and in the Waysdrop app stay. No body.
 
                 **Errors:** 401 `SHOPPER_TOKEN_INVALID` (it had ended already: treat it as signed out); 404
-                `STORE_NOT_FOUND`; auth as `createOrUpdatePackage`.
+                `STORE_NOT_FOUND`; 503 `SERVICE_BUSY` (the token still works: send the sign-out again); auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
                   ShopperToken: []
@@ -3199,12 +3227,14 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/stores/{storeId}/price-offers:
         get:
             tags: [Storefront]
             operationId: listStorefrontPriceOffers
             x-billable: false
-            x-error-codes: [INVALID_CURSOR, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
+            x-error-codes: [INVALID_CURSOR, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 120
                 windowSeconds: 60
@@ -3311,11 +3341,13 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
         post:
             tags: [Storefront]
             operationId: makeStorefrontPriceOffer
             x-billable: false
-            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, ITEM_REQUIRED, PHONE_REQUIRED, PRICE_OFFER_LIMIT, PRICE_OFFER_REFUSED, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, ITEM_REQUIRED, PHONE_REQUIRED, PRICE_OFFER_LIMIT, PRICE_OFFER_REFUSED, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -3435,12 +3467,14 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/stores/{storeId}/price-offers/bounds:
         get:
             tags: [Storefront]
             operationId: getStorefrontPriceOfferBounds
             x-billable: false
-            x-error-codes: [ITEM_REQUIRED, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [ITEM_REQUIRED, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 120
                 windowSeconds: 60
@@ -3534,12 +3568,14 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/stores/{storeId}/price-offers/{offerId}:
         get:
             tags: [Storefront]
             operationId: getStorefrontPriceOffer
             x-billable: false
-            x-error-codes: [PRICE_OFFER_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
+            x-error-codes: [PRICE_OFFER_NOT_FOUND, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 120
                 windowSeconds: 60
@@ -3645,12 +3681,14 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/stores/{storeId}/price-offers/{offerId}/accept:
         post:
             tags: [Storefront]
             operationId: acceptStorefrontPriceOffer
             x-billable: false
-            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -3763,12 +3801,14 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/stores/{storeId}/price-offers/{offerId}/counter:
         post:
             tags: [Storefront]
             operationId: counterStorefrontPriceOffer
             x-billable: false
-            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -3887,12 +3927,14 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/stores/{storeId}/price-offers/{offerId}/decline:
         post:
             tags: [Storefront]
             operationId: declineStorefrontPriceOffer
             x-billable: false
-            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -4012,12 +4054,14 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/stores/{storeId}/price-offers/{offerId}/withdraw:
         post:
             tags: [Storefront]
             operationId: withdrawStorefrontPriceOffer
             x-billable: false
-            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -4121,6 +4165,8 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/stores/{storeId}/orders:
         get:
             tags: [Storefront]
@@ -4209,7 +4255,7 @@ paths:
             tags: [Storefront]
             operationId: createStorefrontOrder
             x-billable: true
-            x-error-codes: [ADDRESS_PIN_MISMATCH, ADDRESS_REQUIRED, DELIVERY_OPTIONS_INVALID, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_STOCK, ITEM_REQUIRED, PAYMENT_START_FAILED, PAYMENT_UNAVAILABLE, PHONE_REQUIRED, PICKUP_BRANCH_MISMATCH, POD_UNAVAILABLE, PRICE_OFFER_IN_USE, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, PROMO_RATE_LIMITED, RETURN_URL_NOT_ALLOWED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, TOTAL_CHANGED, VALIDATION_FAILED]
+            x-error-codes: [ADDRESS_PIN_MISMATCH, ADDRESS_REQUIRED, DELIVERY_OPTIONS_INVALID, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_STOCK, ITEM_REQUIRED, PAYMENT_START_FAILED, PAYMENT_UNAVAILABLE, PHONE_REQUIRED, PICKUP_BRANCH_MISMATCH, POD_UNAVAILABLE, PRICE_OFFER_IN_USE, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, PROMO_RATE_LIMITED, RETURN_URL_NOT_ALLOWED, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, TOTAL_CHANGED, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -4341,7 +4387,7 @@ paths:
             tags: [Storefront]
             operationId: getStorefrontOrder
             x-billable: false
-            x-error-codes: [ORDER_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
+            x-error-codes: [ORDER_NOT_FOUND, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 240
                 windowSeconds: 60
@@ -4439,12 +4485,14 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/stores/{storeId}/orders/{orderId}/return:
         get:
             tags: [Storefront]
             operationId: getStorefrontReturn
             x-billable: false
-            x-error-codes: [ORDER_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
+            x-error-codes: [ORDER_NOT_FOUND, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 120
                 windowSeconds: 60
@@ -4509,11 +4557,13 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
         post:
             tags: [Storefront]
             operationId: bookStorefrontReturn
             x-billable: true
-            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_FUNDS, ORDER_NOT_FOUND, PHONE_REQUIRED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, RETURN_FEE_DUE, RETURN_IN_APP, RETURN_NOT_ELIGIBLE, RETURN_TERMS_CHANGED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_FUNDS, ORDER_NOT_FOUND, PHONE_REQUIRED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, RETURN_FEE_DUE, RETURN_IN_APP, RETURN_NOT_ELIGIBLE, RETURN_TERMS_CHANGED, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 30
                 windowSeconds: 60
@@ -4617,12 +4667,14 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+                "503":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/stores/{storeId}/orders/{orderId}/return/quote:
         post:
             tags: [Storefront]
             operationId: quoteStorefrontReturn
             x-billable: false
-            x-error-codes: [ORDER_NOT_FOUND, RETURN_NOT_ELIGIBLE, SHOPPER_TOKEN_INVALID, STOPS_INVALID_INPUT, STORE_NOT_FOUND, VALIDATION_FAILED]
+            x-error-codes: [ORDER_NOT_FOUND, RETURN_NOT_ELIGIBLE, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STOPS_INVALID_INPUT, STORE_NOT_FOUND, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 30
                 windowSeconds: 60
@@ -4699,6 +4751,8 @@ paths:
                 "409":
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "503":
                     $ref: "#/components/responses/ErrorEnvelope"
     /v2/webhooks/event-types:
         get:
@@ -5670,7 +5724,7 @@ components:
             schema:
                 type: string
         XRateLimitLimit:
-            description: Requests allowed in the current window (global throttle).
+            description: Requests allowed in the current window, for the limit closest to running out.
             schema:
                 type: integer
         XRateLimitRemaining:
@@ -5699,8 +5753,8 @@ components:
                         $ref: "#/components/schemas/ApiErrorResponse"
         TooManyRequests:
             description: |
-                Rate limited (`/api/*` legacy body). Global throttle: `Retry-After` header. Quota:
-                `details.quota` (`QuotaExceededDetails`). Public key: plain message.
+                Rate limited (`/api/*` legacy body), with `Retry-After`. `details.code` is `RATE_LIMITED`
+                (`limit`, `max`) or `QUOTA_EXCEEDED` (`quota`), beside `retryAfterSeconds` and `nextStep`.
             headers:
                 Retry-After:
                     $ref: "#/components/headers/RetryAfter"
@@ -5814,6 +5868,13 @@ components:
                         Machine-readable extras. When present, `details.code` is a stable `ErrorCode`
                         (for example `ADDRESS_PIN_MISMATCH`); switch on it, not on `message`.
                     properties:
+                        nextStep:
+                            type: string
+                            description: What to do now, in English. On every refused key, 429 and 503 `SERVICE_BUSY`, and some other errors. For the developer, not the shopper.
+                        retryAfterSeconds:
+                            type: integer
+                            minimum: 1
+                            description: Same as the `Retry-After` header.
                         code:
                             type: string
                             pattern: "^[A-Z][A-Z0-9_]{2,63}$"
@@ -6601,6 +6662,12 @@ components:
                             type: string
                             pattern: "^[A-Z][A-Z0-9_]{2,63}$"
                             description: One of `ErrorCode`. New codes can be added at any time; handle unknown values (fall back on the HTTP status).
+                        reason:
+                            type: string
+                            description: When your key is refused or over a limit, the exact `ErrorCode` (for example `API_KEY_EXPIRED`).
+                        nextStep:
+                            type: string
+                            description: What to do now, in English. Beside `reason`.
                     additionalProperties: true
                 errors:
                     type: array
@@ -8030,7 +8097,6 @@ components:
             allOf:
                 - $ref: "#/components/schemas/ApiPackage"
                 - type: object
-                  required: [valueDisplay]
                   properties:
                       valueDisplay:
                           $ref: "#/components/schemas/DisplayMoney"
@@ -8342,7 +8408,6 @@ components:
             allOf:
                 - $ref: "#/components/schemas/ApiP2pDeliveryRecord"
                 - type: object
-                  required: [totalValueDisplay]
                   properties:
                       totalValueDisplay:
                           $ref: "#/components/schemas/DisplayMoney"
@@ -8587,7 +8652,7 @@ components:
                 - $ref: "#/components/schemas/ApiDeliveryRecord"
                 - $ref: "#/components/schemas/ApiDeliveryFeeDisplays"
                 - type: object
-                  required: [origin, destination, proofs, deliverySteps, p2pDelivery, fleetType, deliveryFeeDisplay, deliveryFeeTotalDisplay, serviceFeeDisplay, discountAmountDisplay, creatorDeliveryFeeAmountDisplay, recipientDeliveryFeeAmountDisplay, hubCommissionDisplay, engine]
+                  required: [origin, destination, proofs, deliverySteps, p2pDelivery, fleetType, engine]
                   properties:
                       origin:
                           oneOf:
@@ -8774,7 +8839,7 @@ components:
             allOf:
                 - $ref: "#/components/schemas/ApiP2pDeliveryColumns"
                 - type: object
-                  required: [payPackageValue, delivery, deliveryFee, matchingEligible, totalValueDisplay]
+                  required: [payPackageValue, delivery, deliveryFee, matchingEligible]
                   properties:
                       payPackageValue:
                           description: The boolean column (false) unless you sent `payPackageValue`, then the object.
@@ -8799,7 +8864,7 @@ components:
             allOf:
                 - $ref: "#/components/schemas/ApiPaymentCheckout"
                 - type: object
-                  required: [deliveryFee, matchingEligible, amountUsdDisplay]
+                  required: [deliveryFee, matchingEligible]
                   properties:
                       deliveryFee:
                           $ref: "#/components/schemas/ApiDeliveryFeeResponsibility"
@@ -11787,7 +11852,9 @@ components:
             description: |
                 Every machine-readable error code a partner can receive: `Problem.code` on `/v2`
                 and `ApiErrorResponse.details.code` on `/api/*`. Each operation lists its codes in
-                `x-error-codes`; `x-generic` lists codes any `/v2` operation can return. Any `/api/*`
+                `x-error-codes`; `x-generic` lists codes any operation can return: the key codes (`API_KEY_*`,
+                `API_BILLING_UNPAID`, `QUOTA_EXCEEDED`, `SECRET_KEY_IN_BROWSER`, `SERVICE_BUSY`) on `/api/*`, where
+                `/v2` has them in `details.reason`, and the general ones on `/v2`. Any `/api/*`
                 operation can also answer 400 `VALIDATION_FAILED`. The set grows:
                 SDKs must accept unknown codes (fall back on the HTTP status). `x-enum-descriptions`
                 gives the HTTP status and meaning of each.
@@ -11796,8 +11863,20 @@ components:
                 - ADDRESS_OUT_OF_SERVICE_AREA
                 - ADDRESS_PIN_MISMATCH
                 - ADDRESS_REQUIRED
+                - API_BILLING_UNPAID
+                - API_KEY_EXPIRED
+                - API_KEY_INACTIVE
+                - API_KEY_INVALID
+                - API_KEY_IP_NOT_ALLOWED
+                - API_KEY_MALFORMED
+                - API_KEY_MISSING
+                - API_KEY_ORIGIN_NOT_ALLOWED
+                - API_KEY_PUBLIC_NOT_ALLOWED
                 - API_KEY_ROUTE_NOT_ALLOWED
                 - API_KEY_SCOPE_REQUIRED
+                - API_KEY_WRONG_ENVIRONMENT
+                - API_KEY_WRONG_HEADER
+                - API_KEY_WRONG_TYPE
                 - BAD_GATEWAY
                 - BAD_REQUEST
                 - BRANCH_NOT_FOUND
@@ -11859,6 +11938,7 @@ components:
                 - PRICE_OFFER_UNAVAILABLE
                 - PRODUCT_NOT_FOUND
                 - PROMO_RATE_LIMITED
+                - QUOTA_EXCEEDED
                 - QUOTE_CONSUMED
                 - QUOTE_EXPIRED
                 - QUOTE_NOT_FOUND
@@ -11872,6 +11952,8 @@ components:
                 - RETURN_TERMS_CHANGED
                 - RETURN_URL_NOT_ALLOWED
                 - ROUTE_UNREACHABLE
+                - SECRET_KEY_IN_BROWSER
+                - SERVICE_BUSY
                 - SERVICE_UNAVAILABLE
                 - SHOPPER_TOKEN_INVALID
                 - STOPS_INVALID_INPUT
@@ -11897,7 +11979,19 @@ components:
                 - WEBHOOK_REPLAY_RANGE_INVALID
                 - WEBHOOK_URL_INVALID
             x-generic:
+                - API_BILLING_UNPAID
+                - API_KEY_EXPIRED
+                - API_KEY_INACTIVE
+                - API_KEY_INVALID
+                - API_KEY_IP_NOT_ALLOWED
+                - API_KEY_MALFORMED
+                - API_KEY_MISSING
+                - API_KEY_ORIGIN_NOT_ALLOWED
+                - API_KEY_PUBLIC_NOT_ALLOWED
                 - API_KEY_ROUTE_NOT_ALLOWED
+                - API_KEY_WRONG_ENVIRONMENT
+                - API_KEY_WRONG_HEADER
+                - API_KEY_WRONG_TYPE
                 - BAD_GATEWAY
                 - BAD_REQUEST
                 - CONFLICT
@@ -11908,7 +12002,10 @@ components:
                 - METHOD_NOT_ALLOWED
                 - NOT_FOUND
                 - PAYLOAD_TOO_LARGE
+                - QUOTA_EXCEEDED
                 - RATE_LIMITED
+                - SECRET_KEY_IN_BROWSER
+                - SERVICE_BUSY
                 - SERVICE_UNAVAILABLE
                 - UNAUTHENTICATED
                 - UNPROCESSABLE_ENTITY
@@ -11919,8 +12016,20 @@ components:
                 ADDRESS_OUT_OF_SERVICE_AREA: "422: A stop address is outside the service area (details.field)."
                 ADDRESS_PIN_MISMATCH: "422: A GPS/GEOCODE pin is more than 5 km from its address text; confirm the pin (details.field, distanceM, suggested)."
                 ADDRESS_REQUIRED: "422: Storefront order: a DELIVERY order needs `delivery.address`."
+                API_BILLING_UNPAID: "402: Your account owes API usage beyond its wallet balance. Add money to the merchant wallet; calls work again at once."
+                API_KEY_EXPIRED: "403: The key is past its end date. Create a new one in the API dashboard."
+                API_KEY_INACTIVE: "403: The key is switched off, or its account is not active."
+                API_KEY_INVALID: "401: No account has this key."
+                API_KEY_IP_NOT_ALLOWED: "401: The caller's address (details.callerIp) is not in the key's allowed IP addresses."
+                API_KEY_MALFORMED: "401: Not a whole key (details.receivedLength)."
+                API_KEY_MISSING: "401: No `api-key` header."
+                API_KEY_ORIGIN_NOT_ALLOWED: "403: Public key: the website's address (details.origin) is not in the key's allowed browser origins."
+                API_KEY_PUBLIC_NOT_ALLOWED: "403, or 401 on a route that takes no public key at all: call it from your server with the secret key."
                 API_KEY_ROUTE_NOT_ALLOWED: "403: The route is not part of the Partner API and cannot be called with an API key (for example shopping routes such as /v2/checkout-sessions, /v2/orders and /v2/cart, or any first-party route). Use a documented Partner API operation."
                 API_KEY_SCOPE_REQUIRED: "403: The key lacks the scope the request needs (details.scope; wallet:spend for payment.method WALLET). The account owner turns wallet:spend on per secret key in the API dashboard."
+                API_KEY_WRONG_ENVIRONMENT: "401: A staging key on the live address, or the other way round."
+                API_KEY_WRONG_HEADER: "401: The key is in the `Authorization` header. Send it in `api-key`, without \"Bearer\"."
+                API_KEY_WRONG_TYPE: "401: A courier key (wsc_) on a merchant route."
                 BAD_GATEWAY: "502: Upstream failure."
                 BAD_REQUEST: "400: (no domain code). Delivery pricing could not route the address (for example"
                 BRANCH_NOT_FOUND: "404: Storefront: not a live branch of this store (nor the store's own id)."
@@ -11932,7 +12041,7 @@ components:
                 CONFLICT: "409: Generic conflict."
                 CONTACT_REQUIRED: "400: Storefront sign-in: send exactly one of phone and email."
                 CSRF_REJECTED: "403: web session cookie callers only (api-dashboard), when the CSRF/origin check fails."
-                CURRENCY_UNAVAILABLE: "422: Storefront: prices cannot be shown in the asked currency right now (no rate); never a price in another currency."
+                CURRENCY_UNAVAILABLE: "422: Amounts cannot be shown in the asked currency. Storefront: no rate right now; never a price in another currency. Creating a delivery or saving a package: a currency we do not know (details.field, currency, nextStep); nothing was created or charged."
                 DELIVERY_NOT_FOUND: "404: Not one of the caller's deliveries (collection-link)."
                 DELIVERY_OPTIONS_INVALID: "422: Storefront bag: a field the delivery method cannot use (a branch on DELIVERY; an address, speed, date or slot on PICKUP)."
                 DELIVERY_PRICING_BLOCKED: "400: Delivery cannot be priced for this fleet type or route (details.fleetTypeId, details.reason)."
@@ -11981,12 +12090,13 @@ components:
                 PRICE_OFFER_UNAVAILABLE: "409: Storefront: the item takes no price offer now, or an agreed price cannot be used for the order (details.reason)."
                 PRODUCT_NOT_FOUND: "404: Storefront: the store does not sell that product (details.item on a bag)."
                 PROMO_RATE_LIMITED: "429: Too many different codes tried with this API key in 10 minutes."
+                QUOTA_EXCEEDED: "429: The key's quota is used up (details.quota, details.retryAfterSeconds)."
                 QUOTE_CONSUMED: "409: The quote already made a delivery."
                 QUOTE_EXPIRED: "410: The quote is older than 15 minutes."
                 QUOTE_NOT_FOUND: "404: Unknown quote, another API key's quote, or an app quote."
                 QUOTE_RATE_LIMITED: "429: Storefront: more than 120 quotes a minute with this API key."
                 QUOTE_STALE: "409: A package or the slot changed after the quote; quote again."
-                RATE_LIMITED: "429: Over 60 requests per minute."
+                RATE_LIMITED: "429: Too many requests a minute from this address or with this public key (details.limit, max, retryAfterSeconds)."
                 RECIPIENT_PHONE_REQUIRED: "422: A drop-off that is completed only with its delivery code has no phone to send the code to (details.field dropoffs[i].recipient.phone, details.reason DROP_CODE_UNREACHABLE). Add the phone, or create with requireDeliveryProofCode false when no drop-off has payOnDelivery."
                 RETURN_FEE_DUE: "409: Storefront return: the shopper pays part of the return fee, so the shopper books it in the Waysdrop app."
                 RETURN_IN_APP: "409: Storefront return: this shopper books the return in the Waysdrop app."
@@ -11994,6 +12104,8 @@ components:
                 RETURN_TERMS_CHANGED: "409: The return terms changed since the quote; quote again."
                 RETURN_URL_NOT_ALLOWED: "422: Storefront order: returnUrl or cancelUrl is not https on an allowed origin of your public key."
                 ROUTE_UNREACHABLE: "422: No road joins two stops (details.fromRef, details.toRef)."
+                SECRET_KEY_IN_BROWSER: "403: A secret key sent with headers only browsers send (details.headers)."
+                SERVICE_BUSY: "503: We could not check the key, or check or change a shopper's sign-in, right now (details.retryAfterSeconds). Try again, and keep the key and the shopper token. A sign-out that answers this is not done yet."
                 SERVICE_UNAVAILABLE: "503: Temporarily unavailable; retry with backoff."
                 SHOPPER_TOKEN_INVALID: "401: Storefront: the X-Shopper-Token is missing, expired, for another key or store, or its account can no longer sign in."
                 STOPS_INVALID_INPUT: "400: A cross-field rule of the multi-stop request is broken (details.field)."
