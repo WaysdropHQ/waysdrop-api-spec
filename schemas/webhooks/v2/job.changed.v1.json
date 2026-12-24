@@ -113,7 +113,7 @@
               "type": "null"
             }
           ],
-          "description": "The rider who has the job. Null for a request."
+          "description": "The rider who has the job. Null for a request, or while the job rests at a sorting centre, between two riders."
         },
         "changes": {
           "type": "array",

@@ -6617,8 +6617,8 @@ components:
                     $ref: "#/components/schemas/JobStatus"
                     description: Where it is now.
                 riderId:
-                    type: string
-                    description: The rider who has it. Send this id in every stop call.
+                    type: [string, "null"]
+                    description: "The rider who has it. Send this id in every stop call. Null while the job rests at a sorting centre, between two riders."
                     format: uuid
                     example: "0193b2f4-0000-7000-8000-00000000a101"
                 actions:
@@ -6722,7 +6722,7 @@ components:
                     description: Where the job is now.
                 riderId:
                     type: [string, "null"]
-                    description: The rider who has it. Null while it is a request.
+                    description: "The rider who has it. Null while it is a request, or while the job rests at a sorting centre, between two riders."
                     format: uuid
                     example: "0193b2f4-0000-7000-8000-00000000a101"
                 actions:

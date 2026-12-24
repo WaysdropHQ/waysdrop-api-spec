@@ -91,9 +91,16 @@
           "const": "CANCELLED"
         },
         "riderId": {
-          "type": "string",
-          "format": "uuid",
-          "description": "The rider who had it. Tell them to stop."
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The rider who had it. Tell them to stop. Null when the job was resting at a sorting centre, between two riders."
         },
         "updatedAt": {
           "type": "string",
