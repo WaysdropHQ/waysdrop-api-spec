@@ -1091,6 +1091,7 @@ paths:
             tags: [API]
             operationId: createPaymentCheckout
             x-billable: false
+            x-error-codes: [PAYMENT_UNAVAILABLE, VALIDATION_FAILED]
             summary: Start hosted checkout for customer payment
             description: |
                 Creates a PENDING payment (deposit) to your MERCHANT wallet and a hosted checkout
@@ -1107,6 +1108,8 @@ paths:
                 - Known issue (fix pending): always read the charged currency and amount from `charge_currency` /
                   `charge_amount` in the response, and confirm payment with `getPaymentByExternalReference`
                   rather than waiting for the `payment.received` webhook.
+                - `credit` is what your wallet gets. It can differ from the charge, for example when the provider cannot
+                  charge in your wallet's currency. Show the payer the charge, and use `credit` for your own books.
 
                 **Billing:** not billable. Accepts secret or public keys.
 
@@ -1115,8 +1118,9 @@ paths:
                   `currency must be a 3-letter ISO 4217 code`; `Deposits are supported for your home wallet
                   (<CUR>) or USD.`; `Invalid callback URL` · `Callback URL must use http or https` ·
                   `Callback URL origin is not allowed`; `Amount must be greater than zero`;
-                  `Amount below minimum for <PROCESSOR> in <CUR>`; `Country <CC> is not active on Waysdrop.` ·
-                  `No currency configured for country <CC>.`
+                  `Amount below minimum for <PROCESSOR> in <CUR>`; `No currency configured for country <CC>.`
+                - 422 `PAYMENT_UNAVAILABLE`: we cannot take a card or bank transfer into a wallet in this currency yet.
+                  Trying again does not help. Nothing was saved, so the reference is still free.
                 - 409 `A payment with this external reference already exists`.
                 - 429 `There is currently an ongoing payment checkout in your account. Try again later..`
                   (one checkout at a time per API key; plain-string exception, no `details`).
@@ -1165,6 +1169,8 @@ paths:
                 "403":
                     $ref: "#/components/responses/ErrorEnvelope"
                 "409":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "422":
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
@@ -2793,8 +2799,8 @@ paths:
                 - 422 `CHECKOUT_STORE_LIMIT`: the items are sold by more than 10 branches (`details.max`). Split them into
                   separate orders.
                 - 422 `ADDRESS_NOT_FOUND`: we could not find the address in an area we serve. Check it, or use another one.
-                - 422 `ADDRESS_OUT_OF_SERVICE_AREA`: we do not serve the country of the address, or the shopper's own country
-                  when there is no address (`details.countryCode`). Trying again does not help.
+                - 422 `ADDRESS_OUT_OF_SERVICE_AREA`: we do not serve the country of the address (`details.countryCode`). Ask for an
+                  address in another country. A quote without an address never answers this.
                 - 503 `PRICING_UNAVAILABLE`: we have no price or exchange rate for this bag right now. Try again in a moment.
                 - 503 `MAPS_UPSTREAM_UNAVAILABLE`: we could not look the address up. Try again.
             security:
@@ -3375,7 +3381,7 @@ paths:
             tags: [Storefront]
             operationId: makeStorefrontPriceOffer
             x-billable: false
-            x-error-codes: [ADDRESS_OUT_OF_SERVICE_AREA, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, ITEM_REQUIRED, OWN_STORE_PURCHASE, PHONE_REQUIRED, PRICE_OFFER_LIMIT, PRICE_OFFER_REFUSED, PRICE_OFFER_UNAVAILABLE, PRICING_UNAVAILABLE, PRODUCT_NOT_FOUND, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, ITEM_REQUIRED, OWN_STORE_PURCHASE, PHONE_REQUIRED, PRICE_OFFER_LIMIT, PRICE_OFFER_REFUSED, PRICE_OFFER_UNAVAILABLE, PRICING_UNAVAILABLE, PRODUCT_NOT_FOUND, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -3404,8 +3410,7 @@ paths:
                 **Errors:** 401 `SHOPPER_TOKEN_INVALID`; 403 `PHONE_REQUIRED`, `STORE_NOT_TRADING`; 404 `STORE_NOT_FOUND`,
                 `PRODUCT_NOT_FOUND`; 409 `PRICE_OFFER_UNAVAILABLE` (`details.reason`), `PRICE_OFFER_REFUSED` (`details.reason`; also
                 422 for a price out of range), `OWN_STORE_PURCHASE` (the shopper owns or works for this store); 422 `ITEM_REQUIRED`;
-                422 `ADDRESS_OUT_OF_SERVICE_AREA` (we do not serve the shopper's country); 429 `PRICE_OFFER_LIMIT`
-                (`details.limit`); 503 `PRICING_UNAVAILABLE` (try again in a moment); the idempotency codes;
+                429 `PRICE_OFFER_LIMIT` (`details.limit`); 503 `PRICING_UNAVAILABLE` (try again in a moment); the idempotency codes;
                 auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
@@ -3506,7 +3511,7 @@ paths:
             tags: [Storefront]
             operationId: getStorefrontPriceOfferBounds
             x-billable: false
-            x-error-codes: [ADDRESS_OUT_OF_SERVICE_AREA, ITEM_REQUIRED, OWN_STORE_PURCHASE, PRICE_OFFER_UNAVAILABLE, PRICING_UNAVAILABLE, PRODUCT_NOT_FOUND, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [ITEM_REQUIRED, OWN_STORE_PURCHASE, PRICE_OFFER_UNAVAILABLE, PRICING_UNAVAILABLE, PRODUCT_NOT_FOUND, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 120
                 windowSeconds: 60
@@ -3520,8 +3525,8 @@ paths:
 
                 **Errors:** 400 validation; 401 `SHOPPER_TOKEN_INVALID`; 403 `STORE_NOT_TRADING`; 404 `STORE_NOT_FOUND`,
                 `PRODUCT_NOT_FOUND`; 409 `PRICE_OFFER_UNAVAILABLE` (`details.reason`), `OWN_STORE_PURCHASE` (the shopper owns or works
-                for this store); 422 `ITEM_REQUIRED`, `ADDRESS_OUT_OF_SERVICE_AREA` (we do not serve the shopper's country); 503
-                `PRICING_UNAVAILABLE` (try again in a moment); auth as `createOrUpdatePackage`.
+                for this store); 422 `ITEM_REQUIRED`; 503 `PRICING_UNAVAILABLE` (try again in a moment);
+                auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
                   ShopperToken: []
@@ -8840,6 +8845,24 @@ components:
                 amount_usd:
                     type: number
                     description: USD value credited to the ledger (JSON number, float).
+                credit:
+                    description: |
+                        What your wallet gets when the payment succeeds, exact. Can differ from `charge_amount` and
+                        `charge_currency`, which the payer pays. `null` when the amount is finer than its currency's
+                        smallest unit. Absent from servers before 2026-12-24.
+                    oneOf:
+                        - type: "null"
+                        - type: object
+                          required: [minor, currency]
+                          properties:
+                              minor:
+                                  type: string
+                                  description: Whole number of the currency's smallest unit, as text. `"500000"` is NGN 5,000.00.
+                                  examples: ["500000"]
+                              currency:
+                                  type: string
+                                  description: ISO 4217 code of the wallet that is credited.
+                                  examples: [NGN]
         # ---------------------------------------------------------------- delivery request body
         ApiPayOnDeliveryResult:
             type: object
@@ -10727,7 +10750,7 @@ components:
             required: [currency, orderable, shipments, offers, refusedCodes, progress, deliveryChoices, totals, expectedTotalMinor]
             properties:
                 currency:
-                    description: "The currency of every amount in this quote. Send it back with the order."
+                    description: "The currency of every amount in this quote. Send it back with the order. Without a delivery address it is an estimate: the address decides the currency, so it can change when you quote with one."
                     type: string
                     pattern: "^[A-Z]{3}$"
                 orderable:
@@ -12175,7 +12198,7 @@ components:
                 ACCOUNT_CLOSED: "403: Storefront sign-in: the account with this phone or email was closed (details.restorableUntil, when it can still be brought back). Use another phone or email, or ask Waysdrop support."
                 ACCOUNT_UNAVAILABLE: "403: Storefront sign-in: the account can no longer be used. Use another phone or email, or ask Waysdrop support."
                 ADDRESS_NOT_FOUND: "422: An address could not be found, or is not in an area we serve (details.field on deliveries). Check it, or use another one."
-                ADDRESS_OUT_OF_SERVICE_AREA: "422: We do not serve the country of an address (details.field on deliveries), or of the shopper when a Storefront bag has no address (details.countryCode). Trying again does not help."
+                ADDRESS_OUT_OF_SERVICE_AREA: "422: We do not serve the country of an address (details.field on deliveries, details.countryCode on the Storefront). Use an address in another country."
                 ADDRESS_PIN_MISMATCH: "422: A GPS/GEOCODE pin is more than 5 km from its address text; confirm the pin (details.field, distanceM, suggested)."
                 ADDRESS_REQUIRED: "422: Storefront order: a DELIVERY order needs `delivery.address`."
                 API_BILLING_UNPAID: "402: Your account owes API usage beyond its wallet balance. Add money to the merchant wallet; calls work again at once."
@@ -12253,7 +12276,7 @@ components:
                 PAYMENT_METHOD_NOT_SUPPORTED: "422: createDeliveryRequest: paymentMethodType must be WALLET or CHECKOUT (details.field, details.allowedMethods)."
                 PAYMENT_METHOD_UNAVAILABLE: "422: The chosen payment method cannot be used (for example no merchant wallet in the chosen currency)."
                 PAYMENT_START_FAILED: "503: Storefront order: the order is kept but its payment page did not open; retry with the same Idempotency-Key."
-                PAYMENT_UNAVAILABLE: "422: The payment provider refused the charge (for example under its minimum); the checkout is cancelled."
+                PAYMENT_UNAVAILABLE: "422: We cannot take a card or bank transfer for this payment, for example under the provider's minimum or in this currency. Nothing was charged, and a Storefront checkout is cancelled. The same request gets the same answer."
                 PHONE_REQUIRED: "403: Storefront: placing an order or booking a return needs a phone sign-in."
                 PHONE_COUNTRY_UNAVAILABLE: "422: Storefront sign-in: we do not text numbers of this country. Let the shopper sign in with an email."
                 PICKUP_BRANCH_MISMATCH: "422: Storefront bag: some items are not sold by the pickup branch (details.branchId, details.soldBy)."

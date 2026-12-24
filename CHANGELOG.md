@@ -1,5 +1,14 @@
 # Changelog
 
+## Partner API: payments from abroad (2026-12-24)
+
+- **Who:** partners who use `createPaymentCheckout` or the Storefront API. Comes with the next server release. One new field; no operation changed.
+
+1. **`credit` on `createPaymentCheckout`:** what your wallet gets, `{ minor, currency }` or `null`. `charge_amount` and `charge_currency` are still what the payer pays. The two can differ.
+2. **422 `PAYMENT_UNAVAILABLE` on `createPaymentCheckout`:** we cannot take a card or bank transfer into a wallet in that currency yet. Nothing is saved, and the reference stays free. The 400 `Country <CC> is not active on Waysdrop.` is gone.
+3. **A shopper abroad can quote and make a price offer.** 422 `ADDRESS_OUT_OF_SERVICE_AREA` is now only about the delivery address. A quote without an address, `makeStorefrontPriceOffer` and `getStorefrontPriceOfferBounds` no longer answer it.
+4. **Currency of a quote without an address, text only:** it is an estimate. The address decides the currency, so quote again when you have one.
+
 ## Courier API 1.0.0: live (2026-12-24)
 
 - **Who:** courier companies. The API answers on `https://api.waysdrop.com/api/courier/*`. No field, code or operation changed from the last draft.
