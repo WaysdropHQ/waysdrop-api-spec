@@ -68,7 +68,9 @@ info:
         Missing key on a required route: 400 `IDEMPOTENCY_KEY_REQUIRED`; malformed: 400 `IDEMPOTENCY_KEY_INVALID`.
 
         ## Rate limits
-        Every limit answers 429 with `Retry-After` (seconds). On `/api/*` `details` also has `code`,
+        Every limit answers 429, with `Retry-After` (seconds) when we know how long to wait. A
+        `PRICE_OFFER_LIMIT` can come without it: then `details.limit` says what has to change first. The
+        limits below always have it. On `/api/*` their `details` also has `code`,
         `retryAfterSeconds` and `nextStep`; `X-RateLimit-Limit`, `X-RateLimit-Remaining` and
         `X-RateLimit-Reset` (seconds) show the limit that is closest to running out.
         - **Global throttle**: 180 requests per minute per client IP (API-key requests are keyed on
@@ -83,16 +85,21 @@ info:
         - **Unpaid usage**: a secret key whose account owes API usage beyond its wallet balance
           gets 402 `API_BILLING_UNPAID` on every operation (`/v2` code `HTTP_402`) until the balance
           is topped up.
-        - **Our side**: 503 `SERVICE_BUSY` with `Retry-After` means we could not check your key, or a
-          shopper's sign-in, right now. Try again; keep the key and the shopper token.
-        - **Maintenance**: 400 "We're currently under maintenance. Please try again later." while
-          the server is in maintenance mode; in read-only mode every non-GET is 400.
+        - **Our side**: 503 `SERVICE_BUSY` with `Retry-After` means we could not check your key, check a
+          shopper's sign-in or send a sign-in code right now. Try again; keep the key and the shopper token.
+        - **Maintenance**: 503 `MAINTENANCE` with `Retry-After`, on every call while the server is in
+          maintenance (`Retry-After: 300`), and on every call but a GET while it is read-only. Nothing was
+          done: send it again after the wait, with the same `Idempotency-Key`.
 
         ## When a key is refused
         `details.code` says which of these it is, and `details.nextStep` what to do:
         `API_KEY_MISSING`, `API_KEY_WRONG_HEADER`, `API_KEY_MALFORMED`, `API_KEY_WRONG_TYPE`, `API_KEY_INVALID`,
         `API_KEY_WRONG_ENVIRONMENT`, `API_KEY_IP_NOT_ALLOWED` (401); `API_KEY_INACTIVE`, `API_KEY_EXPIRED`,
-        `API_KEY_PUBLIC_NOT_ALLOWED`, `API_KEY_ORIGIN_NOT_ALLOWED`, `SECRET_KEY_IN_BROWSER` (403).
+        `API_KEY_PUBLIC_NOT_ALLOWED`, `API_KEY_ORIGIN_NOT_ALLOWED`, `API_KEY_ROUTE_NOT_ALLOWED`,
+        `SECRET_KEY_IN_BROWSER` (403).
+        `API_KEY_PUBLIC_NOT_ALLOWED` is 403 when the operation needs the secret key, and 401 on a route that
+        takes no public key at all. `API_KEY_ROUTE_NOT_ALLOWED`: the route is not part of this API, so no key
+        opens it.
         On `/v2` `code` stays the general one (`UNAUTHENTICATED`, `FORBIDDEN`, `HTTP_402`, `RATE_LIMITED`,
         `SERVICE_UNAVAILABLE`) and the exact one is `details.reason`, beside `details.nextStep`.
 
@@ -477,7 +484,7 @@ paths:
         post:
             tags: [API]
             operationId: createDeliveryRequest
-            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, CURRENCY_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_STALE, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, VALIDATION_FAILED]
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, CURRENCY_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, DELIVERY_TYPE_NOT_SUPPORTED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_NOT_SUPPORTED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_STALE, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, VALIDATION_FAILED]
             x-billable: true
             summary: Create a delivery request
             description: |
@@ -2731,7 +2738,7 @@ paths:
             tags: [Storefront]
             operationId: quoteStorefrontBag
             x-billable: false
-            x-error-codes: [ADDRESS_PIN_MISMATCH, DELIVERY_OPTIONS_INVALID, ITEM_REQUIRED, PICKUP_BRANCH_MISMATCH, PRICE_OFFER_NOT_FOUND, PRODUCT_NOT_FOUND, PROMO_RATE_LIMITED, QUOTE_RATE_LIMITED, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [ADDRESS_PIN_MISMATCH, DELIVERY_OPTIONS_INVALID, FLASH_LIMIT_REACHED, INVALID_DELIVERY_SLOT, ITEM_REQUIRED, MAPS_UPSTREAM_UNAVAILABLE, PICKUP_BRANCH_MISMATCH, PICKUP_UNAVAILABLE, PRICE_OFFER_NOT_FOUND, PRICING_UNAVAILABLE, PRODUCT_NOT_FOUND, PROMO_RATE_LIMITED, QUOTE_RATE_LIMITED, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 120
                 windowSeconds: 60
@@ -2772,7 +2779,13 @@ paths:
                 `STORE_NOT_TRADING`; 404 `STORE_NOT_FOUND`, `PRODUCT_NOT_FOUND` (`details.item`: the item's index); 422
                 `ITEM_REQUIRED` (`details.item`), `DELIVERY_OPTIONS_INVALID`, `PICKUP_BRANCH_MISMATCH`,
                 `ADDRESS_PIN_MISMATCH` and the other address refusals of `getRoute`; 429 `QUOTE_RATE_LIMITED`,
-                `PROMO_RATE_LIMITED`; auth as `createOrUpdatePackage`.
+                `PROMO_RATE_LIMITED`; auth as `createOrUpdatePackage`. Also:
+                - 400 `INVALID_DELIVERY_SLOT`: the `date` or `slot` is missing, unknown, past or less than an hour away.
+                  Choose another one.
+                - 409 `FLASH_LIMIT_REACHED`: more of a flash deal item than one shopper may buy. Lower the quantity.
+                - 422 `PICKUP_UNAVAILABLE`: this store's orders cannot be collected. Use `DELIVERY`.
+                - 503 `PRICING_UNAVAILABLE`: we have no price or exchange rate for this bag right now. Try again in a moment;
+                  if it stays, try another address. 503 `MAPS_UPSTREAM_UNAVAILABLE`: we could not look the address up. Try again.
             security:
                 - ApiKeyAuth: []
                   ShopperToken: []
@@ -2965,7 +2978,8 @@ paths:
                 cannot use up your allowance.
 
                 **Errors:** 400 `CONTACT_REQUIRED`, validation (`phone must start with + and the country code`, bad email
-                or IP); 403 `STORE_NOT_TRADING`; 404 `STORE_NOT_FOUND`; 429 `LOGIN_RATE_LIMITED`; auth as `createOrUpdatePackage`.
+                or IP); 403 `STORE_NOT_TRADING`; 404 `STORE_NOT_FOUND`; 429 `LOGIN_RATE_LIMITED`; 503 `SERVICE_BUSY` (the code could
+                not be sent: try again after `Retry-After`); auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
             parameters:
@@ -3018,7 +3032,7 @@ paths:
             tags: [Storefront]
             operationId: verifyStorefrontShopper
             x-billable: false
-            x-error-codes: [CONTACT_REQUIRED, LOGIN_CODE_INVALID, LOGIN_RATE_LIMITED, PASSWORD_LOGIN_REQUIRED, SERVICE_BUSY, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [ACCOUNT_BANNED, ACCOUNT_CLOSED, ACCOUNT_UNAVAILABLE, CONTACT_REQUIRED, IDENTITY_BLOCKED, LOGIN_CODE_INVALID, LOGIN_RATE_LIMITED, PASSWORD_LOGIN_REQUIRED, SERVICE_BUSY, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 30
                 windowSeconds: 60
@@ -3038,8 +3052,10 @@ paths:
                 with 403 `PASSWORD_LOGIN_REQUIRED`: that shopper orders in the Waysdrop app.
 
                 **Errors:** 400 `LOGIN_CODE_INVALID`, `CONTACT_REQUIRED`, `code must be 6 digits`; 403 `STORE_NOT_TRADING`,
-                `PASSWORD_LOGIN_REQUIRED` (also `ACCOUNT_BANNED` or `ACCOUNT_UNAVAILABLE` for an account Waysdrop refuses);
-                404 `STORE_NOT_FOUND`; 429 `LOGIN_RATE_LIMITED`; auth as `createOrUpdatePackage`.
+                `PASSWORD_LOGIN_REQUIRED`; 404 `STORE_NOT_FOUND`; 429 `LOGIN_RATE_LIMITED`; auth as `createOrUpdatePackage`.
+                After the right code, for an account Waysdrop refuses: 400 `ACCOUNT_CLOSED` (`details.restorableUntil` when it
+                can still be brought back), 400 `IDENTITY_BLOCKED`, 403 `ACCOUNT_BANNED`, 403 `ACCOUNT_UNAVAILABLE`. The shopper
+                can use another phone or email, or ask Waysdrop support. Do not send another code.
             security:
                 - ApiKeyAuth: []
             parameters:
@@ -3347,7 +3363,7 @@ paths:
             tags: [Storefront]
             operationId: makeStorefrontPriceOffer
             x-billable: false
-            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, ITEM_REQUIRED, PHONE_REQUIRED, PRICE_OFFER_LIMIT, PRICE_OFFER_REFUSED, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, ITEM_REQUIRED, OWN_STORE_PURCHASE, PHONE_REQUIRED, PRICE_OFFER_LIMIT, PRICE_OFFER_REFUSED, PRICE_OFFER_UNAVAILABLE, PRICING_UNAVAILABLE, PRODUCT_NOT_FOUND, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -3362,7 +3378,8 @@ paths:
                 **Why it was refused.** New values can appear in each list.
                 - `PRICE_OFFER_UNAVAILABLE` `details.reason`: the item takes no price offer now. `NO_PERSONAL_PROFILE` (the shopper
                   has only a business account), `NOT_OFFERABLE`, `STORE_OFF`, `CURRENCY`, `PRICE_UNAVAILABLE`,
-                  `PRICE_TOO_LOW_TO_OFFER`, `ON_DEAL`, or a `StorefrontLineIssueCode` such as `INSUFFICIENT_STOCK`.
+                  `PRICE_TOO_LOW_TO_OFFER`, `ON_DEAL`, or why the item cannot be bought, such as `INSUFFICIENT_STOCK`,
+                  `PRODUCT_UNAVAILABLE` or `VARIANT_UNAVAILABLE`.
                 - `PRICE_OFFER_REFUSED` `details.reason`: `ALREADY_OPEN` (409: they have an open offer on it) or
                   `PRICE_OUT_OF_RANGE` (422, with `details.minUnitPriceMinor`, `details.maxUnitPriceMinor` and `details.currency`).
                 - `PRICE_OFFER_LIMIT` `details.limit`: `TOO_MANY_LIVE`, `DAILY_LIMIT`, `PRODUCT_DAILY_LIMIT`, `STORE_DAILY_LIMIT`,
@@ -3373,7 +3390,8 @@ paths:
 
                 **Errors:** 401 `SHOPPER_TOKEN_INVALID`; 403 `PHONE_REQUIRED`, `STORE_NOT_TRADING`; 404 `STORE_NOT_FOUND`,
                 `PRODUCT_NOT_FOUND`; 409 `PRICE_OFFER_UNAVAILABLE` (`details.reason`), `PRICE_OFFER_REFUSED` (`details.reason`; also
-                422 for a price out of range); 422 `ITEM_REQUIRED`; 429 `PRICE_OFFER_LIMIT` (`details.limit`); the idempotency codes;
+                422 for a price out of range), `OWN_STORE_PURCHASE` (the shopper owns or works for this store); 422 `ITEM_REQUIRED`;
+                429 `PRICE_OFFER_LIMIT` (`details.limit`); 503 `PRICING_UNAVAILABLE` (try again in a moment); the idempotency codes;
                 auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
@@ -3474,7 +3492,7 @@ paths:
             tags: [Storefront]
             operationId: getStorefrontPriceOfferBounds
             x-billable: false
-            x-error-codes: [ITEM_REQUIRED, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [ITEM_REQUIRED, OWN_STORE_PURCHASE, PRICE_OFFER_UNAVAILABLE, PRICING_UNAVAILABLE, PRODUCT_NOT_FOUND, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 120
                 windowSeconds: 60
@@ -3487,7 +3505,8 @@ paths:
                 Send `variantId`, or `productId` for a product without variants.
 
                 **Errors:** 400 validation; 401 `SHOPPER_TOKEN_INVALID`; 403 `STORE_NOT_TRADING`; 404 `STORE_NOT_FOUND`,
-                `PRODUCT_NOT_FOUND`; 409 `PRICE_OFFER_UNAVAILABLE` (`details.reason`); 422 `ITEM_REQUIRED`; auth as `createOrUpdatePackage`.
+                `PRODUCT_NOT_FOUND`; 409 `PRICE_OFFER_UNAVAILABLE` (`details.reason`), `OWN_STORE_PURCHASE` (the shopper owns or works
+                for this store); 422 `ITEM_REQUIRED`; 503 `PRICING_UNAVAILABLE` (try again in a moment); auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
                   ShopperToken: []
@@ -3688,7 +3707,7 @@ paths:
             tags: [Storefront]
             operationId: acceptStorefrontPriceOffer
             x-billable: false
-            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, PRICE_OFFER_UNAVAILABLE, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -3700,7 +3719,8 @@ paths:
                 **Needs** a phone sign-in and an `Idempotency-Key`.
 
                 **Errors:** 401 `SHOPPER_TOKEN_INVALID`; 403 `PHONE_REQUIRED`, `STORE_NOT_TRADING`; 404 `PRICE_OFFER_NOT_FOUND`,
-                `STORE_NOT_FOUND`; 409 `PRICE_OFFER_CHANGED` (it moved first: read it again), `PRICE_OFFER_REFUSED` (`details.reason`;
+                `STORE_NOT_FOUND`; 409 `PRICE_OFFER_CHANGED` (it moved first: read it again), `PRICE_OFFER_UNAVAILABLE` (the
+                item cannot be bought now: `details.reason`, `details.available`), `PRICE_OFFER_REFUSED` (`details.reason`;
                 400 or 422 for a bad amount, reason or note); the idempotency codes; auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
@@ -4255,7 +4275,7 @@ paths:
             tags: [Storefront]
             operationId: createStorefrontOrder
             x-billable: true
-            x-error-codes: [ADDRESS_PIN_MISMATCH, ADDRESS_REQUIRED, DELIVERY_OPTIONS_INVALID, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_STOCK, ITEM_REQUIRED, PAYMENT_START_FAILED, PAYMENT_UNAVAILABLE, PHONE_REQUIRED, PICKUP_BRANCH_MISMATCH, POD_UNAVAILABLE, PRICE_OFFER_IN_USE, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, PROMO_RATE_LIMITED, RETURN_URL_NOT_ALLOWED, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, TOTAL_CHANGED, VALIDATION_FAILED]
+            x-error-codes: [ADDRESS_PIN_MISMATCH, ADDRESS_REQUIRED, CHECKOUT_SESSION_EXPIRED, CHECKOUT_STORE_LIMIT, DELIVERY_OPTIONS_INVALID, DELIVERY_UNAVAILABLE, FLASH_ENDED, FLASH_LIMIT_REACHED, FLASH_SOLD_OUT, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_STOCK, INVALID_DELIVERY_SLOT, INVALID_OPTIONS, INVALID_VARIANT, ITEM_REQUIRED, MAPS_UPSTREAM_UNAVAILABLE, OWN_STORE_PURCHASE, PAYMENT_START_FAILED, PAYMENT_UNAVAILABLE, PHONE_REQUIRED, PICKUP_BRANCH_MISMATCH, PICKUP_UNAVAILABLE, POD_UNAVAILABLE, PRICE_OFFER_IN_USE, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_UNAVAILABLE, PRICE_UNAVAILABLE, PRICING_UNAVAILABLE, PRODUCT_NOT_FOUND, PRODUCT_UNAVAILABLE, PROMO_CONFLICT, PROMO_INVALID, PROMO_RATE_LIMITED, RETURN_URL_NOT_ALLOWED, SERVICE_BUSY, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, STORE_OUT_OF_RANGE, STORE_UNAVAILABLE, TOTAL_CHANGED, VALIDATION_FAILED, VARIANT_UNAVAILABLE]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -4289,12 +4309,26 @@ paths:
                 together. **Coming back to `returnUrl` is not proof of payment**: read the order, or wait for `checkout.paid`.
 
                 **Errors:** the quote's errors, and: 401 `SHOPPER_TOKEN_INVALID`; 403 `PHONE_REQUIRED`, `STORE_NOT_TRADING`;
-                409 `TOTAL_CHANGED`, `INSUFFICIENT_STOCK` (`details.stores` names the short lines), the checkout's other
-                409 refusals when an item stopped being sellable since the quote (`PRODUCT_UNAVAILABLE`,
-                `STORE_UNAVAILABLE`), `POD_UNAVAILABLE` when pay on delivery was switched off since the quote, and the
-                idempotency codes; 422 `ADDRESS_REQUIRED`, `RETURN_URL_NOT_ALLOWED`, `POD_UNAVAILABLE`,
-                `PAYMENT_UNAVAILABLE` and the checkout's other refusals; 503 `PAYMENT_START_FAILED`; auth as
-                `createOrUpdatePackage`.
+                409 `TOTAL_CHANGED`, `INSUFFICIENT_STOCK`, `POD_UNAVAILABLE` when pay on delivery was switched off since
+                the quote, and the idempotency codes; 422 `ADDRESS_REQUIRED`, `RETURN_URL_NOT_ALLOWED`, `POD_UNAVAILABLE`,
+                `PAYMENT_UNAVAILABLE`; 503 `PAYMENT_START_FAILED`; auth as `createOrUpdatePackage`.
+
+                **Order only a quote with `orderable: true`.** A change since the quote is nearly always `TOTAL_CHANGED`. The
+                refusals below come when the bag was not orderable, or when something changed at that very moment. Nothing is
+                charged. Quote again, and show the shopper what changed.
+                - An item: 409 `PRODUCT_UNAVAILABLE`, `VARIANT_UNAVAILABLE`, `PRICE_UNAVAILABLE` (it has no price),
+                  `STORE_UNAVAILABLE` (the seller takes no orders now); 400 `INVALID_VARIANT` (choose one of the product's
+                  variants), `INVALID_OPTIONS` (the add-ons are not right). `INSUFFICIENT_STOCK` has `details.stores` (the short
+                  lines) or `details.available` (how many are left).
+                - The delivery: 422 `STORE_OUT_OF_RANGE`, `DELIVERY_UNAVAILABLE` (use another address, or pickup); 409
+                  `INVALID_DELIVERY_SLOT` (the slot ends before the store opens: choose a later one).
+                - A flash deal: 409 `FLASH_SOLD_OUT`, `FLASH_ENDED`.
+                - A code: 400 or 409 `PROMO_INVALID` (`details.promoCode`, `details.reasonCode`), 409 `PROMO_CONFLICT` (two codes
+                  that cannot be used together). Take the code out.
+                - 409 `OWN_STORE_PURCHASE`: the shopper owns or works for this store, so they cannot buy from it.
+                - 422 `CHECKOUT_STORE_LIMIT`: the items are sold by more than 10 branches. Split the bag.
+                - 410 `CHECKOUT_SESSION_EXPIRED`: you retried a failed order more than 2 hours after the first try. Quote again
+                  and order with a new `Idempotency-Key`.
 
                 **Billing:** billable (each 2xx is metered).
             security:
@@ -8832,15 +8866,88 @@ components:
                           oneOf:
                               - type: "null"
                               - $ref: "#/components/schemas/PartnerAddress"
+        ApiDeliveryRequestEngine:
+            type: string
+            const: V2
+            description: Always `V2` on a delivery this call created. Absent when `externalReference` matched an older delivery.
+        ApiDeliveryRequestPayment:
+            type: object
+            description: |
+                Your part of the payment. The recipient's part (`RECIPIENT`, `SPLIT`) is in `deliveryFee.recipient`.
+                A retry with the same `Idempotency-Key` can leave out every field but `status` and `method`.
+            required: [status, method]
+            properties:
+                status:
+                    type: string
+                    enum: [PAID, PENDING]
+                    description: "`PAID`: you paid, or you owe nothing (`RECIPIENT`). `PENDING`: the `CHECKOUT` is not paid yet."
+                method:
+                    type: string
+                    enum: [WALLET, CHECKOUT]
+                    description: The `paymentMethodType` of this request.
+                walletChannel:
+                    type: string
+                    const: MERCHANT
+                    description: "`WALLET`, when money was taken: your merchant wallet."
+                reference:
+                    type: string
+                    description: The payment's reference, as in the `payment.*` webhooks. Absent when you owe nothing.
+                due:
+                    allOf:
+                        - $ref: "#/components/schemas/MoneyWire"
+                    description: Your part of the delivery fee, in the delivery's currency. 0 when the recipient pays it all.
+                debits:
+                    type: array
+                    description: "`WALLET`: what was taken from each wallet. Empty when you owe nothing."
+                    items:
+                        $ref: "#/components/schemas/ApiDeliveryRequestDebit"
+                packageValue:
+                    type: object
+                    description: "With `payPackageValue`: the package value taken with the fee."
+                    required: [amount, debits]
+                    properties:
+                        amount:
+                            $ref: "#/components/schemas/MoneyWire"
+                        debits:
+                            type: array
+                            items:
+                                $ref: "#/components/schemas/ApiDeliveryRequestDebit"
+        ApiDeliveryRequestDebit:
+            type: object
+            required: [amount, covers]
+            properties:
+                amount:
+                    allOf:
+                        - $ref: "#/components/schemas/MoneyWire"
+                    description: What left that wallet, in its own currency.
+                covers:
+                    allOf:
+                        - $ref: "#/components/schemas/MoneyWire"
+                    description: The part of the charge it paid, in the delivery's currency.
+        ApiDeliveryRequestQuote:
+            type: object
+            required: [total]
+            properties:
+                total:
+                    description: The whole delivery fee, whoever pays it, in the delivery's currency.
+                    oneOf:
+                        - type: "null"
+                        - $ref: "#/components/schemas/MoneyWire"
         ApiDeliveryRequestWalletResult:
             description: |
                 WALLET create. The created `P2pDelivery` row with its `delivery`, which shows the `note`,
-                `externalReference` and proof flags you sent. Also carries `engine`, `payment` and `quote`.
+                `externalReference` and proof flags you sent.
             allOf:
                 - $ref: "#/components/schemas/ApiP2pDeliveryColumns"
                 - type: object
-                  required: [payPackageValue, delivery, deliveryFee, matchingEligible]
+                  required: [payPackageValue, delivery, deliveryFee, matchingEligible, engine, payment, quote]
                   properties:
+                      engine:
+                          $ref: "#/components/schemas/ApiDeliveryRequestEngine"
+                      payment:
+                          $ref: "#/components/schemas/ApiDeliveryRequestPayment"
+                      quote:
+                          $ref: "#/components/schemas/ApiDeliveryRequestQuote"
                       payPackageValue:
                           description: The boolean column (false) unless you sent `payPackageValue`, then the object.
                           oneOf:
@@ -8864,8 +8971,14 @@ components:
             allOf:
                 - $ref: "#/components/schemas/ApiPaymentCheckout"
                 - type: object
-                  required: [deliveryFee, matchingEligible]
+                  required: [deliveryFee, matchingEligible, engine, payment, quote]
                   properties:
+                      engine:
+                          $ref: "#/components/schemas/ApiDeliveryRequestEngine"
+                      payment:
+                          $ref: "#/components/schemas/ApiDeliveryRequestPayment"
+                      quote:
+                          $ref: "#/components/schemas/ApiDeliveryRequestQuote"
                       deliveryFee:
                           $ref: "#/components/schemas/ApiDeliveryFeeResponsibility"
                       matchingEligible:
@@ -10409,7 +10522,7 @@ components:
                     anyOf:
                         - type: "null"
                         - type: object
-                          required: [code, message, available]
+                          required: [code, message, available, reason]
                           properties:
                               code:
                                   $ref: "#/components/schemas/StorefrontLineIssueCode"
@@ -10420,8 +10533,10 @@ components:
                                   description: "How many can be bought, on `INSUFFICIENT_STOCK`. null otherwise."
                                   type: [integer, "null"]
                               reason:
-                                  description: On `PRICE_OFFER_UNAVAILABLE`, what is wrong with the price offer.
-                                  $ref: "#/components/schemas/StorefrontPriceOfferMissReason"
+                                  description: "On `PRICE_OFFER_UNAVAILABLE`, what is wrong with the price offer. null otherwise."
+                                  anyOf:
+                                      - type: "null"
+                                      - $ref: "#/components/schemas/StorefrontPriceOfferMissReason"
         StorefrontPickupPlace:
             type: object
             required: [addressLine1, area, landmark, countryCode, lat, lon]
@@ -11853,12 +11968,15 @@ components:
                 Every machine-readable error code a partner can receive: `Problem.code` on `/v2`
                 and `ApiErrorResponse.details.code` on `/api/*`. Each operation lists its codes in
                 `x-error-codes`; `x-generic` lists codes any operation can return: the key codes (`API_KEY_*`,
-                `API_BILLING_UNPAID`, `QUOTA_EXCEEDED`, `SECRET_KEY_IN_BROWSER`, `SERVICE_BUSY`) on `/api/*`, where
+                `API_BILLING_UNPAID`, `QUOTA_EXCEEDED`, `SECRET_KEY_IN_BROWSER`, `SERVICE_BUSY`, `MAINTENANCE`) on `/api/*`, where
                 `/v2` has them in `details.reason`, and the general ones on `/v2`. Any `/api/*`
                 operation can also answer 400 `VALIDATION_FAILED`. The set grows:
                 SDKs must accept unknown codes (fall back on the HTTP status). `x-enum-descriptions`
                 gives the HTTP status and meaning of each.
             enum:
+                - ACCOUNT_BANNED
+                - ACCOUNT_CLOSED
+                - ACCOUNT_UNAVAILABLE
                 - ADDRESS_NOT_FOUND
                 - ADDRESS_OUT_OF_SERVICE_AREA
                 - ADDRESS_PIN_MISMATCH
@@ -11882,6 +12000,8 @@ components:
                 - BRANCH_NOT_FOUND
                 - CAPACITY_EXCEEDED
                 - CHECKOUT_LINK_UNAVAILABLE
+                - CHECKOUT_SESSION_EXPIRED
+                - CHECKOUT_STORE_LIMIT
                 - COLLECTION_LINK_LIMIT
                 - COLLECTION_LINK_NOT_NEEDED
                 - COLLECTION_NOT_READY
@@ -11893,6 +12013,11 @@ components:
                 - DELIVERY_NOT_FOUND
                 - DELIVERY_OPTIONS_INVALID
                 - DELIVERY_PRICING_BLOCKED
+                - DELIVERY_TYPE_NOT_SUPPORTED
+                - DELIVERY_UNAVAILABLE
+                - FLASH_ENDED
+                - FLASH_LIMIT_REACHED
+                - FLASH_SOLD_OUT
                 - FORBIDDEN
                 - GATEWAY_TIMEOUT
                 - HTTP_402
@@ -11901,18 +12026,24 @@ components:
                 - IDEMPOTENCY_KEY_REUSED
                 - IDEMPOTENCY_REQUEST_IN_PROGRESS
                 - IDEMPOTENCY_RESPONSE_UNAVAILABLE
+                - IDENTITY_BLOCKED
                 - INSUFFICIENT_FUNDS
                 - INSUFFICIENT_STOCK
                 - INTERNAL_ERROR
                 - INVALID_CURSOR
+                - INVALID_DELIVERY_SLOT
+                - INVALID_OPTIONS
+                - INVALID_VARIANT
                 - ITEM_REQUIRED
                 - LOGIN_CODE_INVALID
                 - LOGIN_RATE_LIMITED
+                - MAINTENANCE
                 - MAPS_UPSTREAM_UNAVAILABLE
                 - METHOD_NOT_ALLOWED
                 - NOT_FOUND
                 - NO_EQUIPPED_COURIERS
                 - ORDER_NOT_FOUND
+                - OWN_STORE_PURCHASE
                 - PACKAGE_NOT_FOUND
                 - PACKAGE_REFS_INVALID
                 - PACKAGE_SIZE_REMOVED
@@ -11923,12 +12054,15 @@ components:
                 - PACKAGE_WEIGHT_INVALID
                 - PASSWORD_LOGIN_REQUIRED
                 - PAYLOAD_TOO_LARGE
+                - PAYMENT_METHOD_NOT_SUPPORTED
                 - PAYMENT_METHOD_UNAVAILABLE
                 - PAYMENT_START_FAILED
                 - PAYMENT_UNAVAILABLE
                 - PHONE_REQUIRED
                 - PICKUP_BRANCH_MISMATCH
+                - PICKUP_UNAVAILABLE
                 - POD_UNAVAILABLE
+                - PRICE_UNAVAILABLE
                 - PRICING_UNAVAILABLE
                 - PRICE_OFFER_CHANGED
                 - PRICE_OFFER_IN_USE
@@ -11937,6 +12071,9 @@ components:
                 - PRICE_OFFER_REFUSED
                 - PRICE_OFFER_UNAVAILABLE
                 - PRODUCT_NOT_FOUND
+                - PRODUCT_UNAVAILABLE
+                - PROMO_CONFLICT
+                - PROMO_INVALID
                 - PROMO_RATE_LIMITED
                 - QUOTA_EXCEEDED
                 - QUOTE_CONSUMED
@@ -11959,6 +12096,8 @@ components:
                 - STOPS_INVALID_INPUT
                 - STORE_NOT_FOUND
                 - STORE_NOT_TRADING
+                - STORE_OUT_OF_RANGE
+                - STORE_UNAVAILABLE
                 - TIME_WINDOW_INFEASIBLE
                 - TOO_MANY_STOPS
                 - TOTAL_CHANGED
@@ -11967,6 +12106,7 @@ components:
                 - UNSUPPORTED_MEDIA_TYPE
                 - UPGRADE_REQUIRED
                 - VALIDATION_FAILED
+                - VARIANT_UNAVAILABLE
                 - WEBHOOK_DELIVERY_IN_FLIGHT
                 - WEBHOOK_DELIVERY_NOT_FOUND
                 - WEBHOOK_ENDPOINT_DISABLED
@@ -11999,6 +12139,7 @@ components:
                 - GATEWAY_TIMEOUT
                 - HTTP_402
                 - INTERNAL_ERROR
+                - MAINTENANCE
                 - METHOD_NOT_ALLOWED
                 - NOT_FOUND
                 - PAYLOAD_TOO_LARGE
@@ -12012,6 +12153,9 @@ components:
                 - UNSUPPORTED_MEDIA_TYPE
                 - VALIDATION_FAILED
             x-enum-descriptions:
+                ACCOUNT_BANNED: "403: Storefront sign-in: Waysdrop has banned this account. The shopper can ask Waysdrop support."
+                ACCOUNT_CLOSED: "400: Storefront sign-in: the account with this phone or email was closed (details.restorableUntil, when it can still be brought back). Use another phone or email, or ask Waysdrop support."
+                ACCOUNT_UNAVAILABLE: "403: Storefront sign-in: the account can no longer be used. Use another phone or email, or ask Waysdrop support."
                 ADDRESS_NOT_FOUND: "422: A stop address could not be found (details.field)."
                 ADDRESS_OUT_OF_SERVICE_AREA: "422: A stop address is outside the service area (details.field)."
                 ADDRESS_PIN_MISMATCH: "422: A GPS/GEOCODE pin is more than 5 km from its address text; confirm the pin (details.field, distanceM, suggested)."
@@ -12035,6 +12179,8 @@ components:
                 BRANCH_NOT_FOUND: "404: Storefront: not a live branch of this store (nor the store's own id)."
                 CAPACITY_EXCEEDED: "422: The packages do not fit the vehicle."
                 CHECKOUT_LINK_UNAVAILABLE: "409: A create replayed after its idempotency window is waiting for a hosted checkout whose link was never kept (details.deliveryId, details.reference). Cancel that delivery and create it again with a new Idempotency-Key."
+                CHECKOUT_SESSION_EXPIRED: "410: Storefront order: a failed order was retried more than 2 hours after its first try. Quote again and use a new Idempotency-Key."
+                CHECKOUT_STORE_LIMIT: "422: Storefront order: the items are sold by more than 10 branches. Split the bag."
                 COLLECTION_LINK_LIMIT: "429: A pickup link was sent less than a minute ago, or 5 times today (details.retryAfterSec)."
                 COLLECTION_LINK_NOT_NEEDED: "409: No link to send (details.reason: FINISHED, NO_LINK_USED or NO_CONTACT)."
                 COLLECTION_NOT_READY: "409: No courier has this pickup yet; the link goes out when one does."
@@ -12045,6 +12191,11 @@ components:
                 DELIVERY_NOT_FOUND: "404: Not one of the caller's deliveries (collection-link)."
                 DELIVERY_OPTIONS_INVALID: "422: Storefront bag: a field the delivery method cannot use (a branch on DELIVERY; an address, speed, date or slot on PICKUP)."
                 DELIVERY_PRICING_BLOCKED: "400: Delivery cannot be priced for this fleet type or route (details.fleetTypeId, details.reason)."
+                DELIVERY_TYPE_NOT_SUPPORTED: "422: createDeliveryRequest: `type` is DROP_OFF. Send PICKUP, or leave it out (details.field, details.allowedTypes)."
+                DELIVERY_UNAVAILABLE: "422: Storefront order: we cannot deliver this bag to this address. Use another address, or pickup."
+                FLASH_ENDED: "409: Storefront order: a flash deal in the bag has just ended. Quote again."
+                FLASH_LIMIT_REACHED: "409: Storefront bag: more of a flash deal item than one shopper may buy. Lower the quantity."
+                FLASH_SOLD_OUT: "409: Storefront order: a flash deal in the bag has just sold out. Quote again."
                 FORBIDDEN: "403: API key inactive or expired, or its account not ACTIVE; a secret key sent from a browser; banned account; a third-party OAuth access token (cid claim; no route"
                 GATEWAY_TIMEOUT: "504: Upstream timeout."
                 HTTP_402: "402: API-key callers only: the account is blocked for unpaid API usage (wallet balance below the usage debt). The code is the kernel default for an unmapped status."
@@ -12053,18 +12204,24 @@ components:
                 IDEMPOTENCY_KEY_REUSED: "409: The Idempotency-Key was already used with a different request."
                 IDEMPOTENCY_REQUEST_IN_PROGRESS: "409: The first request with this Idempotency-Key is still running (Retry-After: 2)."
                 IDEMPOTENCY_RESPONSE_UNAVAILABLE: "409: The request already succeeded but its stored answer was too large to keep; read the result instead."
+                IDENTITY_BLOCKED: "400: Storefront sign-in: this phone or email cannot be used on Waysdrop. Use another one, or ask Waysdrop support."
                 INSUFFICIENT_FUNDS: "402: The merchant wallet cannot cover the delivery (details.walletCurrency); nothing was charged."
-                INSUFFICIENT_STOCK: "409: Storefront order: an item no longer has enough stock since the quote (details.stores names the lines)."
+                INSUFFICIENT_STOCK: "409: Storefront order: an item does not have enough stock (details.stores names the lines, or details.available says how many are left). Quote again."
                 INTERNAL_ERROR: "500: unexpected server error."
                 INVALID_CURSOR: "400: The page cursor is malformed, tampered or from another listing."
+                INVALID_DELIVERY_SLOT: "400: Storefront bag: the date or slot is missing, unknown, past or less than an hour away. 409 on an order: the slot ends before the store opens. Choose another one."
+                INVALID_OPTIONS: "400: Storefront order: the add-ons are not right for the product. Read the product again."
+                INVALID_VARIANT: "400: Storefront order: the variant is not one of the product's, or a product with variants was sent without one. Send variantId."
                 ITEM_REQUIRED: "422: Storefront bag: an item has neither variantId nor productId (details.item)."
                 LOGIN_CODE_INVALID: "400: Storefront sign-in: the code is wrong, expired, used, never sent, or for another login."
-                LOGIN_RATE_LIMITED: "429: Storefront sign-in: a code cap of the account, the contact or the shopper IP is reached."
+                LOGIN_RATE_LIMITED: "429: Storefront sign-in: a code cap of the account, the contact or the shopper IP is reached. Wait Retry-After."
+                MAINTENANCE: "503: Waysdrop is in maintenance, or read-only for calls that change something. Nothing was done. Send it again after Retry-After, with the same Idempotency-Key."
                 MAPS_UPSTREAM_UNAVAILABLE: "503: The location service (geocoding/routing) is temporarily unavailable; retry shortly."
                 METHOD_NOT_ALLOWED: "405: HTTP method not allowed."
                 NOT_FOUND: "404: JWT callers only: the token's user no longer exists."
                 NO_EQUIPPED_COURIERS: "422: No courier is equipped for the package types."
                 ORDER_NOT_FOUND: "404: Storefront: not the shopper's order at this store (or, without a shopper token, not an order placed through your API keys)."
+                OWN_STORE_PURCHASE: "409: Storefront: the shopper owns or works for this store, so they cannot buy or make an offer there (details.storeIds)."
                 PACKAGE_NOT_FOUND: "422: A package is not the caller's, is already in a delivery, or was deleted."
                 PACKAGE_REFS_INVALID: "422: A package is not collected once and delivered once, or a ref is unknown or repeated (details.field)."
                 PACKAGE_SIZE_REMOVED: "400: The body carries a package `size`, which no longer exists; send `weight` {value, unit} (details.field `size`)."
@@ -12075,13 +12232,16 @@ components:
                 PACKAGE_WEIGHT_INVALID: "400: No weight on create, an unknown unit, or a value that is not above 0 with at most 5 decimal places (details.field: weight, weight.unit or weight.value)."
                 PASSWORD_LOGIN_REQUIRED: "403: Storefront sign-in: an account with money in it or a staff role signs in with its password in the Waysdrop app."
                 PAYLOAD_TOO_LARGE: "413: Body too large."
+                PAYMENT_METHOD_NOT_SUPPORTED: "422: createDeliveryRequest: paymentMethodType must be WALLET or CHECKOUT (details.field, details.allowedMethods)."
                 PAYMENT_METHOD_UNAVAILABLE: "422: The chosen payment method cannot be used (for example no merchant wallet in the chosen currency)."
                 PAYMENT_START_FAILED: "503: Storefront order: the order is kept but its payment page did not open; retry with the same Idempotency-Key."
                 PAYMENT_UNAVAILABLE: "422: The payment provider refused the charge (for example under its minimum); the checkout is cancelled."
                 PHONE_REQUIRED: "403: Storefront: placing an order or booking a return needs a phone sign-in."
                 PICKUP_BRANCH_MISMATCH: "422: Storefront bag: some items are not sold by the pickup branch (details.branchId, details.soldBy)."
-                POD_UNAVAILABLE: "422: Pay on delivery cannot be used (details.reason). For example OVER_DROP_LIMIT, with details.limitMinor and details.currency. On multi-stop quote and create: a drop-off that cannot be set up (details.field)."
-                PRICING_UNAVAILABLE: "422: The route cannot be priced (details.reason: NO_TIER, ZERO_PRICE, BLOCKED, FX_UNAVAILABLE)."
+                PICKUP_UNAVAILABLE: "422: Storefront bag: this store's orders cannot be collected. Use DELIVERY."
+                POD_UNAVAILABLE: "422: Pay on delivery cannot be used (details.reason). For example OVER_DROP_LIMIT, with details.limitMinor and details.currency. On multi-stop quote and create: a drop-off that cannot be set up (details.field). 409 on a storefront order: it was switched off since the quote."
+                PRICE_UNAVAILABLE: "409: Storefront order: an item has no price now, so it cannot be sold. Quote again without it."
+                PRICING_UNAVAILABLE: "422: Deliveries: the route cannot be priced (details.reason: NO_TIER, ZERO_PRICE, BLOCKED, FX_UNAVAILABLE); trying again does not help. 503: Storefront quote, order and price offers: no price or exchange rate right now; try again in a moment."
                 PRICE_OFFER_CHANGED: "409: Storefront: the price offer moved in the meantime. Read it again."
                 PRICE_OFFER_IN_USE: "409: Storefront: another order took this agreed price at the same moment."
                 PRICE_OFFER_LIMIT: "429: Storefront: a limit on price offers for this shopper or store (details.limit)."
@@ -12089,12 +12249,15 @@ components:
                 PRICE_OFFER_REFUSED: "400, 409 or 422: Storefront: the price is out of range, it is not the shopper's turn, or one is already open (details.reason)."
                 PRICE_OFFER_UNAVAILABLE: "409: Storefront: the item takes no price offer now, or an agreed price cannot be used for the order (details.reason)."
                 PRODUCT_NOT_FOUND: "404: Storefront: the store does not sell that product (details.item on a bag)."
-                PROMO_RATE_LIMITED: "429: Too many different codes tried with this API key in 10 minutes."
+                PRODUCT_UNAVAILABLE: "409: Storefront order: an item is not on sale now. Quote again without it."
+                PROMO_CONFLICT: "409: Storefront order: two of the codes cannot be used together (details.promoCode). Take one out."
+                PROMO_INVALID: "400, or 409 when it stopped working while the order was placed. Storefront order: a code cannot be used (details.promoCode, details.reasonCode), or its free gift has run out. Take it out and quote again."
+                PROMO_RATE_LIMITED: "429: Storefront: too many different codes tried in 10 minutes, with this API key or by this shopper. Wait Retry-After."
                 QUOTA_EXCEEDED: "429: The key's quota is used up (details.quota, details.retryAfterSeconds)."
                 QUOTE_CONSUMED: "409: The quote already made a delivery."
                 QUOTE_EXPIRED: "410: The quote is older than 15 minutes."
                 QUOTE_NOT_FOUND: "404: Unknown quote, another API key's quote, or an app quote."
-                QUOTE_RATE_LIMITED: "429: Storefront: more than 120 quotes a minute with this API key."
+                QUOTE_RATE_LIMITED: "429: Storefront: more than 120 quotes a minute with this API key. Wait Retry-After."
                 QUOTE_STALE: "409: A package or the slot changed after the quote; quote again."
                 RATE_LIMITED: "429: Too many requests a minute from this address or with this public key (details.limit, max, retryAfterSeconds)."
                 RECIPIENT_PHONE_REQUIRED: "422: A drop-off that is completed only with its delivery code has no phone to send the code to (details.field dropoffs[i].recipient.phone, details.reason DROP_CODE_UNREACHABLE). Add the phone, or create with requireDeliveryProofCode false when no drop-off has payOnDelivery."
@@ -12105,12 +12268,14 @@ components:
                 RETURN_URL_NOT_ALLOWED: "422: Storefront order: returnUrl or cancelUrl is not https on an allowed origin of your public key."
                 ROUTE_UNREACHABLE: "422: No road joins two stops (details.fromRef, details.toRef)."
                 SECRET_KEY_IN_BROWSER: "403: A secret key sent with headers only browsers send (details.headers)."
-                SERVICE_BUSY: "503: We could not check the key, or check or change a shopper's sign-in, right now (details.retryAfterSeconds). Try again, and keep the key and the shopper token. A sign-out that answers this is not done yet."
+                SERVICE_BUSY: "503: We could not check the key, check or change a shopper's sign-in, or send a sign-in code, right now (details.retryAfterSeconds). Try again, and keep the key and the shopper token. A sign-out that answers this is not done yet."
                 SERVICE_UNAVAILABLE: "503: Temporarily unavailable; retry with backoff."
                 SHOPPER_TOKEN_INVALID: "401: Storefront: the X-Shopper-Token is missing, expired, for another key or store, or its account can no longer sign in."
                 STOPS_INVALID_INPUT: "400: A cross-field rule of the multi-stop request is broken (details.field)."
                 STORE_NOT_FOUND: "404: Storefront: not a main store of your account."
                 STORE_NOT_TRADING: "403: Storefront: the store is suspended or switched off, so its catalogue, stock and product-sync routes, shopper sign-in, quotes and orders are all refused. The store list stays open."
+                STORE_OUT_OF_RANGE: "422: Storefront order: the address is farther than the store delivers. Use another address, or pickup."
+                STORE_UNAVAILABLE: "409: Storefront order: the seller takes no orders now. Quote again later."
                 TIME_WINDOW_INFEASIBLE: "422: The stops cannot be visited inside their time windows."
                 TOO_MANY_STOPS: "422: More than 10 pickups, 20 drop-offs or 21 stops (details.max)."
                 TOTAL_CHANGED: "409: Storefront order: the total is no longer the quoted one (details.total); nothing was placed."
@@ -12119,6 +12284,7 @@ components:
                 UNSUPPORTED_MEDIA_TYPE: "415: Send application/json."
                 UPGRADE_REQUIRED: "409: The delivery is a V2 (multi-stop) job and cannot be handled by this legacy operation."
                 VALIDATION_FAILED: "400: The body, the query or an id in the path is wrong. Every problem is in `errors[]` on `/v2` and in `details.errors[]` on `/api/*`."
+                VARIANT_UNAVAILABLE: "409: Storefront order: this variant is not on sale now. Choose another one."
                 WEBHOOK_DELIVERY_IN_FLIGHT: "409: the delivery is sending right now (also while a crashed attempt's lease has not been re-claimed)."
                 WEBHOOK_DELIVERY_NOT_FOUND: "404: no delivery with this id for the caller's account whose endpoint is in the current mode and not deleted."
                 WEBHOOK_ENDPOINT_DISABLED: "409: the endpoint is disabled; enable it first."

@@ -1,5 +1,17 @@
 # Changelog
 
+## Storefront and delivery errors: every code written down (2026-12-24)
+
+- **Who:** shops that use the Storefront API, and partners who create deliveries with `POST /api/request`. **Additive:** the codes in points 1 to 3 were already sent. Points 4 and 5 come with the next server release.
+
+1. **Storefront orders and quotes** list every code they can answer, with what to do. New in the list: `PRODUCT_UNAVAILABLE`, `VARIANT_UNAVAILABLE`, `PRICE_UNAVAILABLE`, `STORE_UNAVAILABLE`, `INVALID_VARIANT`, `INVALID_OPTIONS`, `PICKUP_UNAVAILABLE`, `INVALID_DELIVERY_SLOT`, `STORE_OUT_OF_RANGE`, `DELIVERY_UNAVAILABLE`, `FLASH_LIMIT_REACHED`, `FLASH_SOLD_OUT`, `FLASH_ENDED`, `PROMO_INVALID`, `PROMO_CONFLICT`, `OWN_STORE_PURCHASE`, `CHECKOUT_STORE_LIMIT`, `CHECKOUT_SESSION_EXPIRED`. Quote and order also list `MAPS_UPSTREAM_UNAVAILABLE`. **`PRICING_UNAVAILABLE`** is 503 here (try again) and 422 on deliveries (it won't help).
+2. **Shopper sign-in:** `ACCOUNT_CLOSED` and `IDENTITY_BLOCKED` (400), `ACCOUNT_BANNED` and `ACCOUNT_UNAVAILABLE` (403), all only after the right code. **Price offers:** `OWN_STORE_PURCHASE` and `PRICING_UNAVAILABLE` on `bounds` and `make`, `PRICE_OFFER_UNAVAILABLE` on `accept`.
+3. **`POST /api/request`:** `PAYMENT_METHOD_NOT_SUPPORTED` and `DELIVERY_TYPE_NOT_SUPPORTED` are in the code list, and the answer's `engine`, `payment` and `quote` have schemas.
+4. **Maintenance is 503 `MAINTENANCE` with `Retry-After`**, also for writes while the server is read-only. It was written as 400.
+5. **Limits:** `LOGIN_RATE_LIMITED`, `QUOTE_RATE_LIMITED` and `PROMO_RATE_LIMITED` have `Retry-After`. `PRICE_OFFER_LIMIT` has it when the wait is known. A sign-in code that could not be sent is 503 `SERVICE_BUSY`.
+6. **A quote line's `issue.reason`** is always there, null unless the problem is a price offer.
+7. **Refused keys:** `API_KEY_ROUTE_NOT_ALLOWED` is in the text, and when `API_KEY_PUBLIC_NOT_ALLOWED` is 401 instead of 403.
+
 ## Courier API: a job can be without a rider; an invitation says if we tell them (2026-12-24)
 
 - **Who:** nobody yet, the Courier API is still a draft.
