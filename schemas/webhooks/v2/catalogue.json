@@ -322,7 +322,7 @@
       "object": "job",
       "audience": "courier",
       "description": "The state, stops or pay of your job changed, or a request got more time or opened again.",
-      "emittedWhen": "The job or one of its stops moves to another state, stops are added or removed, the pay changes, the deadline of a request moves, or an accepted request is not paid in time and opens again, or staff decide about the pay of a failed pickup. Not for a change that has its own event (assigned, cancelled, completed). One collection can send two events, first with STATUS and then with STOPS: read the job after each.",
+      "emittedWhen": "The job or one of its stops moves to another state, stops are added or removed, the pay changes, the deadline of a request moves, or an accepted request is not paid in time and opens again, or staff decide about the pay of a failed pickup. Not for a change that has its own event (assigned, cancelled, completed). One collection sends several events, with STATUS and with STOPS, in no promised order: read the job after each. With PAYMENT_MISSED and expiresAt null, none of your riders can take the job now.",
       "status": "reserved",
       "schema": "job.changed.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/job.changed.json"

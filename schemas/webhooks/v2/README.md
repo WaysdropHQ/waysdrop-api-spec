@@ -43,7 +43,7 @@ The legacy `{ event, data }` format (`../envelope.json`, `../events.json`) stays
 
 - **At least once.** Store `id` and ignore a repeat.
 - **Ordering is best effort.** `sequence` is monotonic per resource (`data.object.object` + `data.object.id`) and follows commit order. Keep the highest value applied per resource and drop anything lower.
-- `livemode` is `true` on the live API and `false` on staging. There are no test keys on live: staging is the test environment.
+- `livemode` is `true` for a real change. It is `false` for courier practice events (made with a courier test key), and for everything on staging. Partners have no test keys on live: staging is their test environment.
 - `data.object` is the full snapshot at the time of the event; `data.previous` holds only the changed fields, when known.
 - **Money** is always `{ "amountMinor": "150000", "currency": "NGN" }`: integer minor units **as a decimal string** (it can exceed 2^53). Parse it with a big-integer or decimal type, never a float.
 - **Addresses** are a fixed 17-field projection (`$defs/Address`): `city` (from the stored `lgaOrCity`) and `lon` (the longitude, as the server sends it; the spec said `lng` until 3.0.0's multi-stop pass). They are not the `PartnerAddress` shape of the REST API and legacy webhooks.
