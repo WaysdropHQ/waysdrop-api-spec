@@ -714,7 +714,7 @@ paths:
                 - 409 `COLLECTION_LINK_NOT_NEEDED`: nothing to send. `details.reason`: `FINISHED` (the pickup is
                   already done or closed), `NO_LINK_USED` (the pickup needs no code, or the person at the pickup
                   confirms it themselves in the app), or `NO_CONTACT` (the pickup has no phone number or email).
-                - 429 `COLLECTION_LINK_LIMIT`: `details.retryAfterSec` says how long to wait.
+                - 429 `COLLECTION_LINK_LIMIT`: wait `details.retryAfterSeconds` (also in `Retry-After`).
                 - Auth: as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
@@ -12193,7 +12193,7 @@ components:
                 CHECKOUT_LINK_UNAVAILABLE: "409: A create replayed after its idempotency window is waiting for a hosted checkout whose link was never kept (details.deliveryId, details.reference). Cancel that delivery and create it again with a new Idempotency-Key."
                 CHECKOUT_SESSION_EXPIRED: "410: Storefront order: a failed order was retried more than 2 hours after its first try. Quote again and use a new Idempotency-Key."
                 CHECKOUT_STORE_LIMIT: "422: Storefront quote and order: the items are sold by more than 10 branches (details.max). Split them into separate orders."
-                COLLECTION_LINK_LIMIT: "429: A pickup link was sent less than a minute ago, or 5 times today (details.retryAfterSec)."
+                COLLECTION_LINK_LIMIT: "429: A pickup link was sent less than a minute ago, or 5 times today. Wait details.retryAfterSeconds (also in Retry-After)."
                 COLLECTION_LINK_NOT_NEEDED: "409: No link to send (details.reason: FINISHED, NO_LINK_USED or NO_CONTACT)."
                 COLLECTION_NOT_READY: "409: No courier has this pickup yet; the link goes out when one does."
                 CONFLICT: "409: Generic conflict."

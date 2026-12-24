@@ -19,6 +19,7 @@
    - `CHECKOUT_STORE_LIMIT` is answered by the quote too, not only by the order.
 9. **`POST /api/request` again with the same key:** `payment.method` is what the delivery was paid with, not what the retry's body says. It is left out when you owed nothing.
 10. **Deprecated:** `fx.source` in a wallet debit of `createMultiStopDelivery`. It is still sent. Do not use it.
+11. **`COLLECTION_LINK_LIMIT`** (`resendCollectionLink`) now names its wait as every other 429 does: `Retry-After`, `details.retryAfterSeconds` and `details.nextStep`. The old `details.retryAfterSec` is still sent. Do not use it.
 
 ## Courier API: a job can be without a rider; an invitation says if we tell them (2026-12-24)
 
