@@ -1,5 +1,15 @@
 # Changelog
 
+## Partner API: a used `Idempotency-Key` with a different body is a 409 (2026-12-24)
+
+- **Who:** partners who create deliveries with `POST /api/request` or `POST /api/deliveries`. Comes with the next server release. Nothing to change if you use one key per delivery.
+
+1. **What changes:** a key you already used, sent with a different body, answers 409 `IDEMPOTENCY_KEY_REUSED`. Nothing is priced, created or charged. Before, `POST /api/request` always answered 201 with the first delivery, and `POST /api/deliveries` did after its first 24 hours.
+2. **What to do on this 409:** to retry the first delivery, send its body again unchanged. For a new delivery, use a new key.
+3. **What stays:** the same key with the same body still returns the first delivery and never charges twice. The order of the fields does not matter, and on `POST /api/request` a top-level `currency` may differ. The key stays optional there. A known `externalReference` still returns its delivery, unless the key was used with a different body.
+4. **Older deliveries** (created before the release) are not checked: their key still answers with that delivery.
+5. **`createMultiStopDelivery`, list corrected:** `x-error-codes` now has the five `IDEMPOTENCY_*` codes it already answered.
+
 ## Partner API: payments from abroad (2026-12-24)
 
 - **Who:** partners who use `createPaymentCheckout` or the Storefront API. Comes with the next server release. One new field; no operation changed.
