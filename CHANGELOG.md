@@ -6,6 +6,7 @@
 
 1. **`getRider` with an `invitationId`** answers the rider once they accept. It was 404 `RIDER_NOT_FOUND`. Withdrawing with it works only while the invitation is open, as before.
 2. **Practice jobs:** the job's `pay` now leaves out a failed drop-off that waits for a check, as real jobs do.
+3. **`pay` on a `CANCELLED` job, text only:** it is the pay that was agreed, not money you got. Leave cancelled jobs out when you add up pay.
 
 ## Courier API: staff also check a failed drop-off that only your server reported (2026-12-24)
 
