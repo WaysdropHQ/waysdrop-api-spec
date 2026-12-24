@@ -1,5 +1,11 @@
 # Changelog
 
+## Courier API: practice jobs ask your own riders too (2026-12-24)
+
+- **Who:** nobody yet, the Courier API is still a draft. No field changes.
+
+1. **`createPracticeJob`** asks the company's own practice riders who are ready, not only the two invented ones: free, with an `AVAILABLE` Motorcycle and a position from the last 24 hours. At most five riders are asked for a job. The order in `offers` is not fixed.
+
 ## Partner API: an unknown currency is your 4xx, not our 500 (2026-12-24)
 
 - **Who:** partners who send `currency`, `inputCurrency`, `from` or `to` on `/api/*`. Comes with the next server release. Nothing to change if you send currencies we support.
