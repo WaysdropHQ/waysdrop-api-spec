@@ -70,7 +70,7 @@ info:
         ## Keys and permissions
         - Send the key in the `api-key` header, from your server only. Never put it in an app or a web page.
         - Only the company's owner can make one, and ticks what it may do (`CourierScope`). A live key also needs a verified company.
-        - No call can withdraw, send or spend money, or see bank details. Finishing a job pays the company as it does in the app. Pay for a failed pickup can wait for a check by staff (`failStop`).
+        - No call can withdraw, send or spend money, or see bank details. Finishing a job pays the company as it does in the app. Pay for a failed pickup or drop-off can wait for a check by staff (`failStop`).
         - A merchant or store key does not work here, and a courier key works nowhere else.
 
         ## Always say which rider
@@ -171,7 +171,7 @@ info:
         | `job.request_closed` | None of your riders can take it any more. When the time simply ran out, this comes when Waysdrop next asks for couriers, not at that minute: go by `expiresAt` |
         | `job.assigned` | A rider of yours has the job, or it moved to another rider of yours |
         | `job.unassigned` | The job left your company. Treat every `reason` the same: tell the rider to stop |
-        | `job.changed` | Its state, stops or pay changed, or a request got more time or opened again. Also when a package is collected, and when staff decide about the pay of a failed pickup. A collection sends several: first with `STOPS`, then with `STATUS` (`PACKAGE_COLLECTED`, then `IN_TRANSIT`). With `PAYMENT_MISSED` and `expiresAt` null, none of your riders can take the job now: `job.request_closed` follows when the request ends |
+        | `job.changed` | Its state, stops or pay changed, or a request got more time or opened again. Also when a package is collected, and when staff decide about the pay of a failed pickup or drop-off. A collection sends several: first with `STOPS`, then with `STATUS` (`PACKAGE_COLLECTED`, then `IN_TRANSIT`). With `PAYMENT_MISSED` and `expiresAt` null, none of your riders can take the job now: `job.request_closed` follows when the request ends |
         | `job.cancelled` | It was cancelled |
         | `job.completed` | It is over: delivered, partly delivered or returned |
         | `rider.updated` | A rider answered an invitation, left, or changed |
@@ -2305,11 +2305,13 @@ paths:
 
                 A failed drop-off adds a `RETURN` stop: take the goods back. A failed pickup skips the drop-offs that needed it, and ends the job (`CANCELLED`) when nothing is left. A return can't fail: contact support.
 
-                **Pay for a failed pickup.** The trip can still earn pay. If only your API calls said where the rider was, and the rider's own Waysdrop app did not, staff check the trip before we pay it. We can also check other trips. While they check, `tripPay` is null and `tripPayReview` is:
+                **Pay for a failed stop.** The trip can still earn pay: to a failed pickup, and to a failed drop-off and back. If only your API calls said where the rider was, and the rider's own Waysdrop app did not, staff check the trip before we pay it. We can also check other trips to a pickup. While they check, `tripPay` is null and `tripPayReview` is:
                 ```
                 { "status": "UNDER_REVIEW", "amount": { "amountMinor": "50000", "currency": "NGN" } }
                 ```
-                You see it in this answer when the pickup fails at once, and always on the stop in `getJob`, also after the job is over. You need to do nothing: `job.changed` comes when it is `APPROVED` (paid, and `tripPay` is filled in) or `REJECTED` (not paid). This check is not needed when the rider had the Waysdrop app open at the pickup.
+                You see it in this answer when the stop fails at once, and always on the stop in `getJob`, also after the job is over. You need to do nothing: `job.changed` comes when it is `APPROVED` (paid, and `tripPay` is filled in) or `REJECTED` (not paid). This check is not needed when the rider had the Waysdrop app open at the stop, both on arriving and when it failed.
+
+                A failed drop-off that waits still adds its `RETURN` stop at once: take the goods back as usual. Until staff approve, the job's `pay` leaves out the whole trip to that drop-off and back. A job that ends first is paid without it, and an approval pays it on its own.
 
                 **Permission:** `jobs:run`.
 
@@ -4474,7 +4476,7 @@ webhooks:
             operationId: onJobChanged
             tags: [Webhooks]
             summary: "The state, stops or pay of your job changed, or a request got more time or opened again."
-            description: "Sent when: the job or one of its stops moves to another state, stops are added or removed, the pay changes, the deadline of a request moves, or an accepted request is not paid in time and opens again, or staff decide about the pay of a failed pickup. Not for a change that has its own event (assigned, cancelled, completed). A collection sends several events, first with STOPS and then with STATUS: read the job after each. With PAYMENT_MISSED and expiresAt null, none of your riders can take the job now; job.request_closed follows when the request ends."
+            description: "Sent when: the job or one of its stops moves to another state, stops are added or removed, the pay changes, the deadline of a request moves, or an accepted request is not paid in time and opens again, or staff decide about the pay of a failed pickup or drop-off. Not for a change that has its own event (assigned, cancelled, completed). A collection sends several events, first with STOPS and then with STATUS: read the job after each. With PAYMENT_MISSED and expiresAt null, none of your riders can take the job now; job.request_closed follows when the request ends."
             security: []
             requestBody:
                 required: true
@@ -6591,12 +6593,12 @@ components:
                 Where the check of the trip pay is.
 
                 - `UNDER_REVIEW`: staff are checking it; nothing is paid yet. Next: `APPROVED` or `REJECTED`. Do: nothing, wait for `job.changed`
-                - `APPROVED`: final. It was paid to your company
+                - `APPROVED`: final. It is paid to your company: at once, or, for a drop-off approved while the job still runs, with the job's `pay`
                 - `REJECTED`: final. It is not paid. Contact support if you have a question
             enum: [UNDER_REVIEW, APPROVED, REJECTED]
         TripPayReview:
             type: object
-            description: The check of the pay for a failed pickup.
+            description: The check of the pay for a failed pickup or drop-off.
             required: [status, amount]
             properties:
                 status:
@@ -6698,12 +6700,12 @@ components:
                         - $ref: "#/components/schemas/StopFailReason"
                         - type: "null"
                 tripPay:
-                    description: "What the trip to this failed pickup earns, after commission. Null when it earns nothing, while staff check it, and when they reject it."
+                    description: "What the trip to this failed stop earns, after commission. For a drop-off it is the way there and the way back, and it is set only if staff checked it: else that pay is just part of the job's `pay`. Null when it earns nothing, while staff check it, and when they reject it."
                     anyOf:
                         - $ref: "#/components/schemas/MoneyWire"
                         - type: "null"
                 tripPayReview:
-                    description: "Set when Waysdrop staff check that pay first. It stays here after the job is over. Null: no check."
+                    description: "Set when Waysdrop staff check that pay first. It stays here after the job is over. Until they approve, the job's `pay` leaves it out. Null: no check."
                     anyOf:
                         - $ref: "#/components/schemas/TripPayReview"
                         - type: "null"
@@ -7249,12 +7251,12 @@ components:
                         type: string
                         format: uuid
                 tripPay:
-                    description: "What the trip to a failed pickup earns, after commission. Null when it earns nothing, while staff check it, and when they reject it."
+                    description: "What the trip to a failed stop earns, after commission. For a drop-off, set only if staff checked it. Null when it earns nothing, while staff check it, and when they reject it."
                     anyOf:
                         - $ref: "#/components/schemas/MoneyWire"
                         - type: "null"
                 tripPayReview:
-                    description: "Set when Waysdrop staff check the trip pay of a failed pickup before paying it. Null: no check."
+                    description: "Set when Waysdrop staff check the trip pay of a failed pickup or drop-off before paying it. A drop-off is checked when only your server said the rider was there. Null: no check."
                     anyOf:
                         - $ref: "#/components/schemas/TripPayReview"
                         - type: "null"

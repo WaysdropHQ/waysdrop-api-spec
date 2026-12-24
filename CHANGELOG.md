@@ -1,5 +1,14 @@
 # Changelog
 
+## Courier API: staff also check a failed drop-off that only your server reported (2026-12-24)
+
+- **Who:** nobody yet, the Courier API is still a draft. **No field or value is new:** `tripPay` and `tripPayReview` can now be set on a drop-off too.
+
+1. **When:** a drop-off failed, and the rider's own Waysdrop app did not show the rider there on arriving and when it failed. Shown by the app both times: nothing changes.
+2. **What you see:** `tripPayReview` is `UNDER_REVIEW` with the amount, in the answer of `failStop` and on the stop in `getJob`. The `RETURN` stop is there at once; take the goods back as usual.
+3. **Pay:** the job's `pay` leaves out the trip to that drop-off and back until staff approve. `job.changed` tells you when they decide. Approved while the job runs: it is in the job's `pay`. Approved after: it is paid on its own. Rejected: that drop-off and its way back earn nothing.
+4. **Practice jobs** answer the same, and no money moves.
+
 ## Storefront and delivery errors: every code written down (2026-12-24)
 
 - **Who:** shops that use the Storefront API, and partners who create deliveries with `POST /api/request`. Every code here comes with the next server release; most were already sent, only not written down. **A few change on the Storefront routes** (point 8).
