@@ -19,6 +19,10 @@
         "amountMinor": "2548",
         "currency": "USD"
       },
+      "charge": {
+        "amountMinor": "3822000",
+        "currency": "NGN"
+      },
       "orderId": "0193b2f4-0000-7000-8000-00000000e001",
       "deliveryId": "0193b2f4-0000-7000-8000-00000000d002",
       "createdAt": "2026-11-25T10:30:00.000Z"

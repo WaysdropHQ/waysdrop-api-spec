@@ -36,7 +36,7 @@ info:
         3. `getJob` again (`standHere` is now the drop-off), `arriveAtStop`, `completeStop` with `practice.dropoffCode`.
         4. `listPracticeEvents` shows each event.
 
-        **A job the customer pays later:** make one with `price_offer`. `acceptJob` answers `PENDING_PAYMENT`; then play `customer_pays`, or `customer_misses_payment` to see it open again.
+        **A job the customer pays later:** make one with `price_offer`. `acceptJob` answers `PENDING_PAYMENT`; then play `customer_pays`, or `customer_misses_payment` to see it open again. As in a real job, the rider who accepted can't accept it again: use another rider from `offers`, or make a new practice job.
 
         **See things go wrong, on purpose:** `wrongCode` gives `CODE_INVALID`, and five times `CODE_LOCKED` (for 60 seconds); `standTooFar` gives `TOO_FAR_FROM_STOP`; `another_courier_accepts`, then `acceptJob`, gives `OFFER_NOT_FOUND`; `customer_cancels` sends `job.cancelled`. Waits are seconds here, minutes in real life.
 
@@ -112,6 +112,8 @@ info:
         | `RATE_LIMITED` | 429 | Too many calls. `details.limit` names the limit. | Wait `Retry-After` seconds, then double the wait each time it happens again. |
         | `SERVICE_BUSY` | 503 | We cannot check limits right now, so we do not take changes. Reads still work. | Wait `Retry-After` seconds, then send the same request with the same `Idempotency-Key`. Nothing was done. |
         | `INTERNAL_ERROR` | 500 | Something broke on our side. | Try again with the same `Idempotency-Key`, more slowly each time. If it stays, send us the `correlationId`. |
+
+        Two errors come before we read your fields. A JSON body over 5 MB is 413 `UPLOAD_TOO_LARGE`: send less at a time. An encoding or charset we don't take is `VALIDATION_FAILED` with status 415: send plain JSON in UTF-8, with `Content-Type: application/json`.
 
         An id that is not yours is 404, the same as one that does not exist. Send the `correlationId` when you write to support.
 
@@ -1132,6 +1134,8 @@ paths:
                 Only when you change your mind: `acceptJob` already chose the first rider. It works while the job is `PACKAGE_ASSIGNED`. After collection the riders hand it over in the app.
 
                 The new rider must be free and able to take the job. The old rider's pickup code stops working at once, so ask for a new one with `getPickupCode`. The customer is told who comes. Your pay stays the same.
+
+                `JOB_RIDER_CHANGED` names the rider who has the job now in `details.riderId`. When the job changed during your call, `riderId` can be missing: read the job again.
 
                 **Permission:** `jobs:respond`.
 
@@ -6853,7 +6857,7 @@ components:
                 - `sender_confirms_pickup`: the sender confirms the rider's code, once the rider has arrived
                 - `receiver_pays`: the receiver pays, in a `pay_on_delivery` job, once the goods are collected
                 - `customer_pays`: the customer pays, in a `price_offer` job you accepted. The job is then yours
-                - `customer_misses_payment`: the customer does not pay in time. The request opens again; the second time the job is cancelled
+                - `customer_misses_payment`: the customer does not pay in time. The request opens again, but the rider who accepted can't accept it again, as in a real job; the second time the job is cancelled
                 - `customer_changes_address`: a drop-off moves
                 - `customer_cancels`: the customer cancels
                 - `another_courier_accepts`: someone else takes the request

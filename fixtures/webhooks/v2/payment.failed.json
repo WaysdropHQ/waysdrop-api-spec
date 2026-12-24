@@ -14,10 +14,14 @@
       "id": "0193b2f4-0000-7000-8000-000000001001",
       "reference": "TXN-0001",
       "kind": "payment",
-      "status": "SUCCESS",
+      "status": "FAILED",
       "amount": {
         "amountMinor": "2548",
         "currency": "USD"
+      },
+      "charge": {
+        "amountMinor": "3822000",
+        "currency": "NGN"
       },
       "orderId": "0193b2f4-0000-7000-8000-00000000e001",
       "deliveryId": "0193b2f4-0000-7000-8000-00000000d002",
