@@ -42,7 +42,7 @@ info:
 
         **What practice can't show:** `RIDER_IS_OWNER`, `TOO_MANY_UNPAID`, an invitation that is declined or runs out after 7 days, `job.unassigned` and jobs through a sorting centre. Vehicle type ids are not the live ones: never hard-code them. An event that nobody asked for, such as a request running out, may come a little late.
 
-        **Riders in practice:** a rider you invite is `PENDING` with `id` null, and accepts by themselves about 5 seconds later (`rider.updated`). Inviting the same person again replaces the first invitation. The two invented riders always have a position. A rider you invite needs a vehicle and a position (`sendRiderLocations`) before they are asked for new jobs.
+        **Riders in practice:** a rider you invite is `PENDING` with `id` null, and accepts by themselves about 5 seconds later (`rider.updated`). Inviting the same person again replaces the first invitation. The two invented riders always have a position. Practice jobs ask your own riders too, once they are ready: they have no other practice job running, a vehicle of the type Motorcycle that is `AVAILABLE` (every practice job asks for one), and a position from the last 24 hours (`sendRiderLocations`). At most five riders are asked for a job, the invented ones included. The order in `offers` is not fixed: find a rider by `riderId`.
 
         Test events and what your test keys did are kept for 7 days.
 
@@ -2509,7 +2509,7 @@ paths:
                 scope: Per key.
             summary: Make a practice job
             description: |
-                Makes a request that two invented riders can take. It rings nobody and moves no money. Next: `listJobRequests`.
+                Makes a request that the two invented riders can take, and your own practice riders who are ready (see Riders in practice). It rings nobody and moves no money. Next: `listJobRequests`.
 
                 50 a day. Practice jobs are deleted after 7 days.
 
