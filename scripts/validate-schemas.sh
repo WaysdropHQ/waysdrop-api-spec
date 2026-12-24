@@ -40,6 +40,7 @@ required_partner_paths=(
   "/api/stores/{storeId}/shoppers/login-code"
   "/api/stores/{storeId}/shoppers/verify"
   "/api/stores/{storeId}/shoppers/me"
+  "/api/stores/{storeId}/shoppers/sign-out"
   "/api/stores/{storeId}/orders"
   "/api/stores/{storeId}/orders/{orderId}"
   "/api/stores/{storeId}/orders/{orderId}/return"

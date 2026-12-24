@@ -1,5 +1,21 @@
 # Changelog
 
+## Storefront API: sell from a branch, list your orders, stay signed in, clearer events and errors (2026-12-24)
+
+- **Who:** shops that use the Storefront API; points 5 and 6 also reach everyone who gets `order.*`, `payment.*` or `checkout.*` events, or a 400 from `/api/*`. **Additive:** nothing is removed or renamed, and every old field keeps its value.
+
+1. **Sell from a branch:** `StorefrontBranchStock` gains `branchProductId` and `branchVariantId`, that branch's own ids. Quote and order with them.
+2. **`listStorefrontOrders`** (`GET /api/stores/{storeId}/orders`, new): the store's orders placed with any of the account's API keys, newest first, with `updatedSince`. Nothing about the shopper.
+3. **A shopper stays signed in while shopping:** a token ends 30 minutes after its last use instead of 30 minutes after sign-in, and at the latest 2 hours after sign-in. `StorefrontShopperSession` and `StorefrontShopper` gain `sessionEndsAt`, the shopper also `expiresAt`. **`signOutStorefrontShopper`** (`POST .../shoppers/sign-out`, new) ends it at once; so do a ban, closing the account, signing out everywhere, and switching the key off. Tokens made before this change stop working once: sign those shoppers in again.
+4. **`checkoutId` and `paymentReference`** on a placed order, an order and the order lists: match them with `?ref=` on your return page and with the webhooks.
+5. **Events:**
+   - `order.*`: `charge` and `dueOnDelivery` (in the shopper's currency; `total` and the other old amounts are US dollars), `source` (`STOREFRONT_API`, `WIDGET`, `WAYSDROP`), and the order routes' names beside the old ones: `orderId`, `method`, `branchId`, `checkoutId`, `paymentReference`; on items `orderItemId`, `variantId`, `sku`, `charge`.
+   - `payment.*`: `charge`, what really moved. `checkout.*`: `checkoutId`.
+   - The new fields are not `required` in the schemas: an event from before, sent again, does not have them.
+6. **Every 400 on `/api/*` has a code.** `VALIDATION_FAILED` with `details.errors: [{ field, message }]`; one that had its own code keeps it. `message` and `details.error` are as before.
+7. **One name for one thing:** `kind` beside `mechanic` in a quote's `offers` and `progress`; `lon` beside `lng` in a branch's `location`.
+8. **Example events corrected:** `checkout.cancelled` said PAID, `payment.refunded` was a payment, `payment.failed` said SUCCESS, and every `order.*` said CONFIRMED. Each now shows the state it is sent in, and a charge in naira.
+
 ## `POST /api/request`: old notes corrected (2026-12-24)
 
 - **Who:** partners who create deliveries with `POST /api/request`. Wording only: no path, field, type or server change. Every create has run on the V2 engine since B115; the notes still described the old one.

@@ -296,11 +296,17 @@
           "type": "string",
           "format": "uuid"
         },
+        "checkoutId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The same as `id`, under the name the order routes use. Added 2026-12-24: absent on older events sent again."
+        },
         "status": {
           "type": "string"
         },
         "total": {
-          "$ref": "#/$defs/Money"
+          "$ref": "#/$defs/Money",
+          "description": "The whole checkout, in the currency the shopper was charged in."
         },
         "orderIds": {
           "type": "array",

@@ -309,7 +309,19 @@
           "type": "string"
         },
         "amount": {
-          "$ref": "#/$defs/Money"
+          "$ref": "#/$defs/Money",
+          "description": "In US dollars, whatever currency the money moved in."
+        },
+        "charge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Money"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What really moved, in its own currency: what was charged, or for a refund what the shopper got back, in the currency it reached them in. null when only the US dollar figure was kept. Added 2026-12-24: absent on older events sent again."
         },
         "orderId": {
           "anyOf": [

@@ -12,18 +12,19 @@
     "object": {
       "object": "checkout_session",
       "id": "0193b2f4-0000-7000-8000-00000000f001",
-      "status": "PAID",
+      "checkoutId": "0193b2f4-0000-7000-8000-00000000f001",
+      "status": "CANCELLED",
       "total": {
-        "amountMinor": "4500",
-        "currency": "USD"
+        "amountMinor": "6750000",
+        "currency": "NGN"
       },
       "orderIds": [
         "0193b2f4-0000-7000-8000-00000000e001",
         "0193b2f4-0000-7000-8000-00000000e002"
       ],
       "paymentReference": "PAY-0001",
-      "paidAt": "2026-11-25T10:30:00.000Z",
-      "cancelledAt": null,
+      "paidAt": null,
+      "cancelledAt": "2026-11-25T10:30:00.000Z",
       "createdAt": "2026-11-25T10:00:00.000Z"
     }
   }

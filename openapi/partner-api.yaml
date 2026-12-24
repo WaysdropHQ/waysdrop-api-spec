@@ -43,13 +43,14 @@ info:
         ## Storefront API
         A key can also sell its **own** account's stores on its own website: read the catalogue, offers
         and branch stock, push products and stock, sign shoppers in with a code, quote a bag, place an
-        order with a hosted payment page, follow it, and book returns the store pays for. Secret key
+        order with a hosted payment page, follow it, list your orders, and book returns the store pays for. Secret key
         only. Shopper routes also take `X-Shopper-Token` (`ShopperToken`). Another account's store is
         404. Shopping routes outside `/api/stores` (`/v2/checkout-sessions`, `/v2/orders`) stay refused.
 
         Every machine-readable error code a partner can receive is in `ErrorCode`; each
         operation lists the codes it can return in `x-error-codes`. On `/v2` read `code`
-        (also mirrored in `details.code`); on `/api/*` read `details.code` when present.
+        (also mirrored in `details.code`); on `/api/*` read `details.code` when present. Every 400 on
+        `/api/*` has one: `VALIDATION_FAILED` lists the wrong fields in `details.errors`.
         Never branch on `message` text.
 
         ## Idempotency (operations that list `Idempotency-Key`)
@@ -268,7 +269,7 @@ paths:
         post:
             tags: [API]
             operationId: getRoute
-            x-error-codes: [ADDRESS_PIN_MISMATCH, MAPS_UPSTREAM_UNAVAILABLE]
+            x-error-codes: [ADDRESS_PIN_MISMATCH, MAPS_UPSTREAM_UNAVAILABLE, VALIDATION_FAILED]
             x-billable: false
             summary: Get route data between two addresses
             description: |
@@ -369,7 +370,7 @@ paths:
         post:
             tags: [API]
             operationId: getPricing
-            x-error-codes: [ADDRESS_PIN_MISMATCH, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE]
+            x-error-codes: [ADDRESS_PIN_MISMATCH, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE, VALIDATION_FAILED]
             x-billable: false
             summary: Get pricing for a delivery request
             description: |
@@ -463,7 +464,7 @@ paths:
         post:
             tags: [API]
             operationId: createDeliveryRequest
-            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_STALE, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT]
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_STALE, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, VALIDATION_FAILED]
             x-billable: true
             summary: Create a delivery request
             description: |
@@ -599,7 +600,7 @@ paths:
         post:
             tags: [API]
             operationId: cancelDeliveryRequest
-            x-error-codes: [DELIVERY_NOT_CANCELLABLE, UPGRADE_REQUIRED]
+            x-error-codes: [DELIVERY_NOT_CANCELLABLE, UPGRADE_REQUIRED, VALIDATION_FAILED]
             x-billable: true
             summary: Cancel an eligible delivery request
             description: |
@@ -671,7 +672,7 @@ paths:
             tags: [API]
             operationId: resendCollectionLink
             x-billable: true
-            x-error-codes: [COLLECTION_LINK_LIMIT, COLLECTION_LINK_NOT_NEEDED, COLLECTION_NOT_READY, DELIVERY_NOT_FOUND]
+            x-error-codes: [COLLECTION_LINK_LIMIT, COLLECTION_LINK_NOT_NEEDED, COLLECTION_NOT_READY, DELIVERY_NOT_FOUND, VALIDATION_FAILED]
             summary: Send the pickup contact a new link to confirm the courier's code
             description: |
                 Sends the pickup contact a new link (SMS, WhatsApp or email, whichever they have) to confirm
@@ -731,7 +732,7 @@ paths:
             tags: [API]
             operationId: createOrUpdatePackage
             x-billable: true
-            x-error-codes: [PACKAGE_SIZE_REMOVED, PACKAGE_TOO_HEAVY, PACKAGE_WEIGHT_INVALID]
+            x-error-codes: [PACKAGE_SIZE_REMOVED, PACKAGE_TOO_HEAVY, PACKAGE_WEIGHT_INVALID, VALIDATION_FAILED]
             summary: Create or edit a package
             description: |
                 Without `packageId`: creates a package (`name`, `quantity` and `weight` required).
@@ -1448,7 +1449,7 @@ paths:
             tags: [API]
             operationId: createMultiStopDelivery
             x-billable: true
-            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_CONSUMED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, QUOTE_STALE, RECIPIENT_PHONE_REQUIRED, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS]
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_CONSUMED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, QUOTE_STALE, RECIPIENT_PHONE_REQUIRED, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 10
                 windowSeconds: 60
@@ -1588,7 +1589,7 @@ paths:
             tags: [API]
             operationId: quoteMultiStopDelivery
             x-billable: false
-            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, CAPACITY_EXCEEDED, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, POD_UNAVAILABLE, PRICING_UNAVAILABLE, RECIPIENT_PHONE_REQUIRED, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS]
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, CAPACITY_EXCEEDED, DELIVERY_PRICING_BLOCKED, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, POD_UNAVAILABLE, PRICING_UNAVAILABLE, RECIPIENT_PHONE_REQUIRED, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 20
                 windowSeconds: 60
@@ -1784,7 +1785,7 @@ paths:
             tags: [Storefront]
             operationId: listStorefrontStores
             x-billable: false
-            x-error-codes: [INVALID_CURSOR]
+            x-error-codes: [INVALID_CURSOR, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 240
                 windowSeconds: 60
@@ -1805,8 +1806,8 @@ paths:
 
                 **Billing:** not billable. Secret-key calls still count toward the key's quota.
 
-                **Errors:** 400 without a code for an unknown query field or a `limit` outside 1-50 (`message` lists every
-                problem), 400 `INVALID_CURSOR`; auth as `createOrUpdatePackage`.
+                **Errors:** 400 `VALIDATION_FAILED` for an unknown query field or a `limit` outside 1-50 (`details.errors` lists
+                every problem), 400 `INVALID_CURSOR`; auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
             parameters:
@@ -1877,7 +1878,7 @@ paths:
             tags: [Storefront]
             operationId: getStorefrontStore
             x-billable: false
-            x-error-codes: [STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 240
                 windowSeconds: 60
@@ -1957,7 +1958,7 @@ paths:
             tags: [Storefront]
             operationId: listStorefrontBranches
             x-billable: false
-            x-error-codes: [INVALID_CURSOR, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [INVALID_CURSOR, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 240
                 windowSeconds: 60
@@ -1998,6 +1999,7 @@ paths:
                                               countryCode: "NG"
                                           location:
                                               lat: 6.6018
+                                              lon: 3.3515
                                               lng: 3.3515
                                           pickup: true
                                           openNow: true
@@ -2041,7 +2043,7 @@ paths:
             tags: [Storefront]
             operationId: listStorefrontProducts
             x-billable: false
-            x-error-codes: [CURRENCY_UNAVAILABLE, INVALID_CURSOR, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [CURRENCY_UNAVAILABLE, INVALID_CURSOR, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 240
                 windowSeconds: 60
@@ -2210,7 +2212,7 @@ paths:
             tags: [Storefront]
             operationId: getStorefrontProduct
             x-billable: false
-            x-error-codes: [CURRENCY_UNAVAILABLE, PRODUCT_NOT_FOUND, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [CURRENCY_UNAVAILABLE, PRODUCT_NOT_FOUND, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 240
                 windowSeconds: 60
@@ -2321,7 +2323,7 @@ paths:
             tags: [Storefront]
             operationId: listStorefrontOffers
             x-billable: false
-            x-error-codes: [CURRENCY_UNAVAILABLE, INVALID_CURSOR, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [CURRENCY_UNAVAILABLE, INVALID_CURSOR, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 240
                 windowSeconds: 60
@@ -2405,7 +2407,7 @@ paths:
             tags: [Storefront]
             operationId: listStorefrontBranchStock
             x-billable: false
-            x-error-codes: [BRANCH_NOT_FOUND, INVALID_CURSOR, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [BRANCH_NOT_FOUND, INVALID_CURSOR, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 240
                 windowSeconds: 60
@@ -2416,6 +2418,9 @@ paths:
                 `limit` **products** with all their variants, so it can have more than `limit` rows. `productId` and
                 `variantId` are the store's own ids, as the product routes show them; both are null for an item only the
                 branch sells. Pass the store's own id as `branchId` for the main store.
+
+                **To sell from this branch**, quote and order with `branchVariantId` (or `branchProductId` for a product
+                without variants): for example to let a shopper collect there. The store's own ids sell from the main store.
 
                 Read `available` here before you push counts with `expected` (`setStorefrontBranchStock`).
 
@@ -2439,11 +2444,15 @@ paths:
                                     items:
                                         - productId: "0193b2f4-0000-7000-8000-00000000e201"
                                           variantId: "0193b2f4-0000-7000-8000-00000000e301"
+                                          branchProductId: "0193b2f4-0000-7000-8000-00000000e211"
+                                          branchVariantId: "0193b2f4-0000-7000-8000-00000000e311"
                                           sku: "BX-M"
                                           available: 24
                                           stockState: "IN_STOCK"
                                         - productId: "0193b2f4-0000-7000-8000-00000000e201"
                                           variantId: "0193b2f4-0000-7000-8000-00000000e302"
+                                          branchProductId: "0193b2f4-0000-7000-8000-00000000e211"
+                                          branchVariantId: "0193b2f4-0000-7000-8000-00000000e312"
                                           sku: "BX-L"
                                           available: 0
                                           stockState: "SOLD_OUT"
@@ -2474,7 +2483,7 @@ paths:
             tags: [Storefront]
             operationId: setStorefrontBranchStock
             x-billable: false
-            x-error-codes: [BRANCH_NOT_FOUND, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [BRANCH_NOT_FOUND, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 30
                 windowSeconds: 60
@@ -2579,7 +2588,7 @@ paths:
             tags: [Storefront]
             operationId: syncStorefrontProducts
             x-billable: false
-            x-error-codes: [BRANCH_NOT_FOUND, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [BRANCH_NOT_FOUND, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 30
                 windowSeconds: 60
@@ -2700,7 +2709,7 @@ paths:
             tags: [Storefront]
             operationId: quoteStorefrontBag
             x-billable: false
-            x-error-codes: [ADDRESS_PIN_MISMATCH, DELIVERY_OPTIONS_INVALID, ITEM_REQUIRED, PICKUP_BRANCH_MISMATCH, PRICE_OFFER_NOT_FOUND, PRODUCT_NOT_FOUND, PROMO_RATE_LIMITED, QUOTE_RATE_LIMITED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [ADDRESS_PIN_MISMATCH, DELIVERY_OPTIONS_INVALID, ITEM_REQUIRED, PICKUP_BRANCH_MISMATCH, PRICE_OFFER_NOT_FOUND, PRODUCT_NOT_FOUND, PROMO_RATE_LIMITED, QUOTE_RATE_LIMITED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 120
                 windowSeconds: 60
@@ -2916,7 +2925,7 @@ paths:
             tags: [Storefront]
             operationId: sendStorefrontShopperCode
             x-billable: false
-            x-error-codes: [CONTACT_REQUIRED, LOGIN_RATE_LIMITED, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [CONTACT_REQUIRED, LOGIN_RATE_LIMITED, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 30
                 windowSeconds: 60
@@ -2985,7 +2994,7 @@ paths:
             tags: [Storefront]
             operationId: verifyStorefrontShopper
             x-billable: false
-            x-error-codes: [CONTACT_REQUIRED, LOGIN_CODE_INVALID, LOGIN_RATE_LIMITED, PASSWORD_LOGIN_REQUIRED, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [CONTACT_REQUIRED, LOGIN_CODE_INVALID, LOGIN_RATE_LIMITED, PASSWORD_LOGIN_REQUIRED, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 30
                 windowSeconds: 60
@@ -2996,8 +3005,11 @@ paths:
                 another key or store) is one answer: 400 `LOGIN_CODE_INVALID`. Each code allows three guesses. A new phone
                 makes a Waysdrop account in the phone's own country, never your store's.
 
-                The `shopperToken` goes in the `X-Shopper-Token` header. It lasts 30 minutes (`expiresAt`) and works only with
-                this API key and this store. **Placing an order or booking a return needs a phone sign-in** (`canOrder`
+                The `shopperToken` goes in the `X-Shopper-Token` header. It works only with this
+                API key and this store. **It ends 30 minutes after its last use, and at the latest 2 hours after sign-in**
+                (`sessionEndsAt`): every request that sends it moves `expiresAt`, and the token itself never changes.
+                Then the answer is 401 `SHOPPER_TOKEN_INVALID`: sign the shopper in again. End it yourself with
+                `signOutStorefrontShopper`. **Placing an order or booking a return needs a phone sign-in** (`canOrder`
                 true); an email sign-in is enough to read orders. An account with money in it or a staff role is refused
                 with 403 `PASSWORD_LOGIN_REQUIRED`: that shopper orders in the Waysdrop app.
 
@@ -3029,6 +3041,7 @@ paths:
                                 data:
                                     shopperToken: "<shopper token>"
                                     expiresAt: "2026-12-10T10:30:00.000Z"
+                                    sessionEndsAt: "2026-12-10T12:00:00.000Z"
                                     canOrder: true
                             schema:
                                 allOf:
@@ -3055,7 +3068,7 @@ paths:
             tags: [Storefront]
             operationId: getStorefrontShopper
             x-billable: false
-            x-error-codes: [INVALID_CURSOR, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND]
+            x-error-codes: [INVALID_CURSOR, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 120
                 windowSeconds: 60
@@ -3067,7 +3080,7 @@ paths:
                 store cannot trade, so shoppers can still see their orders and refunds.
 
                 **Errors:** 401 `SHOPPER_TOKEN_INVALID` (missing, expired, for another key or store, or the account was
-                closed, banned or signed out everywhere); 404 `STORE_NOT_FOUND`; 400 `INVALID_CURSOR`; auth as `createOrUpdatePackage`.
+                closed, banned or signed out); 404 `STORE_NOT_FOUND`; 400 `INVALID_CURSOR`; auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
                   ShopperToken: []
@@ -3088,6 +3101,8 @@ paths:
                                     phone: "+234*****0000"
                                     email: null
                                     canOrder: true
+                                    expiresAt: "2026-12-10T10:45:00.000Z"
+                                    sessionEndsAt: "2026-12-10T12:00:00.000Z"
                                     orders:
                                         items:
                                             - orderId: "0193b2f4-0000-7000-8000-00000000e001"
@@ -3101,6 +3116,8 @@ paths:
                                                   amountMinor: "1550000"
                                                   currency: "NGN"
                                               payment: "PAID"
+                                              checkoutId: "0193b2f4-0000-7000-8000-00000000d001"
+                                              paymentReference: "PAY-0001"
                                         page:
                                             limit: 20
                                             nextCursor: null
@@ -3124,12 +3141,70 @@ paths:
                     $ref: "#/components/responses/ErrorEnvelope"
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
+    /api/stores/{storeId}/shoppers/sign-out:
+        post:
+            tags: [Storefront]
+            operationId: signOutStorefrontShopper
+            x-billable: false
+            x-error-codes: [SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
+            x-rate-limit:
+                limit: 60
+                windowSeconds: 60
+                scope: Per route, keyed on the client IP for API-key callers.
+            summary: Sign the shopper out
+            description: |
+                Ends this shopper token at once, on every route. Call it when the shopper signs out of your site, and forget
+                the token. Sign-ins of the same shopper on other devices, on other shops and in the Waysdrop app stay. No body.
+
+                **Errors:** 401 `SHOPPER_TOKEN_INVALID` (it had ended already: treat it as signed out); 404
+                `STORE_NOT_FOUND`; auth as `createOrUpdatePackage`.
+            security:
+                - ApiKeyAuth: []
+                  ShopperToken: []
+            parameters:
+                - $ref: "#/components/parameters/StoreId"
+            responses:
+                "200":
+                    description: Signed out
+                    content:
+                        application/json:
+                            example:
+                                success: true
+                                message: "Signed out"
+                                data:
+                                    signedOut: true
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/ApiSuccessResponse"
+                                    - type: object
+                                      required: [data]
+                                      properties:
+                                          data:
+                                              type: object
+                                              required: [signedOut]
+                                              properties:
+                                                  signedOut:
+                                                      type: boolean
+                                                      const: true
+                                                      description: "Always true: the token no longer works."
+                "400":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "401":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "402":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "403":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "404":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "429":
+                    $ref: "#/components/responses/ErrorEnvelope"
     /api/stores/{storeId}/price-offers:
         get:
             tags: [Storefront]
             operationId: listStorefrontPriceOffers
             x-billable: false
-            x-error-codes: [INVALID_CURSOR, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND]
+            x-error-codes: [INVALID_CURSOR, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 120
                 windowSeconds: 60
@@ -3240,7 +3315,7 @@ paths:
             tags: [Storefront]
             operationId: makeStorefrontPriceOffer
             x-billable: false
-            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, ITEM_REQUIRED, PHONE_REQUIRED, PRICE_OFFER_LIMIT, PRICE_OFFER_REFUSED, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, ITEM_REQUIRED, PHONE_REQUIRED, PRICE_OFFER_LIMIT, PRICE_OFFER_REFUSED, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -3365,7 +3440,7 @@ paths:
             tags: [Storefront]
             operationId: getStorefrontPriceOfferBounds
             x-billable: false
-            x-error-codes: [ITEM_REQUIRED, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [ITEM_REQUIRED, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 120
                 windowSeconds: 60
@@ -3464,7 +3539,7 @@ paths:
             tags: [Storefront]
             operationId: getStorefrontPriceOffer
             x-billable: false
-            x-error-codes: [PRICE_OFFER_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND]
+            x-error-codes: [PRICE_OFFER_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 120
                 windowSeconds: 60
@@ -3575,7 +3650,7 @@ paths:
             tags: [Storefront]
             operationId: acceptStorefrontPriceOffer
             x-billable: false
-            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -3693,7 +3768,7 @@ paths:
             tags: [Storefront]
             operationId: counterStorefrontPriceOffer
             x-billable: false
-            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -3817,7 +3892,7 @@ paths:
             tags: [Storefront]
             operationId: declineStorefrontPriceOffer
             x-billable: false
-            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -3942,7 +4017,7 @@ paths:
             tags: [Storefront]
             operationId: withdrawStorefrontPriceOffer
             x-billable: false
-            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING]
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, PHONE_REQUIRED, PRICE_OFFER_CHANGED, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_REFUSED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -4047,11 +4122,94 @@ paths:
                 "429":
                     $ref: "#/components/responses/ErrorEnvelope"
     /api/stores/{storeId}/orders:
+        get:
+            tags: [Storefront]
+            operationId: listStorefrontOrders
+            x-billable: false
+            x-error-codes: [INVALID_CURSOR, STORE_NOT_FOUND, VALIDATION_FAILED]
+            x-rate-limit:
+                limit: 60
+                windowSeconds: 60
+                scope: Per route, keyed on the client IP for API-key callers.
+            summary: Your store's orders placed through your API keys
+            description: |
+                The orders of this store and its branches that were placed with any of your account's API keys, newest first.
+                No shopper token needed, and nothing about the shopper in the answer. Orders placed in the Waysdrop app
+                are not in it. Works while the store cannot trade.
+
+                **To catch up after your server was down**, send `updatedSince` with the time of your last good read (go back a
+                minute, for clocks that differ), read every page, and read each order you need more of with
+                `getStorefrontOrder`. An order can come twice: replace what you saved. For news as it happens, use webhooks.
+
+                **Errors:** 400 `VALIDATION_FAILED` (a bad `updatedSince` or `limit`, or an unknown field), `INVALID_CURSOR`;
+                404 `STORE_NOT_FOUND` (also for another account's store); auth as `createOrUpdatePackage`.
+            security:
+                - ApiKeyAuth: []
+            parameters:
+                - $ref: "#/components/parameters/StoreId"
+                - name: updatedSince
+                  in: query
+                  required: false
+                  description: |
+                      Only orders whose `updatedAt` is at or after this time (ISO 8601). Keep it the same on every page.
+                  schema:
+                      type: string
+                      format: date-time
+                  example: "2026-12-10T09:00:00.000Z"
+                - $ref: "#/components/parameters/PageLimit"
+                - $ref: "#/components/parameters/PageCursor"
+            responses:
+                "200":
+                    description: Orders
+                    content:
+                        application/json:
+                            example:
+                                success: true
+                                message: "Orders"
+                                data:
+                                    items:
+                                        - orderId: "0193b2f4-0000-7000-8000-00000000e001"
+                                          orderNumber: "ORD-100045"
+                                          branchId: "0193b2f4-0000-7000-8000-00000000b001"
+                                          branchName: "Example Store"
+                                          status: "CONFIRMED"
+                                          method: "DELIVERY"
+                                          placedAt: "2026-12-10T10:00:00.000Z"
+                                          total:
+                                              amountMinor: "1550000"
+                                              currency: "NGN"
+                                          payment: "PAID"
+                                          checkoutId: "0193b2f4-0000-7000-8000-00000000d001"
+                                          paymentReference: "PAY-0001"
+                                          updatedAt: "2026-12-10T10:04:00.000Z"
+                                    page:
+                                        limit: 20
+                                        nextCursor: null
+                            schema:
+                                allOf:
+                                    - $ref: "#/components/schemas/ApiSuccessResponse"
+                                    - type: object
+                                      required: [data]
+                                      properties:
+                                          data:
+                                              $ref: "#/components/schemas/StorefrontOrderPage"
+                "400":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "401":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "402":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "403":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "404":
+                    $ref: "#/components/responses/ErrorEnvelope"
+                "429":
+                    $ref: "#/components/responses/ErrorEnvelope"
         post:
             tags: [Storefront]
             operationId: createStorefrontOrder
             x-billable: true
-            x-error-codes: [ADDRESS_PIN_MISMATCH, ADDRESS_REQUIRED, DELIVERY_OPTIONS_INVALID, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_STOCK, ITEM_REQUIRED, PAYMENT_START_FAILED, PAYMENT_UNAVAILABLE, PHONE_REQUIRED, PICKUP_BRANCH_MISMATCH, POD_UNAVAILABLE, PRICE_OFFER_IN_USE, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, PROMO_RATE_LIMITED, RETURN_URL_NOT_ALLOWED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, TOTAL_CHANGED]
+            x-error-codes: [ADDRESS_PIN_MISMATCH, ADDRESS_REQUIRED, DELIVERY_OPTIONS_INVALID, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_STOCK, ITEM_REQUIRED, PAYMENT_START_FAILED, PAYMENT_UNAVAILABLE, PHONE_REQUIRED, PICKUP_BRANCH_MISMATCH, POD_UNAVAILABLE, PRICE_OFFER_IN_USE, PRICE_OFFER_NOT_FOUND, PRICE_OFFER_UNAVAILABLE, PRODUCT_NOT_FOUND, PROMO_RATE_LIMITED, RETURN_URL_NOT_ALLOWED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, STORE_NOT_TRADING, TOTAL_CHANGED, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 60
                 windowSeconds: 60
@@ -4138,6 +4296,8 @@ paths:
                                           total:
                                               amountMinor: "1550000"
                                               currency: "NGN"
+                                    checkoutId: "0193b2f4-0000-7000-8000-00000000d001"
+                                    paymentReference: "PAY-0001"
                                     total:
                                         amountMinor: "1550000"
                                         currency: "NGN"
@@ -4181,7 +4341,7 @@ paths:
             tags: [Storefront]
             operationId: getStorefrontOrder
             x-billable: false
-            x-error-codes: [ORDER_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND]
+            x-error-codes: [ORDER_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 240
                 windowSeconds: 60
@@ -4229,6 +4389,8 @@ paths:
                                         amountMinor: "1550000"
                                         currency: "NGN"
                                     payment: "PAID"
+                                    checkoutId: "0193b2f4-0000-7000-8000-00000000d001"
+                                    paymentReference: "PAY-0001"
                                     preparation: "PREPARING"
                                     deliveryStatus: "ASSIGNING"
                                     items:
@@ -4282,7 +4444,7 @@ paths:
             tags: [Storefront]
             operationId: getStorefrontReturn
             x-billable: false
-            x-error-codes: [ORDER_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND]
+            x-error-codes: [ORDER_NOT_FOUND, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 120
                 windowSeconds: 60
@@ -4351,7 +4513,7 @@ paths:
             tags: [Storefront]
             operationId: bookStorefrontReturn
             x-billable: true
-            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_FUNDS, ORDER_NOT_FOUND, PHONE_REQUIRED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, RETURN_FEE_DUE, RETURN_IN_APP, RETURN_NOT_ELIGIBLE, RETURN_TERMS_CHANGED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND]
+            x-error-codes: [IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_FUNDS, ORDER_NOT_FOUND, PHONE_REQUIRED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, RETURN_FEE_DUE, RETURN_IN_APP, RETURN_NOT_ELIGIBLE, RETURN_TERMS_CHANGED, SHOPPER_TOKEN_INVALID, STORE_NOT_FOUND, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 30
                 windowSeconds: 60
@@ -4460,7 +4622,7 @@ paths:
             tags: [Storefront]
             operationId: quoteStorefrontReturn
             x-billable: false
-            x-error-codes: [ORDER_NOT_FOUND, RETURN_NOT_ELIGIBLE, SHOPPER_TOKEN_INVALID, STOPS_INVALID_INPUT, STORE_NOT_FOUND]
+            x-error-codes: [ORDER_NOT_FOUND, RETURN_NOT_ELIGIBLE, SHOPPER_TOKEN_INVALID, STOPS_INVALID_INPUT, STORE_NOT_FOUND, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 30
                 windowSeconds: 60
@@ -5385,8 +5547,9 @@ components:
             name: X-Shopper-Token
             description: |
                 Storefront API only, always together with a secret `ApiKeyAuth` key: the `shopperToken` from
-                `verifyStorefrontShopper`. Valid for 30 minutes, for the API key and the store it was made for.
-                Missing on a route that needs it, expired, or for another key or store: 401 `SHOPPER_TOKEN_INVALID`.
+                `verifyStorefrontShopper`, for the API key and the store it was made for. It ends 30 minutes after
+                its last use, 2 hours after sign-in at the latest, or at once on sign-out.
+                Missing on a route that needs it, ended, or for another key or store: 401 `SHOPPER_TOKEN_INVALID`.
                 Keep it on your server; it is not a Waysdrop session and no other route accepts it.
     parameters:
         SearchQuery:
@@ -5615,8 +5778,12 @@ components:
                 thrown error's own object, without its `statusCode`, `message` and the other envelope
                 keys, so it is absent when the error carried no object (an unexpected 500, or an error
                 thrown with plain text). Example: `{ "error": "Too Many Requests", "quota": { … } }` on a
-                quota 429, or `{ "code": "ADDRESS_PIN_MISMATCH", … }`. Validation errors (400) carry every
-                constraint message joined with "; " in `message` and `details.error: "Bad Request"`.
+                quota 429, or `{ "code": "ADDRESS_PIN_MISMATCH", … }`.
+
+                **A 400 always has `details.code`.** When the request is wrong in itself it is `VALIDATION_FAILED`, with
+                `details.errors`: one `{ field, message }` per problem. `message` still holds every problem joined
+                with "; ", and `details.error` is still "Bad Request". A 400 with its own code (`INVALID_CURSOR`,
+                `LOGIN_CODE_INVALID`) keeps that code and has no `errors`.
                 The body never contains the host (`url`, `health`), the caller's `ip` or the `environment`
                 name, and `path` has no query string. Link tokens in the path are redacted.
             required: [statusCode, message]
@@ -5654,6 +5821,22 @@ components:
                         error:
                             type: string
                             description: HTTP reason phrase from the framework, e.g. "Bad Request"
+                        errors:
+                            type: array
+                            description: |
+                                Only on 400 `VALIDATION_FAILED`: what is wrong, one entry per problem. Empty when no single
+                                field is to blame (a body that is not JSON, or a rule about the whole request): `message` says
+                                what is.
+                            items:
+                                type: object
+                                required: [field, message]
+                                properties:
+                                    field:
+                                        type: string
+                                        description: "The path from the top of the body, query or URL, for example `items.0.quantity`."
+                                    message:
+                                        type: string
+                                        description: "What the field must be, in English, for example `quantity must be an integer number`."
                         quota:
                             $ref: "#/components/schemas/QuotaExceededDetails"
         AddressPinMismatchError:
@@ -8877,17 +9060,20 @@ components:
                                   description: "Two letters, such as `NG`."
                                   type: [string, "null"]
                 location:
-                    description: "The point on the map. null when not set. Note: longitude is `lng` here and `lon` in delivery addresses."
+                    description: "The point on the map. null when not set."
                     anyOf:
                         - type: "null"
                         - type: object
-                          required: [lat, lng]
+                          required: [lat, lon, lng]
                           properties:
                               lat:
                                   description: "Latitude."
                                   type: number
+                              lon:
+                                  description: "Longitude, as in delivery addresses."
+                                  type: number
                               lng:
-                                  description: "Longitude."
+                                  description: "The same as `lon`, under its first name."
                                   type: number
                 pickup:
                     type: boolean
@@ -9189,7 +9375,7 @@ components:
                     format: date-time
         StorefrontBranchStock:
             type: object
-            required: [productId, variantId, sku, available, stockState]
+            required: [productId, variantId, branchProductId, branchVariantId, sku, available, stockState]
             properties:
                 productId:
                     type: [string, "null"]
@@ -9199,6 +9385,14 @@ components:
                     type: [string, "null"]
                     format: uuid
                     description: The store's variant id; null for a product without variants (or a branch-only item).
+                branchProductId:
+                    type: string
+                    format: uuid
+                    description: "This branch's own id for the product. Quote and order with it to sell from this branch, when `branchVariantId` is null. On the main store's rows, the same as `productId`."
+                branchVariantId:
+                    type: [string, "null"]
+                    format: uuid
+                    description: "This branch's own id for the variant. Quote and order with it to sell from this branch. null for a product without variants. On the main store's rows, the same as `variantId`."
                 sku:
                     description: "Your own code for it. null when none was set."
                     type: [string, "null"]
@@ -10349,7 +10543,7 @@ components:
                     description: Offers and codes applied.
                     items:
                         type: object
-                        required: [id, name, code, mechanic, saving]
+                        required: [id, name, code, kind, mechanic, saving]
                         properties:
                             id:
                                 description: "The offer's id, as in the list of offers."
@@ -10360,8 +10554,11 @@ components:
                             code:
                                 description: "The code the shopper typed. null for an offer that applied by itself."
                                 type: [string, "null"]
+                            kind:
+                                description: "How it works, as in the list of offers."
+                                $ref: "#/components/schemas/StorefrontOfferKind"
                             mechanic:
-                                description: "How it works: the same values as `kind` in the list of offers."
+                                description: "The same as `kind`, under its first name."
                                 $ref: "#/components/schemas/StorefrontOfferKind"
                             saving:
                                 description: "What it takes off."
@@ -10386,13 +10583,16 @@ components:
                     description: The next step towards each offer, free delivery included.
                     items:
                         type: object
-                        required: [offerId, mechanic, text, moreUnits, moreAmount, progressBps]
+                        required: [offerId, kind, mechanic, text, moreUnits, moreAmount, progressBps]
                         properties:
                             offerId:
                                 description: "The offer."
                                 type: string
+                            kind:
+                                description: "How it works, as in the list of offers."
+                                $ref: "#/components/schemas/StorefrontOfferKind"
                             mechanic:
-                                description: "How it works: the same values as `kind` in the list of offers."
+                                description: "The same as `kind`, under its first name."
                                 $ref: "#/components/schemas/StorefrontOfferKind"
                             text:
                                 description: "Ready to show to the shopper."
@@ -10505,13 +10705,17 @@ components:
                     pattern: "^[0-9]{6}$"
         StorefrontShopperSession:
             type: object
-            required: [shopperToken, expiresAt, canOrder]
+            required: [shopperToken, expiresAt, sessionEndsAt, canOrder]
             properties:
                 shopperToken:
                     type: string
-                    description: Send as `X-Shopper-Token`. Valid for 30 minutes, with this API key and this store only. Keep it on your server.
+                    description: Send as `X-Shopper-Token`. Works with this API key and this store only. Keep it on your server.
                 expiresAt:
-                    description: "After this, sign the shopper in again. A token cannot be renewed."
+                    description: "When it ends if it is not used again: 30 minutes from now. Each request with the token moves it, never past `sessionEndsAt`. `getStorefrontShopper` gives the current one."
+                    type: string
+                    format: date-time
+                sessionEndsAt:
+                    description: "When it ends however much it is used: 2 hours after sign-in. Sign the shopper in again after it."
                     type: string
                     format: date-time
                 canOrder:
@@ -10527,10 +10731,10 @@ components:
             enum: [PENDING, PAID, PAY_ON_DELIVERY, NOT_PAID, REFUNDING, REFUNDED]
         StorefrontOrderSummary:
             type: object
-            required: [orderId, orderNumber, branchId, branchName, status, method, placedAt, total, payment]
+            required: [orderId, orderNumber, branchId, branchName, status, method, placedAt, total, payment, checkoutId, paymentReference]
             properties:
                 orderId:
-                    description: "Save it: there is no list of all your store's orders."
+                    description: "Save it with your own checkout. Lost one? `listStorefrontOrders` has them all."
                     type: string
                     format: uuid
                 orderNumber:
@@ -10556,6 +10760,35 @@ components:
                     $ref: "#/components/schemas/MoneyWire"
                 payment:
                     $ref: "#/components/schemas/StorefrontPaymentState"
+                checkoutId:
+                    description: "The payment this order belongs to: orders paid together share it, and the webhooks carry it. null on an order from before the V2 checkout."
+                    type: [string, "null"]
+                    format: uuid
+                paymentReference:
+                    description: "The `ref` your return page gets. Orders paid together share it. null on an order from before the V2 checkout."
+                    type: [string, "null"]
+        StorefrontOrderListItem:
+            allOf:
+                - $ref: "#/components/schemas/StorefrontOrderSummary"
+                - type: object
+                  required: [updatedAt]
+                  properties:
+                      updatedAt:
+                          description: "The last change to the order, its delivery or its refund. A payment changes the order. `updatedSince` asks for this time."
+                          type: string
+                          format: date-time
+        StorefrontOrderPage:
+            type: object
+            required: [items, page]
+            properties:
+                items:
+                    description: "One page of the list."
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/StorefrontOrderListItem"
+                page:
+                    description: "Send `nextCursor` as `cursor` for the next page; null means this was the last."
+                    $ref: "#/components/schemas/PageInfo"
         StorefrontOrder:
             allOf:
                 - $ref: "#/components/schemas/StorefrontOrderSummary"
@@ -10671,7 +10904,7 @@ components:
                                         type: boolean
         StorefrontShopper:
             type: object
-            required: [name, phone, email, canOrder, orders]
+            required: [name, phone, email, canOrder, expiresAt, sessionEndsAt, orders]
             properties:
                 name:
                     description: "null when the account has none."
@@ -10685,6 +10918,14 @@ components:
                 canOrder:
                     description: "false for an email sign-in."
                     type: boolean
+                expiresAt:
+                    description: "When the shopper token ends if it is not used again. This request moved it too."
+                    type: string
+                    format: date-time
+                sessionEndsAt:
+                    description: "When it ends however much it is used: 2 hours after sign-in."
+                    type: string
+                    format: date-time
                 orders:
                     description: "Their orders at your store, newest first, wherever they placed them."
                     type: object
@@ -10700,7 +10941,7 @@ components:
                             $ref: "#/components/schemas/PageInfo"
         StorefrontOrderPlaced:
             type: object
-            required: [orders, total, dueNow, dueOnDelivery, paymentUrl, cancelUrlUsed, payBefore]
+            required: [orders, checkoutId, paymentReference, total, dueNow, dueOnDelivery, paymentUrl, cancelUrlUsed, payBefore]
             properties:
                 orders:
                     type: array
@@ -10725,6 +10966,13 @@ components:
                             total:
                                 description: "What this order costs."
                                 $ref: "#/components/schemas/MoneyWire"
+                checkoutId:
+                    description: "The payment these orders share. Reading an order and the webhooks give it again."
+                    type: string
+                    format: uuid
+                paymentReference:
+                    description: "The `ref` your return page gets. Save it to match the shopper who comes back. Set on every order placed here, also when nothing is due now; still, handle null."
+                    type: [string, "null"]
                 total:
                     description: "All orders together."
                     $ref: "#/components/schemas/MoneyWire"
@@ -11539,7 +11787,8 @@ components:
             description: |
                 Every machine-readable error code a partner can receive: `Problem.code` on `/v2`
                 and `ApiErrorResponse.details.code` on `/api/*`. Each operation lists its codes in
-                `x-error-codes`; `x-generic` lists codes any `/v2` operation can return. The set grows:
+                `x-error-codes`; `x-generic` lists codes any `/v2` operation can return. Any `/api/*`
+                operation can also answer 400 `VALIDATION_FAILED`. The set grows:
                 SDKs must accept unknown codes (fall back on the HTTP status). `x-enum-descriptions`
                 gives the HTTP status and meaning of each.
             enum:
@@ -11757,7 +12006,7 @@ components:
                 UNPROCESSABLE_ENTITY: "422: Generic business-rule refusal."
                 UNSUPPORTED_MEDIA_TYPE: "415: Send application/json."
                 UPGRADE_REQUIRED: "409: The delivery is a V2 (multi-stop) job and cannot be handled by this legacy operation."
-                VALIDATION_FAILED: "400: Bad limit, cursor shape, status or currency; see errors[]."
+                VALIDATION_FAILED: "400: The body, the query or an id in the path is wrong. Every problem is in `errors[]` on `/v2` and in `details.errors[]` on `/api/*`."
                 WEBHOOK_DELIVERY_IN_FLIGHT: "409: the delivery is sending right now (also while a crashed attempt's lease has not been re-claimed)."
                 WEBHOOK_DELIVERY_NOT_FOUND: "404: no delivery with this id for the caller's account whose endpoint is in the current mode and not deleted."
                 WEBHOOK_ENDPOINT_DISABLED: "409: the endpoint is disabled; enable it first."
