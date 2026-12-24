@@ -15,7 +15,6 @@
       "status": "PACKAGE_COLLECTED",
       "riderId": "0193b2f4-0000-7000-8000-00000000a101",
       "changes": [
-        "STATUS",
         "STOPS"
       ],
       "expiresAt": null,

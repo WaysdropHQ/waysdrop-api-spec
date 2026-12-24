@@ -6,6 +6,9 @@
 
 1. **`Job.riderId` can be null**, while the job rests at a sorting centre, between two riders. The same in `job.cancelled`; `JobProgress` and `job.changed` could already be null and now say so for this case. `job.assigned` and `job.completed` always name a rider.
 2. **`inviteRider` answers `InvitedRider`**: every field of `Rider`, and `notice` (`EMAIL`, `NO_EMAIL`, `PHONE_ONLY`): whether we tell the rider, or you should.
+3. **`RIDER_NOT_ELIGIBLE`** (a suspended or banned rider) is listed on `getPickupCode` and `uploadProof` too. `getPickupCode` says what a job on a sorting route answers: `QR_NOT_COLLECTABLE`, reason `NOT_READY`.
+4. **After a missed payment** the rider who accepted can't accept the job again, also not at a higher price. Another rider in `offers` can.
+5. **Webhooks, wording:** `job.requested` can come again after the request closed; a request that ran out is announced at the next round; one collection can send two `job.changed`; `job.unassigned` reason `OTHER` is reserved. The `job.changed` example now shows one event as we send it.
 
 ## Courier API: one code for a secret key in a web page (2026-12-24)
 

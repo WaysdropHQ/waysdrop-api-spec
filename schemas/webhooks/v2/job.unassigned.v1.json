@@ -97,7 +97,7 @@
             "HANDED_OVER",
             "OTHER"
           ],
-          "description": "HANDED_OVER: given to a rider outside your company. OTHER: Waysdrop took it back."
+          "description": "HANDED_OVER: given to a rider outside your company. OTHER: reserved, nothing sends it today. Handle it, and any reason you don't know, the same way: the job is no longer yours."
         },
         "updatedAt": {
           "type": "string",
