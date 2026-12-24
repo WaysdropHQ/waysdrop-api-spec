@@ -105,7 +105,7 @@ info:
         | `API_KEY_REVOKED` | 401 | The key was switched off for good. | Make a new one. |
         | `API_KEY_EXPIRED` | 401 | The key is past its end date. | Make a new one. |
         | `API_KEY_SCOPE_REQUIRED` | 403 | The key lacks the permission named in `x-scope`. | Ask the owner to add `details.scope` to the key on the courier website, under API. |
-        | `API_KEY_IN_BROWSER` | 403 | The call came from a web page, where anyone can copy the key. | Call from your server, and replace this key. |
+        | `SECRET_KEY_IN_BROWSER` | 403 | The call came from a web page, where anyone can copy the key. | Call from your server, and replace this key. |
         | `API_KEY_IP_NOT_ALLOWED` | 403 | The call came from an address that is not on the key's list. | The owner adds the address, or removes the list. |
         | `COMPANY_NOT_ACTIVE` | 403 | The company is suspended, closed or no longer verified. | The owner must contact Waysdrop support. |
         | `VALIDATION_FAILED` | 400 | The request has a missing, wrong or unknown field. | Fix each field listed in `details.errors`. |
@@ -2511,7 +2511,7 @@ paths:
                 "401":
                     $ref: "#/components/responses/KeyRefused"
                 "403":
-                    description: "`API_KEY_IN_BROWSER`, `API_KEY_IP_NOT_ALLOWED`, `API_KEY_SCOPE_REQUIRED`, `COMPANY_NOT_ACTIVE`, `TEST_KEY_REQUIRED`"
+                    description: "`SECRET_KEY_IN_BROWSER`, `API_KEY_IP_NOT_ALLOWED`, `API_KEY_SCOPE_REQUIRED`, `COMPANY_NOT_ACTIVE`, `TEST_KEY_REQUIRED`"
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/XCorrelationId"
@@ -2522,8 +2522,8 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/ApiErrorResponse"
                             examples:
-                                API_KEY_IN_BROWSER:
-                                    $ref: "#/components/examples/API_KEY_IN_BROWSER"
+                                SECRET_KEY_IN_BROWSER:
+                                    $ref: "#/components/examples/SECRET_KEY_IN_BROWSER"
                                 API_KEY_IP_NOT_ALLOWED:
                                     $ref: "#/components/examples/API_KEY_IP_NOT_ALLOWED"
                                 API_KEY_SCOPE_REQUIRED:
@@ -2635,7 +2635,7 @@ paths:
                 "401":
                     $ref: "#/components/responses/KeyRefused"
                 "403":
-                    description: "`API_KEY_IN_BROWSER`, `API_KEY_IP_NOT_ALLOWED`, `API_KEY_SCOPE_REQUIRED`, `COMPANY_NOT_ACTIVE`, `TEST_KEY_REQUIRED`"
+                    description: "`SECRET_KEY_IN_BROWSER`, `API_KEY_IP_NOT_ALLOWED`, `API_KEY_SCOPE_REQUIRED`, `COMPANY_NOT_ACTIVE`, `TEST_KEY_REQUIRED`"
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/XCorrelationId"
@@ -2646,8 +2646,8 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/ApiErrorResponse"
                             examples:
-                                API_KEY_IN_BROWSER:
-                                    $ref: "#/components/examples/API_KEY_IN_BROWSER"
+                                SECRET_KEY_IN_BROWSER:
+                                    $ref: "#/components/examples/SECRET_KEY_IN_BROWSER"
                                 API_KEY_IP_NOT_ALLOWED:
                                     $ref: "#/components/examples/API_KEY_IP_NOT_ALLOWED"
                                 API_KEY_SCOPE_REQUIRED:
@@ -2772,7 +2772,7 @@ paths:
                 "401":
                     $ref: "#/components/responses/KeyRefused"
                 "403":
-                    description: "`API_KEY_IN_BROWSER`, `API_KEY_IP_NOT_ALLOWED`, `API_KEY_SCOPE_REQUIRED`, `COMPANY_NOT_ACTIVE`, `TEST_KEY_REQUIRED`"
+                    description: "`SECRET_KEY_IN_BROWSER`, `API_KEY_IP_NOT_ALLOWED`, `API_KEY_SCOPE_REQUIRED`, `COMPANY_NOT_ACTIVE`, `TEST_KEY_REQUIRED`"
                     headers:
                         X-Correlation-Id:
                             $ref: "#/components/headers/XCorrelationId"
@@ -2783,8 +2783,8 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/ApiErrorResponse"
                             examples:
-                                API_KEY_IN_BROWSER:
-                                    $ref: "#/components/examples/API_KEY_IN_BROWSER"
+                                SECRET_KEY_IN_BROWSER:
+                                    $ref: "#/components/examples/SECRET_KEY_IN_BROWSER"
                                 API_KEY_IP_NOT_ALLOWED:
                                     $ref: "#/components/examples/API_KEY_IP_NOT_ALLOWED"
                                 API_KEY_SCOPE_REQUIRED:
@@ -4654,7 +4654,7 @@ components:
                         API_KEY_WRONG_TYPE:
                             $ref: "#/components/examples/API_KEY_WRONG_TYPE"
         NotAllowed:
-            description: "`API_KEY_IN_BROWSER`, `API_KEY_IP_NOT_ALLOWED`, `API_KEY_SCOPE_REQUIRED`, `COMPANY_NOT_ACTIVE`"
+            description: "`SECRET_KEY_IN_BROWSER`, `API_KEY_IP_NOT_ALLOWED`, `API_KEY_SCOPE_REQUIRED`, `COMPANY_NOT_ACTIVE`"
             headers:
                 X-Correlation-Id:
                     $ref: "#/components/headers/XCorrelationId"
@@ -4665,8 +4665,8 @@ components:
                     schema:
                         $ref: "#/components/schemas/ApiErrorResponse"
                     examples:
-                        API_KEY_IN_BROWSER:
-                            $ref: "#/components/examples/API_KEY_IN_BROWSER"
+                        SECRET_KEY_IN_BROWSER:
+                            $ref: "#/components/examples/SECRET_KEY_IN_BROWSER"
                         API_KEY_IP_NOT_ALLOWED:
                             $ref: "#/components/examples/API_KEY_IP_NOT_ALLOWED"
                         API_KEY_SCOPE_REQUIRED:
@@ -4674,7 +4674,7 @@ components:
                         COMPANY_NOT_ACTIVE:
                             $ref: "#/components/examples/COMPANY_NOT_ACTIVE"
         NotAllowedAnyKey:
-            description: "`API_KEY_IN_BROWSER`, `API_KEY_IP_NOT_ALLOWED`, `COMPANY_NOT_ACTIVE`"
+            description: "`SECRET_KEY_IN_BROWSER`, `API_KEY_IP_NOT_ALLOWED`, `COMPANY_NOT_ACTIVE`"
             headers:
                 X-Correlation-Id:
                     $ref: "#/components/headers/XCorrelationId"
@@ -4685,8 +4685,8 @@ components:
                     schema:
                         $ref: "#/components/schemas/ApiErrorResponse"
                     examples:
-                        API_KEY_IN_BROWSER:
-                            $ref: "#/components/examples/API_KEY_IN_BROWSER"
+                        SECRET_KEY_IN_BROWSER:
+                            $ref: "#/components/examples/SECRET_KEY_IN_BROWSER"
                         API_KEY_IP_NOT_ALLOWED:
                             $ref: "#/components/examples/API_KEY_IP_NOT_ALLOWED"
                         COMPANY_NOT_ACTIVE:
@@ -4827,18 +4827,6 @@ components:
                 details:
                     code: API_KEY_INVALID
                     nextStep: "Check it, or make a new one."
-        API_KEY_IN_BROWSER:
-            summary: "The call came from a web page, where anyone can copy the key."
-            value:
-                statusCode: 403
-                correlationId: "0f9a6c1e-7b8d-4c2a-9e51-3d2f1a7b6c90"
-                method: POST
-                timestamp: "2026-12-24T10:20:00.000Z"
-                path: "/api/courier/…"
-                message: Courier keys work from a server only.
-                details:
-                    code: API_KEY_IN_BROWSER
-                    nextStep: "Call from your server, and replace this key."
         API_KEY_IN_URL:
             summary: "The key was in the web address, where servers and browsers save it."
             value:
@@ -5324,6 +5312,18 @@ components:
                     code: RIDER_NOT_FOUND
                     nextStep: "Use an `id` from `listRiders`. An invited rider has none until they accept."
                     field: riderId
+        SECRET_KEY_IN_BROWSER:
+            summary: "The call came from a web page, where anyone can copy the key."
+            value:
+                statusCode: 403
+                correlationId: "0f9a6c1e-7b8d-4c2a-9e51-3d2f1a7b6c90"
+                method: POST
+                timestamp: "2026-12-24T10:20:00.000Z"
+                path: "/api/courier/…"
+                message: Courier keys work from a server only.
+                details:
+                    code: SECRET_KEY_IN_BROWSER
+                    nextStep: "Call from your server, and replace this key."
         SERVICE_BUSY:
             summary: "We cannot check limits right now, so we do not take changes. Reads still work."
             value:
@@ -5866,7 +5866,6 @@ components:
                 | `ALREADY_ASSIGNED` | 409 | Someone else was first. | Drop the request. With `details.reason`: `PAYMENT_PENDING` means another courier accepted and the customer is paying, so it may open again; `UNPAID` means the request changed, so read it again. Null: it is gone. |
                 | `API_KEY_EXPIRED` | 401 | The key is past its end date. | Make a new one. |
                 | `API_KEY_INVALID` | 401 | We do not know this key. | Check it, or make a new one. |
-                | `API_KEY_IN_BROWSER` | 403 | The call came from a web page, where anyone can copy the key. | Call from your server, and replace this key. |
                 | `API_KEY_IN_URL` | 401 | The key was in the web address, where servers and browsers save it. | Replace the key, then send the new one in the header. |
                 | `API_KEY_IP_NOT_ALLOWED` | 403 | The call came from an address that is not on the key's list. | The owner adds the address, or removes the list. |
                 | `API_KEY_MALFORMED` | 401 | This is not a whole key: cut short, or with a space in it. | Copy it again. `details` has both lengths. |
@@ -5906,6 +5905,7 @@ components:
                 | `RIDER_IS_OWNER` | 409 | This is the company owner. | The owner cannot be invited, changed or removed. |
                 | `RIDER_NOT_ELIGIBLE` | 422 | This rider cannot take the job or vehicle. | See `details.reason` (`RiderIneligibleReason`) and fix it, or choose another rider. |
                 | `RIDER_NOT_FOUND` | 404 | No rider of yours has this id. | Use an `id` from `listRiders`. An invited rider has none until they accept. |
+                | `SECRET_KEY_IN_BROWSER` | 403 | The call came from a web page, where anyone can copy the key. | Call from your server, and replace this key. |
                 | `SERVICE_BUSY` | 503 | We cannot check limits right now, so we do not take changes. Reads still work. | Wait `Retry-After` seconds, then send the same request with the same `Idempotency-Key`. Nothing was done. |
                 | `STOPS_INVALID_INPUT` | 400 | A value cannot be used, for example a missing location. | Fix the field in `details.field`. |
                 | `STOP_NOT_FOUND` | 404 | No such stop, or this rider does not have its job. | Read the job: check `riderId` and the stop ids. |
@@ -5927,7 +5927,6 @@ components:
                 - ALREADY_ASSIGNED
                 - API_KEY_EXPIRED
                 - API_KEY_INVALID
-                - API_KEY_IN_BROWSER
                 - API_KEY_IN_URL
                 - API_KEY_IP_NOT_ALLOWED
                 - API_KEY_MALFORMED
@@ -5967,6 +5966,7 @@ components:
                 - RIDER_IS_OWNER
                 - RIDER_NOT_ELIGIBLE
                 - RIDER_NOT_FOUND
+                - SECRET_KEY_IN_BROWSER
                 - SERVICE_BUSY
                 - STOPS_INVALID_INPUT
                 - STOP_NOT_FOUND
@@ -5987,7 +5987,6 @@ components:
             x-generic:
                 - API_KEY_EXPIRED
                 - API_KEY_INVALID
-                - API_KEY_IN_BROWSER
                 - API_KEY_IN_URL
                 - API_KEY_IP_NOT_ALLOWED
                 - API_KEY_MALFORMED
@@ -5999,6 +5998,7 @@ components:
                 - COMPANY_NOT_ACTIVE
                 - INTERNAL_ERROR
                 - RATE_LIMITED
+                - SECRET_KEY_IN_BROWSER
                 - SERVICE_BUSY
                 - VALIDATION_FAILED
         CourierAccount:

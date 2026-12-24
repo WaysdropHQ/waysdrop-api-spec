@@ -1,5 +1,11 @@
 # Changelog
 
+## Courier API: one code for a secret key in a web page (2026-12-24)
+
+- **Who:** nobody yet, the Courier API is still a draft.
+
+1. **`API_KEY_IN_BROWSER` is now `SECRET_KEY_IN_BROWSER`**, the code the merchant API uses for the same problem. Status, message and next step stay.
+
 ## `POST /api/request`: old notes corrected (2026-12-24)
 
 - **Who:** partners who create deliveries with `POST /api/request`. Wording only: no path, field, type or server change. Every create has run on the V2 engine since B115; the notes still described the old one.
