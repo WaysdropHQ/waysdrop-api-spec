@@ -3123,7 +3123,7 @@ paths:
                 scope: Per key.
             summary: One rider
             description: |
-                By rider id, or by `invitationId` while nobody has accepted.
+                By rider id, or by `invitationId`: before they accept you get the open invitation, after it the rider, with their `id`.
 
                 **Permission:** `riders:manage`.
 
@@ -4683,7 +4683,7 @@ components:
             name: riderId
             in: path
             required: true
-            description: "The rider's `id`, or the `invitationId` of an open invitation."
+            description: "The rider's `id`, or the `invitationId`. To read a rider, the `invitationId` also works after they accept; to withdraw, only while the invitation is open."
             schema:
                 type: string
                 format: uuid
