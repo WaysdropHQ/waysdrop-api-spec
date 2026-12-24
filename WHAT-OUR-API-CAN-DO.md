@@ -143,7 +143,7 @@ A button on another company's website or app.
 
 ## What it can't do
 
-- Connect a courier company's own system to run its jobs (not yet)
+- Connect a courier company's own system to run its jobs (built, opens soon: see "Coming next")
 - Practise inside the live system (testing uses a separate test system with its own keys)
 - Withdraw money, send money to a bank or change bank details
 - Spend a shopper's Waysdrop wallet
@@ -160,28 +160,48 @@ A button on another company's website or app.
 - Book or pay for anything on a person's behalf through "Sign in with Waysdrop"
 - Send a message when a payment fails (not sent yet)
 
-## Coming next: courier companies (not available yet)
+## Coming next: courier companies (built, not open yet)
 
-A courier company will be able to run its Waysdrop jobs from its own system, while the app keeps working as it does today. **None of this works yet.**
+A courier company can run its Waysdrop jobs from its own system, while the app keeps working as it does today. **It is built and on our test system. It opens to companies when it goes live.**
+
+### Jobs
 
 - See new job requests and your own jobs
-- Accept or decline a job
-- Give a job to one of your riders, or move it, before the package is collected
-- Update each stop: on the way, arrived, completed or failed
-- Send proof of delivery: a photo or signature, the customer's code and the receiver's name
-- Add, change and remove riders (a new rider has to accept the invite)
-- Add, change and remove vehicles (approved the same way as in the app)
+- Accept or decline a job for a rider
+- Give a job to one of your riders, or move it to another, before the package is collected
+
+### Stops
+
+- Say when a rider is on the way, has arrived, has finished a stop or could not finish it
+- Get the pickup code to show at the pickup
+- Send proof: a photo or signature, the receiver's code and the receiver's name
+
+### Riders and vehicles
+
+- Invite, change and remove riders (a new rider has to accept the invite)
+- Add, change and remove vehicles, with a photo
 - Send your riders' locations
-- Choose what each key is allowed to do
-- Hear instantly about new, changed, cancelled and completed jobs, and about riders and vehicles
-- Practise with pretend jobs that never reach real couriers or move money
 
-The rules that will apply:
+### Messages from us
 
-- Only verified courier companies get a key, and only the company owner creates it
+- Hear instantly about new, closed, assigned, changed, cancelled and completed jobs, and about riders and vehicles
+- Send yourself a test message from the courier website
+
+### Practice
+
+- Try everything with a practice key: pretend jobs, riders and vehicles that never reach real people or move money
+- Make things happen on purpose, such as a customer who does not pay or another courier who takes the job
+- Practice needs no approval from us
+
+### The rules
+
+- Only the owner of a courier company can create a key
+- The company must be verified, and Waysdrop approves it once before its first real key
+- The owner chooses what each key is allowed to do, and can limit it to the company's own internet addresses
 - A company reaches only its own jobs, riders and vehicles
 - Customer names, phone numbers and full addresses show only after a job is accepted, and are hidden again when it ends
 - A courier key can never withdraw money or change bank details
+- It is for package deliveries; errands stay in the app
 
 ---
 
