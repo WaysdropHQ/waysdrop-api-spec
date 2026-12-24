@@ -365,6 +365,78 @@
       "schema": "schemas/webhooks/v2/envelope.json"
     },
     {
+      "fixture": "fixtures/webhooks/v2/job.requested.json",
+      "schema": "schemas/webhooks/v2/job.requested.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/job.requested.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/job.request_closed.json",
+      "schema": "schemas/webhooks/v2/job.request_closed.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/job.request_closed.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/job.assigned.json",
+      "schema": "schemas/webhooks/v2/job.assigned.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/job.assigned.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/job.unassigned.json",
+      "schema": "schemas/webhooks/v2/job.unassigned.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/job.unassigned.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/job.changed.json",
+      "schema": "schemas/webhooks/v2/job.changed.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/job.changed.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/job.cancelled.json",
+      "schema": "schemas/webhooks/v2/job.cancelled.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/job.cancelled.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/job.completed.json",
+      "schema": "schemas/webhooks/v2/job.completed.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/job.completed.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/rider.updated.json",
+      "schema": "schemas/webhooks/v2/rider.updated.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/rider.updated.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/vehicle.updated.json",
+      "schema": "schemas/webhooks/v2/vehicle.updated.v1.json"
+    },
+    {
+      "fixture": "fixtures/webhooks/v2/vehicle.updated.json",
+      "schema": "schemas/webhooks/v2/envelope.json"
+    },
+    {
       "fixture": "fixtures/problem-idempotency-key-reused.json",
       "schema": "openapi/partner-api.yaml#/components/schemas/Problem"
     },
