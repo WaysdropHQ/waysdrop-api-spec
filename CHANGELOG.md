@@ -1,5 +1,32 @@
 # Changelog
 
+## Storefront API: sell from a branch, list your orders, stay signed in, clearer events and errors (2026-12-24)
+
+- **Who:** shops that use the Storefront API; points 5 and 6 also reach everyone who gets `order.*`, `payment.*` or `checkout.*` events, or a 400 from `/api/*`. **Additive:** nothing is removed or renamed, and every old field keeps its value.
+
+1. **Sell from a branch:** `StorefrontBranchStock` gains `branchProductId` and `branchVariantId`, that branch's own ids. Quote and order with them.
+2. **`listStorefrontOrders`** (`GET /api/stores/{storeId}/orders`, new): the store's orders placed with any of the account's API keys, newest first, with `updatedSince`. Nothing about the shopper.
+3. **A shopper stays signed in while shopping:** a token ends 30 minutes after its last use instead of 30 minutes after sign-in, and at the latest 2 hours after sign-in. `StorefrontShopperSession` and `StorefrontShopper` gain `sessionEndsAt`, the shopper also `expiresAt`. **`signOutStorefrontShopper`** (`POST .../shoppers/sign-out`, new) ends it at once; so do a ban, closing the account, signing out everywhere, and switching the key off. Tokens made before this change stop working once: sign those shoppers in again.
+4. **`checkoutId` and `paymentReference`** on a placed order, an order and the order lists: match them with `?ref=` on your return page and with the webhooks.
+5. **Events:**
+   - `order.*`: `charge` and `dueOnDelivery` (in the shopper's currency; `total` and the other old amounts are US dollars), `source` (`STOREFRONT_API`, `WIDGET`, `WAYSDROP`), and the order routes' names beside the old ones: `orderId`, `method`, `branchId`, `checkoutId`, `paymentReference`; on items `orderItemId`, `variantId`, `sku`, `charge`.
+   - `payment.*`: `charge`, what really moved. `checkout.*`: `checkoutId`.
+   - The new fields are not `required` in the schemas: an event from before, sent again, does not have them.
+6. **Every 400 on `/api/*` has a code.** `VALIDATION_FAILED` with `details.errors: [{ field, message }]`; one that had its own code keeps it. `message` and `details.error` are as before.
+7. **One name for one thing:** `kind` beside `mechanic` in a quote's `offers` and `progress`; `lon` beside `lng` in a branch's `location`.
+8. **Example events corrected:** `checkout.cancelled` said PAID, `payment.refunded` was a payment, `payment.failed` said SUCCESS, and every `order.*` said CONFIRMED. Each now shows the state it is sent in, and a charge in naira.
+9. **`503 SERVICE_BUSY`** on sign-in and on every route with a shopper token: we could not check or change the sign-in. Keep the token and try again after `Retry-After`; a sign-out that answers it is not done yet.
+
+## Refused keys and limits say exactly why (2026-12-24)
+
+- **Who:** every partner. **Additive:** every status and message stays.
+
+1. **`details.code` and `details.nextStep`** on every refused key, limit and unpaid balance on `/api/*`: 15 new `ErrorCode`s, listed under "When a key is refused" and "Rate limits". On `/v2` `code` stays and the exact one is `details.reason`.
+2. **Limits:** every 429 has `Retry-After`, `details.retryAfterSeconds` and the `X-RateLimit-*` headers; a quota sends them too.
+3. **`503 SERVICE_BUSY`** when we could not check the key. It was a 401, which read as a wrong key.
+4. **`CURRENCY_UNAVAILABLE`** (422) on `createDeliveryRequest`, `createMultiStopDelivery` and `createOrUpdatePackage` for a currency we do not know, before anything is created or charged.
+5. **`*Display` amounts are no longer `required`** on a created or read delivery and package: with no rate, a create still works and leaves them out.
+
 ## Courier API: one code for a secret key in a web page (2026-12-24)
 
 - **Who:** nobody yet, the Courier API is still a draft.

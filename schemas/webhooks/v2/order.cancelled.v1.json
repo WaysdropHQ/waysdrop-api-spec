@@ -303,8 +303,29 @@
           "type": "string",
           "format": "uuid"
         },
+        "orderId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The same as `id`, under the name the order routes use. Added 2026-12-24: absent on older events sent again."
+        },
         "orderNumber": {
           "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            "STOREFRONT_API",
+            "WIDGET",
+            "WAYSDROP"
+          ],
+          "description": "Where the order was placed: `STOREFRONT_API` (your site, through the Storefront API), `WIDGET` (the Waysdrop widget) or `WAYSDROP` (the Waysdrop app or website). Values may be added: treat an unknown one as not your site. null on an old order placed with an API key, when which way was not kept. Added 2026-12-24: absent on older events sent again."
         },
         "status": {
           "type": "string"
@@ -314,6 +335,13 @@
             "DELIVERY",
             "CUSTOMER_PICKUP"
           ]
+        },
+        "method": {
+          "enum": [
+            "DELIVERY",
+            "PICKUP"
+          ],
+          "description": "`fulfillmentType` as the order routes say it: `CUSTOMER_PICKUP` is `PICKUP`. Added 2026-12-24: absent on older events sent again."
         },
         "deliveryId": {
           "type": "string",
@@ -339,6 +367,34 @@
               "type": "null"
             }
           ]
+        },
+        "checkoutId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The same as `checkoutSessionId`, under the name the order routes use. Orders paid together share it. null on an order from before the V2 checkout. Added 2026-12-24: absent on older events sent again."
+        },
+        "paymentReference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The `ref` the shopper's return page got. Orders paid together share it. null on an order from before the V2 checkout. Added 2026-12-24: absent on older events sent again."
+        },
+        "branchId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The store or branch that sells the order, as the order routes name it. The same as `store.id`, except when a main store's order is handled by a branch: then `store` is that branch. Added 2026-12-24: absent on older events sent again."
         },
         "store": {
           "type": "object",
@@ -382,6 +438,11 @@
                 "type": "string",
                 "format": "uuid"
               },
+              "orderItemId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The same as `id`, under the name the order routes use. Added 2026-12-24: absent on older events sent again."
+              },
               "productId": {
                 "anyOf": [
                   {
@@ -392,6 +453,29 @@
                     "type": "null"
                   }
                 ]
+              },
+              "variantId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The variant bought, of the branch that sells it. null for a product without variants. Added 2026-12-24: absent on older events sent again."
+              },
+              "sku": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Your code for the variant, or for the product when it has no variants. null when you set none. Added 2026-12-24: absent on older events sent again."
               },
               "name": {
                 "anyOf": [
@@ -408,7 +492,19 @@
                 "minimum": 0
               },
               "unitPrice": {
-                "$ref": "#/$defs/Money"
+                "$ref": "#/$defs/Money",
+                "description": "One unit, in US dollars whatever currency the shopper paid in."
+              },
+              "charge": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The whole line after discounts, in the currency of the order's `charge`. null on an order from before exact amounts were kept. Added 2026-12-24: absent on older events sent again."
               }
             }
           }
@@ -417,13 +513,38 @@
           "type": "boolean"
         },
         "subtotal": {
-          "$ref": "#/$defs/Money"
+          "$ref": "#/$defs/Money",
+          "description": "The items, in US dollars whatever currency the shopper paid in. For what was charged, read `charge`."
         },
         "deliveryFee": {
-          "$ref": "#/$defs/Money"
+          "$ref": "#/$defs/Money",
+          "description": "The delivery, in US dollars whatever currency the shopper paid in. For what was charged, read `charge`."
         },
         "total": {
-          "$ref": "#/$defs/Money"
+          "$ref": "#/$defs/Money",
+          "description": "The whole order, in US dollars whatever currency the shopper paid in. For what was charged, read `charge`."
+        },
+        "charge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Money"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the checkout charges for this order, in the shopper's currency. With `dueOnDelivery` it is the `total` that reading the order gives. null on an order from before the V2 checkout, which kept no exact amount. Added 2026-12-24: absent on older events sent again."
+        },
+        "dueOnDelivery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Money"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Still to collect at the door, in the same currency as `charge`: zero when nothing is. null when `charge` is null. Added 2026-12-24: absent on older events sent again."
         },
         "createdAt": {
           "type": "string",

@@ -12,10 +12,11 @@
     "object": {
       "object": "checkout_session",
       "id": "0193b2f4-0000-7000-8000-00000000f001",
+      "checkoutId": "0193b2f4-0000-7000-8000-00000000f001",
       "status": "PAID",
       "total": {
-        "amountMinor": "4500",
-        "currency": "USD"
+        "amountMinor": "6750000",
+        "currency": "NGN"
       },
       "orderIds": [
         "0193b2f4-0000-7000-8000-00000000e001",
