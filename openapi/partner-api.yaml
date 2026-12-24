@@ -60,7 +60,8 @@ info:
         fingerprinted as method + concrete path + query + body.
         - first use: runs, and a success is stored for 24 h;
         - same key, same request, finished: the stored status and body, header `Idempotent-Replayed: true`;
-        - same key, different request: 409 `IDEMPOTENCY_KEY_REUSED`;
+        - same key, different request: 409 `IDEMPOTENCY_KEY_REUSED`, and nothing runs. To retry, send the first body
+          again; for something new, use a new key. The two delivery creates check this with no time limit;
         - same key while the first is still running: 409 `IDEMPOTENCY_REQUEST_IN_PROGRESS`, `Retry-After: 2`
           (a claim older than 2 minutes is taken over);
         - the first attempt failed (any error): nothing is stored; retrying with the same key runs again;
@@ -485,7 +486,7 @@ paths:
         post:
             tags: [API]
             operationId: createDeliveryRequest
-            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, CURRENCY_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, DELIVERY_TYPE_NOT_SUPPORTED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_NOT_SUPPORTED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_STALE, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, VALIDATION_FAILED]
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, CURRENCY_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, DELIVERY_TYPE_NOT_SUPPORTED, IDEMPOTENCY_KEY_REUSED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_NOT_SUPPORTED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_STALE, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, VALIDATION_FAILED]
             x-billable: true
             summary: Create a delivery request
             description: |
@@ -513,15 +514,19 @@ paths:
                 link (`deliveryFee.recipient.checkoutUrl`), and we look for a courier once everyone has paid (`matchingEligible` is
                 false until then). A null link could not be opened yet: retry with the same `Idempotency-Key`.
 
-                **Idempotency (optional).** Send `Idempotency-Key` to make a retry safe. The same key from the same
-                API key returns the first delivery (same **201** and shape, nothing priced, created or charged again).
+                **Idempotency (optional).** Send `Idempotency-Key` to make a retry safe. The same key and body from the
+                same API key returns the first delivery (same **201** and shape, nothing priced, created or charged again).
                 A concurrent twin answers with the winner's delivery. The key is trimmed and hashed, so any non-empty
                 text works and none is refused as malformed (no `IDEMPOTENCY_KEY_INVALID`). It is scoped to your API key
                 and to this route (`POST /api/deliveries` has its own key space). The stored delivery is looked up by key
-                with no 24-hour limit, the body is not compared (a different body under the same key returns the first
-                delivery, never `IDEMPOTENCY_KEY_REUSED`), and there is no `Idempotent-Replayed` header. Without a key
-                every call creates a new delivery. A repeat of an `externalReference` you already used is checked first
-                and answers with that delivery (`ApiDeliveryRequestReplay`).
+                with no 24-hour limit, and there is no `Idempotent-Replayed` header. Without a key every call creates a
+                new delivery. A repeat of an `externalReference` you already used answers with that delivery
+                (`ApiDeliveryRequestReplay`).
+
+                **A used key with a different body** is 409 `IDEMPOTENCY_KEY_REUSED`: nothing is priced, created or charged,
+                even when the `externalReference` is known. To retry the first delivery, send its body again unchanged. For a
+                new delivery, use a new key. The order of the fields does not matter, and a top-level `currency` (display
+                only) may differ. Deliveries created before this check existed still answer a used key with that delivery.
 
                 **Billing:** billable (each 2xx is metered). Secret key only.
 
@@ -551,6 +556,9 @@ paths:
                   `COURIER_NOT_ENABLED`; `POD_COURIER_INVALID` (`podCourierProfileId` is not an active courier);
                   `POD_COURIER_MISMATCH` (`courierId` is not `podCourierProfileId`).
                 - 503 `MAPS_UPSTREAM_UNAVAILABLE`.
+
+                **On a used key:** 409 `IDEMPOTENCY_KEY_REUSED`: the body is not the one the key was first used with. Use a new
+                key for a new delivery (see Idempotency).
 
                 **On a retry:** 409 `CHECKOUT_LINK_UNAVAILABLE` (`details.deliveryId`, `details.reference`): the same
                 `Idempotency-Key` for an unpaid `CHECKOUT` whose link was never kept. Cancel that delivery and create it again with
@@ -1486,7 +1494,7 @@ paths:
             tags: [API]
             operationId: createMultiStopDelivery
             x-billable: true
-            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, CURRENCY_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_CONSUMED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, QUOTE_STALE, RECIPIENT_PHONE_REQUIRED, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS, VALIDATION_FAILED]
+            x-error-codes: [ADDRESS_NOT_FOUND, ADDRESS_OUT_OF_SERVICE_AREA, ADDRESS_PIN_MISMATCH, API_KEY_SCOPE_REQUIRED, CAPACITY_EXCEEDED, CHECKOUT_LINK_UNAVAILABLE, CURRENCY_UNAVAILABLE, DELIVERY_PRICING_BLOCKED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_REQUEST_IN_PROGRESS, IDEMPOTENCY_RESPONSE_UNAVAILABLE, INSUFFICIENT_FUNDS, MAPS_UPSTREAM_UNAVAILABLE, NO_EQUIPPED_COURIERS, PACKAGE_NOT_FOUND, PACKAGE_REFS_INVALID, PACKAGE_TOO_HEAVY_FOR_TYPE, PACKAGE_TYPES_INCOMPATIBLE, PACKAGE_TYPE_VEHICLE_NOT_ALLOWED, PAYMENT_METHOD_UNAVAILABLE, POD_UNAVAILABLE, PRICING_UNAVAILABLE, QUOTE_CONSUMED, QUOTE_EXPIRED, QUOTE_NOT_FOUND, QUOTE_STALE, RECIPIENT_PHONE_REQUIRED, ROUTE_UNREACHABLE, STOPS_INVALID_INPUT, TIME_WINDOW_INFEASIBLE, TOO_MANY_STOPS, VALIDATION_FAILED]
             x-rate-limit:
                 limit: 10
                 windowSeconds: 60
@@ -1510,8 +1518,10 @@ paths:
 
                 **Idempotency (required).** Send `Idempotency-Key` (see the Idempotency section above): a retry with the
                 same key and body replays the first answer (header `Idempotent-Replayed: true`) and never charges twice.
-                The key is scoped to your account, this API key and this route. After the 24-hour replay window the same key still returns the same delivery
-                and moves no money; an unpaid `CHECKOUT` then answers with the same `payment.checkoutUrl`, `reference` and `hostedCheckout`
+                The same key with a different body is 409 `IDEMPOTENCY_KEY_REUSED`, with no time limit: nothing is created or
+                charged. Send the first body again to retry it, or use a new key for a new delivery.
+                The key is scoped to your account, this API key and this route. After the 24-hour replay window the same key and body still return the same delivery
+                and move no money; an unpaid `CHECKOUT` then answers with the same `payment.checkoutUrl`, `reference` and `hostedCheckout`
                 as the first answer. If that link was never kept (a delivery created before release 26, or the provider returned none), the
                 replay is 409 `CHECKOUT_LINK_UNAVAILABLE` (`details.deliveryId`, `details.reference`): cancel that delivery
                 (`POST /api/request/{deliveryId}/cancel`) and create it again with a new `Idempotency-Key`. A repeat of an `externalReference` you already used answers with that delivery too
@@ -1563,7 +1573,7 @@ paths:
 
                 **Errors** (`details.code`, plus the extras named; `/api/*` error body). All the quote errors of
                 `quoteMultiStopDelivery`, and:
-                - 400 `IDEMPOTENCY_KEY_REQUIRED` / `IDEMPOTENCY_KEY_INVALID`; 409 `IDEMPOTENCY_KEY_REUSED` (same key, other body),
+                - 400 `IDEMPOTENCY_KEY_REQUIRED` / `IDEMPOTENCY_KEY_INVALID`; 409 `IDEMPOTENCY_KEY_REUSED` (same key, other body: use a new key for a new delivery),
                   `IDEMPOTENCY_REQUEST_IN_PROGRESS` (`Retry-After`), `IDEMPOTENCY_RESPONSE_UNAVAILABLE`.
                 - 404 `QUOTE_NOT_FOUND`: unknown, another key's, or an app quote. 409 `QUOTE_CONSUMED`: it already made a delivery.
                   410 `QUOTE_EXPIRED`: older than 15 minutes. 409 `QUOTE_STALE`: a package changed, or the slot cannot be
@@ -5697,11 +5707,11 @@ components:
             in: header
             required: false
             description: |
-                Optional. A retry with the same value returns the first delivery and moves no money
+                Optional. A retry with the same value and body returns the first delivery and moves no money
                 again; without it every call creates. Any non-empty text is accepted (it is trimmed and
                 hashed; a bad format is never refused). Scoped to your API key and this route.
-                Unlike the required key, a different body under the same key is **not** a 409: the first
-                delivery is returned, and the answer carries no `Idempotent-Replayed` header.
+                The same value with a different body is 409 `IDEMPOTENCY_KEY_REUSED` and creates nothing: use one
+                key per delivery. The answer carries no `Idempotent-Replayed` header.
             schema:
                 type: string
         PageLimit:
@@ -12243,7 +12253,7 @@ components:
                 HTTP_402: "402: API-key callers only: the account is blocked for unpaid API usage (wallet balance below the usage debt). The code is the kernel default for an unmapped status."
                 IDEMPOTENCY_KEY_INVALID: "400: Idempotency-Key is not 1-255 characters of letters, digits and _ . : -."
                 IDEMPOTENCY_KEY_REQUIRED: "400: The operation needs an Idempotency-Key header."
-                IDEMPOTENCY_KEY_REUSED: "409: The Idempotency-Key was already used with a different request."
+                IDEMPOTENCY_KEY_REUSED: "409: The Idempotency-Key was already used with a different request; nothing was done. Send the first request again to retry it, or use a new key for a new one."
                 IDEMPOTENCY_REQUEST_IN_PROGRESS: "409: The first request with this Idempotency-Key is still running (Retry-After: 2)."
                 IDEMPOTENCY_RESPONSE_UNAVAILABLE: "409: The request already succeeded but its stored answer was too large to keep; read the result instead."
                 IDENTITY_BLOCKED: "403: Storefront sign-in: this phone or email cannot be used on Waysdrop. Use another one, or ask Waysdrop support."
