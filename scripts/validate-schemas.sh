@@ -5,6 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PARTNER_SPEC="$ROOT/openapi/partner-api.yaml"
 OAUTH_SPEC="$ROOT/openapi/oauth-protocol.yaml"
 WIDGET_SPEC="$ROOT/openapi/widget.yaml"
+COURIER_SPEC="$ROOT/openapi/courier-api.yaml"
 EVENTS="$ROOT/schemas/enums.json"
 
 required_partner_paths=(
@@ -97,6 +98,33 @@ required_widget_paths=(
   "/widget/checkout/{id}/confirm"
 )
 
+# Courier companies (draft: the server does not have these yet).
+required_courier_paths=(
+  "/api/courier/me"
+  "/api/courier/jobs/requests"
+  "/api/courier/jobs"
+  "/api/courier/jobs/{jobId}"
+  "/api/courier/jobs/{jobId}/accept"
+  "/api/courier/jobs/{jobId}/decline"
+  "/api/courier/jobs/{jobId}/assign"
+  "/api/courier/stops/{stopId}/on-the-way"
+  "/api/courier/stops/{stopId}/arrive"
+  "/api/courier/stops/{stopId}/pickup-code"
+  "/api/courier/proofs"
+  "/api/courier/stops/{stopId}/complete"
+  "/api/courier/stops/{stopId}/fail"
+  "/api/courier/practice/jobs"
+  "/api/courier/practice/jobs/{jobId}/events"
+  "/api/courier/practice/events"
+  "/api/courier/riders"
+  "/api/courier/riders/{riderId}"
+  "/api/courier/riders/locations"
+  "/api/courier/vehicles"
+  "/api/courier/vehicle-types"
+  "/api/courier/vehicle-photos"
+  "/api/courier/vehicles/{vehicleId}"
+)
+
 required_oauth_schemas=(
   "discovery.json"
   "token-response.json"
@@ -141,6 +169,14 @@ echo "Validating widget.yaml paths..."
 for path in "${required_widget_paths[@]}"; do
   if ! grep -qF "    $path:" "$WIDGET_SPEC"; then
     echo "MISSING widget path: $path"
+    exit 1
+  fi
+done
+
+echo "Validating courier-api.yaml paths..."
+for path in "${required_courier_paths[@]}"; do
+  if ! grep -qF "    $path:" "$COURIER_SPEC"; then
+    echo "MISSING courier path: $path"
     exit 1
   fi
 done

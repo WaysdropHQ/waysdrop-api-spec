@@ -14,12 +14,13 @@ Licensed under the [MIT License](LICENSE).
 | `openapi/partner-api.yaml`    | Partner API — `/api/*` (22 ops), Storefront `/api/stores` (26 ops), `/v2/webhooks` (12); OpenAPI 3.1. No other shopping routes (403 for API keys) |
 | `openapi/oauth-protocol.yaml` | OAuth / OIDC protocol — discovery, token, userinfo, revoke |
 | `openapi/widget.yaml`         | Widget API — every `/widget/*` route the embeddable widget calls (public key), and the widget.js events |
+| `openapi/courier-api.yaml`    | Courier API: `/api/courier/*` (29 ops), for courier companies with a courier key. **Draft: not live** |
 | `schemas/common.json`         | Shared types (`DisplayMoney`, envelopes, errors)           |
 | `schemas/enums.json`          | Route types, delivery status, package size, etc.           |
 | `schemas/responses.json`      | Response DTO shapes                                        |
 | `schemas/oauth/`              | OAuth discovery, token, userinfo, error schemas            |
 | `schemas/webhooks/`           | Legacy `{event, data}` webhook envelope + event payloads   |
-| `schemas/webhooks/v2/`        | Webhooks v2: envelope, catalogue, 30 per-type schemas, signature docs (`README.md`) |
+| `schemas/webhooks/v2/`        | Webhooks v2: envelope, catalogue, 39 per-type schemas (9 are the courier events, not sent yet), signature docs (`README.md`) |
 | `schemas/fixtures/`           | Schemas of the shared test-vector files                    |
 | `fixtures/`                   | Shared test vectors (signatures, OAuth, envelopes, errors, webhook v2 events); `manifest.json` maps each to its schema |
 | `scripts/`                    | Zero-dependency validation (`selftest`, `lint-openapi`, `validate-fixtures`, signature vectors) and export helpers |
@@ -75,7 +76,7 @@ Verify against **raw request bytes**, never re-serialized JSON. Each SDK vendors
 
 1. Update `openapi/partner-api.yaml` and relevant files under `schemas/`.
 2. Add or update fixtures if behavior changes (especially webhook signatures).
-3. Run `./scripts/validate-schemas.sh`. Add every new fixture to `fixtures/manifest.json`, list every error code an operation can return in its `x-error-codes` and in `components.schemas.ErrorCode` (enum + `x-enum-descriptions`); the lint fails when they drift.
+3. Run `./scripts/validate-schemas.sh`. Add every new fixture to `fixtures/manifest.json`, list every error code an operation can return in its `x-error-codes` and in `components.schemas.ErrorCode` (enum + `x-enum-descriptions`); the lint fails when they drift. In `courier-api.yaml` the enum is `CourierErrorCode`, and the lint also checks that every field is explained and every example fits its schema.
 4. Open a PR in this repo; tag a spec release (`v1.x.x`) when merged.
 5. Update affected SDKs and publish new SDK patch versions.
 

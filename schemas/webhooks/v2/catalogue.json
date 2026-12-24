@@ -1,5 +1,5 @@
 {
-  "$comment": "Machine-readable catalogue of Waysdrop webhook v2 event types. Source: waysdrop-server src/modules/partner-webhooks/catalogue.ts. status \"emitted\" = the server sends it today. status \"reserved\" = the payload builder and schema exist but the server has no emitter yet: subscribable but not sent today (only payment.failed); events arrive once the emitter ships.",
+  "$comment": "Machine-readable catalogue of Waysdrop webhook v2 event types. Source: waysdrop-server src/modules/partner-webhooks/catalogue.ts. status \"emitted\" = the server sends it today. status \"reserved\" = the payload builder and schema exist but the server has no emitter yet: subscribable but not sent today (payment.failed and the courier events); events arrive once the emitter ships. audience \"courier\" = a separate list, only for the endpoints of courier companies (openapi/courier-api.yaml): merchant endpoints cannot subscribe to it, and it is not in GET /v2/webhooks/event-types; no audience = the merchant list.",
   "apiVersions": [
     "2026-11-25"
   ],
@@ -276,6 +276,96 @@
       "status": "emitted",
       "schema": "price_offer.updated.v1.json",
       "fixture": "../../../fixtures/webhooks/v2/price_offer.updated.json"
+    },
+    {
+      "type": "job.requested",
+      "object": "job",
+      "audience": "courier",
+      "description": "Your riders can take a job.",
+      "emittedWhen": "An offer reaches a rider of the company. One event per company and job, not per rider.",
+      "status": "reserved",
+      "schema": "job.requested.v1.json",
+      "fixture": "../../../fixtures/webhooks/v2/job.requested.json"
+    },
+    {
+      "type": "job.request_closed",
+      "object": "job",
+      "audience": "courier",
+      "description": "None of your riders can take the job any more.",
+      "emittedWhen": "The company's last open offer on the job ends without the job becoming its own.",
+      "status": "reserved",
+      "schema": "job.request_closed.v1.json",
+      "fixture": "../../../fixtures/webhooks/v2/job.request_closed.json"
+    },
+    {
+      "type": "job.assigned",
+      "object": "job",
+      "audience": "courier",
+      "description": "A rider of yours has the job.",
+      "emittedWhen": "A rider of the company accepts, or the job moves to another of its riders, through the API or the app.",
+      "status": "reserved",
+      "schema": "job.assigned.v1.json",
+      "fixture": "../../../fixtures/webhooks/v2/job.assigned.json"
+    },
+    {
+      "type": "job.unassigned",
+      "object": "job",
+      "audience": "courier",
+      "description": "The job left your company.",
+      "emittedWhen": "A handover in the app gives the job to a rider outside the company, or Waysdrop staff take it back.",
+      "status": "reserved",
+      "schema": "job.unassigned.v1.json",
+      "fixture": "../../../fixtures/webhooks/v2/job.unassigned.json"
+    },
+    {
+      "type": "job.changed",
+      "object": "job",
+      "audience": "courier",
+      "description": "The state, stops or pay of your job changed, or a request got more time or opened again.",
+      "emittedWhen": "The job or one of its stops moves to another state, stops are added or removed, the pay changes, the deadline of a request moves, or an accepted request is not paid in time and opens again, or staff decide about the pay of a failed pickup. Not for a change that has its own event (assigned, cancelled, completed).",
+      "status": "reserved",
+      "schema": "job.changed.v1.json",
+      "fixture": "../../../fixtures/webhooks/v2/job.changed.json"
+    },
+    {
+      "type": "job.cancelled",
+      "object": "job",
+      "audience": "courier",
+      "description": "Your job was cancelled.",
+      "emittedWhen": "The customer or Waysdrop cancels, or a failed pickup leaves nothing to deliver.",
+      "status": "reserved",
+      "schema": "job.cancelled.v1.json",
+      "fixture": "../../../fixtures/webhooks/v2/job.cancelled.json"
+    },
+    {
+      "type": "job.completed",
+      "object": "job",
+      "audience": "courier",
+      "description": "Your job is over.",
+      "emittedWhen": "The last stop ends.",
+      "status": "reserved",
+      "schema": "job.completed.v1.json",
+      "fixture": "../../../fixtures/webhooks/v2/job.completed.json"
+    },
+    {
+      "type": "rider.updated",
+      "object": "rider",
+      "audience": "courier",
+      "description": "A rider or an invitation changed.",
+      "emittedWhen": "An invitation is made, answered, withdrawn or runs out; a rider leaves or is removed; or their vehicle changes.",
+      "status": "reserved",
+      "schema": "rider.updated.v1.json",
+      "fixture": "../../../fixtures/webhooks/v2/rider.updated.json"
+    },
+    {
+      "type": "vehicle.updated",
+      "object": "vehicle",
+      "audience": "courier",
+      "description": "A vehicle changed.",
+      "emittedWhen": "A vehicle is added, changed, given to a rider, taken back or removed, or Waysdrop staff block it or allow it again.",
+      "status": "reserved",
+      "schema": "vehicle.updated.v1.json",
+      "fixture": "../../../fixtures/webhooks/v2/vehicle.updated.json"
     }
   ]
 }

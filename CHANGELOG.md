@@ -8,6 +8,17 @@
 2. **Errors** are now the ones the V2 engine sends, for example 402 `INSUFFICIENT_FUNDS` (was written as 422 `Insufficient balance`), and `OVER_DROP_LIMIT` with `limitMinor` and `currency` (was written as `limitUsd`).
 3. **Written down:** `CARD`, `BANK_ACCOUNT` and `type` `DROP_OFF` are refused; `WALLET` needs `wallet:spend`; which errors can come after the delivery exists.
 
+## Courier API, first draft (2026-12-24)
+
+- **Who:** courier companies that want to run their Waysdrop jobs from their own system. **Nothing here is live yet: the server has none of it.** Version 1 covers package deliveries only. Nothing existing changes.
+
+1. **New `openapi/courier-api.yaml`**, 29 operations under `/api/courier`: account, jobs (requests, list, one, accept, decline, assign), stops (on the way, arrive, pickup code, complete, fail), proofs, riders, positions, vehicles, practice jobs. Its own file, because the reader, the key and the permissions differ from the Partner API, and the merchant contract and SDK surface stay as they are.
+2. **Courier keys:** `wsc_test_` for practice jobs, `wsc_live_` for real ones, on the same address. Six permissions (`CourierScope`), one per operation in `x-scope`. None for money. A courier key works on no merchant route.
+3. **Customer details** only in `getJob`, only while the company has the job. A request shows the area only. Answers to writes carry ids, states and next actions.
+4. **Errors** always have `details.code` and `details.nextStep`, with a separate code for each problem with a key.
+5. **Nine webhook types:** `job.requested`, `job.request_closed`, `job.assigned`, `job.unassigned`, `job.changed`, `job.cancelled`, `job.completed`, `rider.updated`, `vehicle.updated`. `status: "reserved"` (not sent yet) and `audience: "courier"`, a new catalogue field: merchant endpoints never get them.
+6. **Lint for this file:** every field explained, every operation with a permission, a limit and examples, every error with a next step, every example checked against its schema.
+
 ## Storefront API: every field explained, an example for every operation (2026-12-24)
 
 - **Who:** shops that use the Storefront API. Wording and examples only: no path, field, type or code changes.
