@@ -43,13 +43,13 @@ The legacy `{ event, data }` format (`../envelope.json`, `../events.json`) stays
 
 - **At least once.** Store `id` and ignore a repeat.
 - **Ordering is best effort.** `sequence` is monotonic per resource (`data.object.object` + `data.object.id`) and follows commit order. Keep the highest value applied per resource and drop anything lower.
-- `livemode` is `true` on the live API and `false` on staging. There are no test keys on live: staging is the test environment.
+- `livemode` is `true` for a real change. It is `false` for courier practice events (made with a courier test key), and for everything on staging. Partners have no test keys on live: staging is their test environment.
 - `data.object` is the full snapshot at the time of the event; `data.previous` holds only the changed fields, when known.
 - **Money** is always `{ "amountMinor": "150000", "currency": "NGN" }`: integer minor units **as a decimal string** (it can exceed 2^53). Parse it with a big-integer or decimal type, never a float.
 - **Addresses** are a fixed 17-field projection (`$defs/Address`): `city` (from the stored `lgaOrCity`) and `lon` (the longitude, as the server sends it; the spec said `lng` until 3.0.0's multi-stop pass). They are not the `PartnerAddress` shape of the REST API and legacy webhooks.
 - **Storefront events** (`product.*`, `inventory.updated`, `offer.updated`, `store.updated`) say what changed, not the new price: read the rest from `/api/stores`. They are looked for about every 10 s; several changes to one item between two looks are one event. `inventory` ids are `<branchId>:<item id>`, not UUIDs. `store.updated` with `reload` names lists to read again (too many changes at once, or a new listener) and also goes to endpoints that subscribe to `product.updated`, `product.deleted` or `inventory.updated`.
 - **`price_offer.updated`** is different: it is sent with each change to a price offer at your store, never merged, and its body is the offer as that change left it. It does not name the shopper.
-- **Courier events** (`job.*`, `rider.updated`, `vehicle.updated`; `audience: "courier"` in `catalogue.json`) are a draft and are not sent yet. They go only to the endpoints of courier companies, never to merchant endpoints, `*` included. Those endpoints are managed on the courier website, not with a key, and can also get test events (`livemode: false`) on the live API. They carry ids, states and times, never customer details or prices. The calls are in `openapi/courier-api.yaml`.
+- **Courier events** (`job.*`, `rider.updated`, `vehicle.updated`; `audience: "courier"` in `catalogue.json`) go only to the endpoints of courier companies, never to merchant endpoints, `*` included. Those endpoints are managed on the courier website, not with a key, and can also get test events (`livemode: false`) on the live API. They carry ids, states and times, never customer details or prices. The calls are in `openapi/courier-api.yaml`.
 - Payloads never contain proof, collection or delivery codes, proof images, IP addresses, courier contact details, or personal data beyond the contact fields the partner itself supplied.
 
 ## Signature
