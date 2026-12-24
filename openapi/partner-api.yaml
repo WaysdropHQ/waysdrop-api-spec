@@ -88,7 +88,7 @@ info:
         - **Our side**: 503 `SERVICE_BUSY` with `Retry-After` means we could not check your key, check a
           shopper's sign-in or send a sign-in code right now. Try again; keep the key and the shopper token.
         - **Maintenance**: 503 `MAINTENANCE` with `Retry-After`, on every call while the server is in
-          maintenance, and on every call but a GET while it is read-only. `Retry-After` is 300, and `details.nextStep` says what to do. Nothing was
+          maintenance, and on every call that writes while it is read-only (almost every call but a GET). `Retry-After` is 300, and `details.nextStep` says what to do. Nothing was
           done: send it again after the wait, with the same `Idempotency-Key`.
 
         ## When a key is refused
@@ -412,7 +412,8 @@ paths:
                 **Billing:** not billable. Secret-key calls still count toward the key's quota.
 
                 **Errors:**
-                - 400 validation; `currency must be a 3-letter ISO 4217 code` (query or body `currency`).
+                - 400 validation; `currency must be a 3-letter ISO 4217 code` (query or body `currency`). With `packagesId`,
+                  an unknown `currency` is 400 `VALIDATION_FAILED` with `details.errors` naming it. Pricing by totals does not read it.
                 - 400 `Provide packagesId or both totalWeight and totalValue` · `No fleet type found for the
                   given weight` · `Unable to determine distance` · `Origin and destination must be different
                   locations` · `Profile is not a courier` · location errors as `getRoute`.
@@ -558,8 +559,6 @@ paths:
                 **Errors AFTER the delivery is created** (it exists, and `WALLET` has been debited). Send an `Idempotency-Key`, so
                 that a retry cannot create a second one:
                 - `CHECKOUT`: the payment page could not be opened, for example 400 `Amount below minimum for <PROCESSOR> in <CUR>`.
-                - 500 when `currency` is three letters but not a currency we have a rate for. Retry with the same key and a
-                  `currency` we support, or none.
 
                 Auth: as `createOrUpdatePackage`.
             security:
@@ -650,7 +649,7 @@ paths:
                 - 409 `Delivery request can not be canceled due to its current status` (`LEGACY`, lost a race) ·
                   `DELIVERY_NOT_CANCELLABLE` (`V2`: collected, or already ended).
                 - 429 `There is currently an ongoing p2p request cancellation in your account. Try again later..`
-                  (`LEGACY`; plain-string exception, no `details`).
+                  (`LEGACY`). Wait `details.retryAfterSeconds` (also in `Retry-After`).
                 - `UPGRADE_REQUIRED` is no longer returned here: a `V2` delivery is cancelled under the V2 rules. It
                   stays in `ErrorCode` for clients that still handle it.
                 - Auth: as `createOrUpdatePackage`.
@@ -783,7 +782,7 @@ paths:
 
                 **Errors:**
                 - 400 validation; `currency must be a 3-letter ISO 4217 code` (query `currency` or body
-                  `inputCurrency`);
+                  `inputCurrency`; `details.errors` names which);
                   `Quantity must be a whole number from 1 to 999`; `Package is already in a request` (edit).
                 - 400 `PACKAGE_SIZE_REMOVED` (`details.field`: `size`): the body carries `size`.
                 - 400 `PACKAGE_WEIGHT_INVALID` (`details.field`: `weight`, `weight.unit` or `weight.value`): no weight on
@@ -791,7 +790,8 @@ paths:
                 - 422 `PACKAGE_TOO_HEAVY` (`details.maxKg`, `details.field` `weight`, `details.limit` `PACKAGE`): one unit
                   is over the platform's per-package limit (200 kg by default).
                 - 404 `Package not found` (edit: not yours, not a package item, or unknown id).
-                - 500 when `inputCurrency` is a well-formed but unknown code (no exchange rate).
+                - 422 `CURRENCY_UNAVAILABLE` with `details.field` `inputCurrency`: a `value` above 0 in a currency we do not
+                  know. Nothing was saved. Without a `value`, `inputCurrency` is not read.
                 - Auth: 401 `API key is required` · `Invalid API key format` · `Invalid API key` · `API key validation failed` ·
                   `Your IP address is not whitelisted to use this API key`; 402 `Insufficient wallet balance for API usage`;
                   403 `API key is inactive` · `API key has expired` · `This route is not accessible with a public API key` ·
@@ -988,7 +988,8 @@ paths:
 
                 **Billing:** billable (each 2xx is metered). Secret key only.
 
-                **Errors:** 400 `currency must be a 3-letter ISO 4217 code`; auth as `createOrUpdatePackage`.
+                **Errors:** 400 `currency must be a 3-letter ISO 4217 code`; an unknown `currency` is 400 `VALIDATION_FAILED` with `details.errors` naming it;
+                auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
             parameters:
@@ -1043,10 +1044,11 @@ paths:
                 **Billing:** billable (each 2xx is metered). Secret key only.
 
                 **Errors:**
-                - 400 `currency must be a 3-letter ISO 4217 code` · `currency must be a string` (repeated param).
+                - 400 `currency must be a 3-letter ISO 4217 code` · `currency must be a string` (repeated param);
+                  an unknown `currency` is 400 `VALIDATION_FAILED` with `details.errors` naming it.
                 - 404 `Wallet not found`.
                 - 500 `No exchange rate available for <A>→<B>.` · `No MANUAL exchange rate available for <A>→<B>.`
-                  (no rate for the wallet currency or the requested display currency).
+                  (no rate right now for a currency we do know). Try again later.
                 - Auth: as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
@@ -1271,8 +1273,9 @@ paths:
                 **Errors:**
                 - 400 validation: `from must be longer than or equal to 3 characters` and similar (`from`/`to`
                   must be 3 characters after trimming).
+                - 400 `VALIDATION_FAILED` for an unknown code: `details.errors` names `from`, `to` or both.
                 - 500 `No exchange rate available for <A>→<B>.` · `No MANUAL exchange rate available for <A>→<B>.`
-                  (well-formed but unknown or unpriced code).
+                  (no rate right now for a currency we do know). Try again later.
                 - Auth: as `listCountries`.
             security:
                 - ApiKeyAuth: []
@@ -1332,7 +1335,8 @@ paths:
                 **Errors:**
                 - 400 validation: `from`/`to` must be 3 characters after trimming; `amount must be a number
                   conforming to the specified constraints` (missing or non-numeric); `amount must not be less than 0`.
-                - 500 `No exchange rate available for <A>→<B>.` (unknown code).
+                - 400 `VALIDATION_FAILED` for an unknown code: `details.errors` names `from`, `to` or both.
+                - 500 `No exchange rate available for <A>→<B>.` (no rate right now for a currency we do know). Try again later.
                 - Auth: as `listCountries`.
             security:
                 - ApiKeyAuth: []
@@ -1400,7 +1404,8 @@ paths:
 
                 **Errors:** 400 validation (`status must be one of the following values: ...`,
                 `externalReference must be shorter than or equal to 128 characters`) ·
-                `currency must be a 3-letter ISO 4217 code`; auth as `createOrUpdatePackage`.
+                `currency must be a 3-letter ISO 4217 code`; an unknown `currency` is 400 `VALIDATION_FAILED` with `details.errors` naming it;
+                auth as `createOrUpdatePackage`.
             security:
                 - ApiKeyAuth: []
             parameters:
@@ -1764,7 +1769,8 @@ paths:
                 **Billing:** billable (each 2xx is metered). Secret key only.
 
                 **Errors:**
-                - 400 `Validation failed (uuid is expected)` · `currency must be a 3-letter ISO 4217 code`.
+                - 400 `Validation failed (uuid is expected)` · `currency must be a 3-letter ISO 4217 code`;
+                  an unknown `currency` is 400 `VALIDATION_FAILED` with `details.errors` naming it.
                 - 404 `Delivery not found`.
                 - Auth: as `createOrUpdatePackage`.
             security:
@@ -12199,7 +12205,7 @@ components:
                 CONFLICT: "409: Generic conflict."
                 CONTACT_REQUIRED: "400: Storefront sign-in: send exactly one of phone and email."
                 CSRF_REJECTED: "403: web session cookie callers only (api-dashboard), when the CSRF/origin check fails."
-                CURRENCY_UNAVAILABLE: "422: Amounts cannot be shown in the asked currency. Storefront: no rate right now; never a price in another currency. Creating a delivery or saving a package: a currency we do not know (details.field, currency, nextStep); nothing was created or charged."
+                CURRENCY_UNAVAILABLE: "422: Amounts cannot be shown in the asked currency. Storefront: no rate right now; never a price in another currency. Creating a delivery or saving a package: a currency we do not know (details.field is currency or, for a package value, inputCurrency; currency, nextStep); nothing was created or charged."
                 DELIVERY_NOT_FOUND: "404: Not one of the caller's deliveries (collection-link)."
                 DELIVERY_NOT_CANCELLABLE: "409: The delivery was collected, or has already ended. It cannot be cancelled."
                 DELIVERY_OPTIONS_INVALID: "422: Storefront bag: a field the delivery method cannot use (a branch on DELIVERY; an address, speed, date or slot on PICKUP)."
