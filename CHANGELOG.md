@@ -1,5 +1,23 @@
 # Changelog
 
+## Courier API: practice jobs ask your own riders too (2026-12-24)
+
+- **Who:** nobody yet, the Courier API is still a draft. No field changes.
+
+1. **`createPracticeJob`** asks the company's own practice riders who are ready, not only the two invented ones: free, with an `AVAILABLE` Motorcycle and a position from the last 24 hours. At most five riders are asked for a job. The order in `offers` is not fixed.
+
+## Partner API: an unknown currency is your 4xx, not our 500 (2026-12-24)
+
+- **Who:** partners who send `currency`, `inputCurrency`, `from` or `to` on `/api/*`. Comes with the next server release. Nothing to change if you send currencies we support.
+
+1. **Reads:** an unknown `currency` is 400 `VALIDATION_FAILED`, with `details.errors` naming the field, on `POST /api/pricing` with `packagesId`, `GET /api/packages`, `/api/wallet`, `/api/deliveries` and `/api/deliveries/{deliveryId}`. `GET /api/exchange-rate` and `/api/convert` do the same for `from` and `to`. All were a 500. A 500 here now means we have no rate right now for a currency we do know.
+2. **`POST /api/package`:** a `value` in an unknown `inputCurrency` is 422 `CURRENCY_UNAVAILABLE` with `details.field` `inputCurrency`, and nothing is saved. It was a 500.
+3. **A malformed code** (`naira`) is the same 400 as before. `details.errors` now names `currency`, `inputCurrency` or `currencyCode`; it was empty.
+4. **What counts as unknown:** a code that is not in ISO 4217 and not on our own lists, or an ISO one we have no rate for. `XBT` and `CNH`, for example, are refused.
+5. **`POST /api/request`, text corrected:** it said an unknown `currency` could be a 500 after the delivery was made. It is 422 `CURRENCY_UNAVAILABLE` before anything is created or charged, as the same page already said.
+6. **Cancelling twice at once:** the 429 of `cancelDeliveryRequest` has `Retry-After`, `details.retryAfterSeconds` and `details.nextStep`.
+7. **Read-only maintenance:** a GET that has to write something is 503 `MAINTENANCE` too. It was a 400.
+
 ## Storefront and delivery errors: every code written down (2026-12-24)
 
 - **Who:** shops that use the Storefront API, and partners who create deliveries with `POST /api/request`. Every code here comes with the next server release; most were already sent, only not written down. **A few change on the Storefront routes** (point 8).
