@@ -107,7 +107,7 @@ info:
         | `API_KEY_SCOPE_REQUIRED` | 403 | The key lacks the permission named in `x-scope`. | Ask the owner to add `details.scope` to the key on the courier website, under API. |
         | `SECRET_KEY_IN_BROWSER` | 403 | The call came from a web page, where anyone can copy the key. | Call from your server, and replace this key. |
         | `API_KEY_IP_NOT_ALLOWED` | 403 | The call came from an address that is not on the key's list. | The owner adds the address, or removes the list. |
-        | `COMPANY_NOT_ACTIVE` | 403 | The company is suspended, closed or no longer verified. | The owner must contact Waysdrop support. |
+        | `COMPANY_NOT_ACTIVE` | 403 | The company is paused, suspended, closed or, for a live key, no longer verified. | The owner must contact Waysdrop support. |
         | `VALIDATION_FAILED` | 400 | The request has a missing, wrong or unknown field. | Fix each field listed in `details.errors`. |
         | `RATE_LIMITED` | 429 | Too many calls. `details.limit` names the limit. | Wait `Retry-After` seconds, then double the wait each time it happens again. |
         | `SERVICE_BUSY` | 503 | We cannot check limits right now, so we do not take changes. Reads still work. | Wait `Retry-After` seconds, then send the same request with the same `Idempotency-Key`. Nothing was done. |
@@ -137,10 +137,13 @@ info:
         | Positions | 3,000 a minute |
         | Invitations, new vehicles | 20 and 50 a day |
         | `getJob` with customer details | 2,000 a day |
+        | One internet address, each call | 600 a minute, counted before the key is read |
+        | Refused keys from one internet address | 30 in 10 minutes |
 
         - Every call with a good key counts, also a failed one and a repeat. Test and live are counted apart.
         - `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (seconds) are about the limit closest to running out.
         - A 429 names the limit in `details.limit`. Wait `Retry-After` seconds, double the wait on each further 429, and add a random part of a second.
+        - The last two rows count by address, whatever key is sent. They answer 429 `RATE_LIMITED` with `details.limit` `requests_per_ip` or `refused_keys_per_address`, `details.max` and `details.retryAfterSeconds`. A refused key is one that is unknown, switched off or expired; after 30 of them the next one gets this 429 instead of its 401. Good keys from that address still work.
         - If we can't check limits for a moment, changes answer 503 `SERVICE_BUSY` with `Retry-After`. Reads still work.
         - These are the starting numbers. `getCourierAccount` has yours.
 
@@ -165,7 +168,17 @@ info:
 
         The owner adds your web address on the courier website and gets a secret for checking signatures. No key can read or change webhook addresses. Answer with any 2xx within 10 seconds, then do your work. The bodies are under `webhooks` in this file.
 
-        In `job.*` events, `data.object.id` is the job's id. Events have ids and states, never customer details or prices. Use an event as a signal: call `getJob` after it and work with that answer. An event can come twice, so remember its `id`. Events can come out of order: `sequence` goes up for each job, rider or vehicle, so skip one lower than the last you used. It can jump. Check the signature first: `schemas/webhooks/v2/README.md` shows how. We retry for up to 3 days.
+        In `job.*` events, `data.object.id` is the job's id. Events have ids and states, never customer details or prices. Use an event as a signal: call `getJob` after it and work with that answer. An event can come twice, so remember its `id`. Events can come out of order: `sequence` goes up for each job, rider or vehicle, so skip one lower than the last you used. It can jump. We retry for up to 3 days.
+
+        ### Check the signature
+        Check it before you use an event. Each delivery has the header `Waysdrop-Signature: t=<unix seconds>,v1=<hex>[,v1=<hex>]`.
+
+        1. Take `t` and every `v1` from the header. Ignore other names.
+        2. Refuse the delivery when `t` is more than 300 seconds from your clock.
+        3. Compute HMAC-SHA256, as lowercase hex, over `t`, then `.`, then the body bytes exactly as they arrived. The key is your address's whole secret, `whsec_` included.
+        4. Accept when it equals any `v1`, compared in constant time. While you change a secret there are two `v1`, one for each.
+
+        Use the raw bytes: a body your framework parsed and wrote again will not match. Example: the secret `whsec_test_secret_1` and the body `{"id":"evt_1","type":"ping"}` at `t` 1764064800 give `v1` `2d8c9de56f2119e98f2d7a387ed72076c1ac7cc613657e59acbcd83540bc523f`.
 
         ## Not in version 1
         Store orders, errands, offering your own price, sorting-centre routes, handing a job over after collection, and border charges. Riders do these in the app. A package job on a sorting route is listed with `appOnly`.
@@ -1676,7 +1689,7 @@ paths:
                 scope: Per key and rider.
             summary: The code the rider shows at a pickup
             description: |
-                At a pickup the **rider shows** a code, and the person handing over scans or types it on their side. That finishes the pickup. You send nothing: wait for the `job.changed` webhook, or call `getJob` every 5 seconds until the stop is `COMPLETED`. In a practice job, play `sender_confirms_pickup`.
+                At a pickup the **rider shows** a code, and the person handing over scans or types it on their side. That finishes the pickup. You send nothing: wait for the `job.changed` webhook, or read `listJobs` every 5 seconds until the stop is `COMPLETED` (one read covers all your running jobs). Don't loop on `getJob`: each read with customer details counts against `jobDetailReadsPerDay`. In a practice job, play `sender_confirms_pickup`.
 
                 Show it on that rider's screen only. Don't store it, log it or send it to the sender. The answer is never cached. The first call may also send the pickup contact their link to confirm.
 
@@ -2361,7 +2374,7 @@ paths:
                                             - id: "0193b2f4-0000-7000-8000-00000000c002"
                                               kind: DROPOFF
                                               status: ARRIVED
-                                              actions: [COMPLETE, FAIL]
+                                              actions: [COMPLETE]
                                     returnStopIds: []
                                     skippedStopIds: []
                                     tripPay: null
@@ -2666,7 +2679,7 @@ paths:
                                         - id: "0193b2f4-0000-7000-8000-00000000c002"
                                           kind: DROPOFF
                                           status: EN_ROUTE
-                                          actions: [ARRIVE, FAIL]
+                                          actions: [ARRIVE]
                 "400":
                     $ref: "#/components/responses/InvalidWrite"
                 "401":
@@ -5928,7 +5941,7 @@ components:
                 | `CODE_LOCKED` | 423 | Too many wrong codes for this stop. | Wait `details.retryAfterSeconds` seconds, then ask the receiver for their newest code. |
                 | `CODE_UNAVAILABLE` | 503 | The receiver had no working code, so a new one was just sent. | Ask the receiver for the new code and send it. |
                 | `COLLECTION_CONFIRM_REQUIRED` | 409 | This pickup is finished by the sender confirming the rider's code, not by this call. | Show the code from `getPickupCode`, or send `photoFallback` if nobody can confirm. |
-                | `COMPANY_NOT_ACTIVE` | 403 | The company is suspended, closed or no longer verified. | The owner must contact Waysdrop support. |
+                | `COMPANY_NOT_ACTIVE` | 403 | The company is paused, suspended, closed or, for a live key, no longer verified. | The owner must contact Waysdrop support. |
                 | `IDEMPOTENCY_KEY_INVALID` | 400 | The `Idempotency-Key` has a wrong format. | Use 1 to 255 letters, digits, `_`, `.`, `:` or `-`. A UUID is best. |
                 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | The `Idempotency-Key` header is missing. | Add it, with a new value for each action. |
                 | `IDEMPOTENCY_KEY_REUSED` | 409 | This key was used for a different request. | Use a new key for a new action. |
@@ -6104,7 +6117,10 @@ components:
                 liveAccess:
                     type: string
                     enum: [NOT_REQUESTED, REQUESTED, APPROVED]
-                    description: "`NOT_REQUESTED`: the owner has not asked for live access. `REQUESTED`: Waysdrop is checking the company. `APPROVED`: the owner can make live keys."
+                    description: |
+                        `NOT_REQUESTED`: the owner has not asked for live access, or Waysdrop said no (the courier website shows why, and the owner can ask again). `REQUESTED`: Waysdrop is checking the company. `APPROVED`: the owner can make live keys.
+
+                        There are no other values. A company that is paused, suspended, switched off or closed gets 403 `COMPANY_NOT_ACTIVE` on every call, this one included, with test and live keys. An approved company that is no longer verified gets the same 403 with a live key, while a test key still answers `APPROVED`.
                     example: NOT_REQUESTED
                 limits:
                     type: object
