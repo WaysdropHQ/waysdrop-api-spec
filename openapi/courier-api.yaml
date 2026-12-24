@@ -14,7 +14,7 @@ info:
         - **Stop**: one place on the job. A job has at least one `PICKUP` and one `DROPOFF`.
 
         ## Your first call
-        On the courier website the company's owner opens **API** and presses "Create test key". No approval is needed. Then, from your server:
+        On the courier website the company's owner opens **API**, presses "Create a test key", gives it a name and presses "Create key". No approval is needed. Then, from your server:
         ```
         curl https://api.waysdrop.com/api/courier/me -H "api-key: wsc_test_YOUR_KEY"
         ```
