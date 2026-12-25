@@ -5,7 +5,7 @@ An API lets another company's software use Waysdrop by itself, without a person 
 - **API key:** a private password for that company's software, so we know who is asking. It is created in our developer dashboard. Some keys must stay secret; a second kind is safe to use on a website.
 - **Webhook:** a message we send to their software by itself when something happens, such as "the package was delivered".
 
-Everything in the "today" lists is live now.
+Everything in the "today" lists is live now. Last checked on 25 December 2026, against server release 136.
 
 ## Businesses sending deliveries (today)
 
@@ -35,6 +35,7 @@ Everything in the "today" lists is live now.
 - Ask for a code at pickup and from each receiver before the package changes hands
 - Choose whether receivers are told about their delivery
 - Add your own order number and a short note
+- Send the same request again safely after a lost connection: with the same safety key, it books and charges once
 
 With saved couriers or one chosen courier, the delivery is offered to others if they have not taken it after 2 hours. A chosen courier company is the only one offered the job.
 
@@ -44,13 +45,58 @@ With saved couriers or one chosen courier, the delivery is offered to others if 
 - Check one delivery: its progress, its stops, its courier and where the courier is
 - Cancel a delivery before the package is collected
 - Send the pickup person a new link to confirm the courier's code
+- Send the same packages again if the delivery was cancelled before pickup
 
 ### Money and account
 
 - Check your business wallet balance
 - Take a payment from your customer into your wallet through a payment page
 - Look up a payment using your own reference number
+- Know the exact amount your wallet gets, even when the customer pays in another currency (if they pay within an hour)
 - See your account's country, currency and store name
+
+## Courier companies (today)
+
+A courier company can run its Waysdrop jobs from its own system, while the app keeps working as it does today.
+
+### Jobs
+
+- See new job requests and your own jobs
+- Accept or decline a job for a rider
+- Give a job to one of your riders, or move it to another, before the package is collected
+
+### Stops
+
+- Say when a rider is on the way, has arrived, has finished a stop or could not finish it
+- Get the pickup code to show at the pickup
+- Send proof: a photo or signature, the receiver's code and the receiver's name
+
+### Riders and vehicles
+
+- Invite, change and remove riders (a new rider has to accept the invite)
+- Add, change and remove vehicles, with a photo
+- Send your riders' locations
+
+### Messages from us
+
+- Hear instantly about new, closed, assigned, changed, cancelled and completed jobs, and about riders and vehicles
+- Send yourself a test message from the courier website
+
+### Practice
+
+- Try everything with a practice key: pretend jobs, riders and vehicles that never reach real people or move money
+- Make things happen on purpose, such as a customer who does not pay or another courier who takes the job
+- Practice needs no approval from us
+
+### The rules
+
+- Only the owner of a courier company can create a key
+- The company must be verified, and Waysdrop approves it once before its first real key
+- The owner chooses what each key is allowed to do, and can limit it to the company's own internet addresses
+- A company reaches only its own jobs, riders and vehicles
+- Customer names, phone numbers and full addresses show only after a job is accepted, and are hidden again when it ends
+- A courier key can never withdraw money or change bank details
+- It is for package deliveries. Store orders, errands, offering your own price and handing a job over after collection stay in the app
 
 ## Online stores and their shoppers (today)
 
@@ -58,18 +104,19 @@ For a business that has a Waysdrop store and wants to sell from it on its own we
 
 ### Your store
 
-- See your stores, their opening hours and return policy
+- See your stores, their opening hours and return policy, and when a store on holiday is back
 - List your branches, and which ones let buyers collect
 - List your published products and their prices
-- See how many of each item a branch can sell
+- See how many of each item a branch can sell, and sell from that branch
 - See the offers your store pays for that apply automatically
 - Add or update up to 100 products at a time, matched by your own product code
 - Take a product off sale, or put it back
 - Set how many of each item a branch has, up to 500 at a time
+- List all the orders placed with your keys, and catch up on changes after your system was down
 
 ### Your shoppers
 
-- Sign a shopper in with a code sent to their phone or email
+- Sign a shopper in with a code sent to their phone or email, and sign them out
 - Price a shopper's bag before they order
 - Let the shopper choose delivery, or collection from a branch
 - Place an order and send the shopper to a payment page (needs a phone sign-in)
@@ -116,6 +163,17 @@ A button on another company's website or app.
 - Keep them signed in, or end that access
 - Let people see which apps they allowed, and remove them
 
+## Ready-made code libraries (today)
+
+Free code that saves a developer from writing the calls by hand, version 2.5.0.
+
+- Use Node.js, Python, Go, PHP, Rust or Flutter
+- Use one library for deliveries, online stores, courier companies and "Sign in with Waysdrop"
+- Check that a webhook message really came from Waysdrop
+- Send a failed call again without booking or charging twice
+
+They can't set up webhook addresses or upload package photos yet: use the dashboard or a plain call for those.
+
 ## Instant updates, or webhooks (today)
 
 ### What you can hear about
@@ -143,9 +201,9 @@ A button on another company's website or app.
 
 ## What it can't do
 
-- Connect a courier company's own system to run its jobs (built, opens soon: see "Coming next")
-- Practise inside the live system (testing uses a separate test system with its own keys)
+- Practise inside the live system, except for courier companies (everyone else tests on a separate test system with its own keys)
 - Withdraw money, send money to a bank or change bank details
+- Take one payment above our limit when the customer pays in another currency than your wallet's (staff set the limit; it is $3,000 today)
 - Spend a shopper's Waysdrop wallet
 - Agree a different delivery price with a courier
 - Share one delivery between several couriers
@@ -159,49 +217,6 @@ A button on another company's website or app.
 - Offer collection, or a box for discount codes, in the store widget
 - Book or pay for anything on a person's behalf through "Sign in with Waysdrop"
 - Send a message when a payment fails (not sent yet)
-
-## Courier companies (today)
-
-A courier company can run its Waysdrop jobs from its own system, while the app keeps working as it does today.
-
-### Jobs
-
-- See new job requests and your own jobs
-- Accept or decline a job for a rider
-- Give a job to one of your riders, or move it to another, before the package is collected
-
-### Stops
-
-- Say when a rider is on the way, has arrived, has finished a stop or could not finish it
-- Get the pickup code to show at the pickup
-- Send proof: a photo or signature, the receiver's code and the receiver's name
-
-### Riders and vehicles
-
-- Invite, change and remove riders (a new rider has to accept the invite)
-- Add, change and remove vehicles, with a photo
-- Send your riders' locations
-
-### Messages from us
-
-- Hear instantly about new, closed, assigned, changed, cancelled and completed jobs, and about riders and vehicles
-- Send yourself a test message from the courier website
-
-### Practice
-
-- Try everything with a practice key: pretend jobs, riders and vehicles that never reach real people or move money
-- Make things happen on purpose, such as a customer who does not pay or another courier who takes the job
-- Practice needs no approval from us
-
-### The rules
-
-- Only the owner of a courier company can create a key
-- The company must be verified, and Waysdrop approves it once before its first real key
-- The owner chooses what each key is allowed to do, and can limit it to the company's own internet addresses
-- A company reaches only its own jobs, riders and vehicles
-- Customer names, phone numbers and full addresses show only after a job is accepted, and are hidden again when it ends
-- A courier key can never withdraw money or change bank details
-- It is for package deliveries; errands stay in the app
 
 ---
 
